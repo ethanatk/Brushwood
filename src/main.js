@@ -308,11 +308,12 @@ function buildPanel() {
   worldControls.push(w.add(state, 'weather', Object.keys(PRESETS)).name('Weather').listen().onChange((n) => { weather.set(n); told(); }));
   const lk = gui.addFolder('Look');
   lk.add(look, 'name', ['Current', 'Painted']).name('Style (P)').listen().onChange(setLook);
-  lk.add(paint.settings, 'brush', 0, 2, 0.05).name('Brush size');
-  lk.add(paint.settings, 'bands', 0, 1, 0.05).name('Light bands');
-  lk.add(paint.settings, 'palette', 0, 1, 0.05).name('Palette');
-  lk.add(paint.settings, 'lines', 0, 1, 0.05).name('Outlines');
-  lk.add(paint.settings, 'paper', 0, 2, 0.05).name('Paper grain');
+  lk.add(paint.settings, 'brush', 0, 2, 0.05).name('Shapes (brush)');
+  lk.add(paint.settings, 'haze', 0, 1.5, 0.05).name('Layered haze');
+  lk.add(paint.settings, 'tones', 0, 1, 0.05).name('Flat tones');
+  lk.add(paint.settings, 'inks', 0, 1.5, 0.05).name('Ink palette');
+  lk.add(paint.settings, 'lines', 0, 1, 0.05).name('Keylines');
+  lk.add(paint.settings, 'paper', 0, 2, 0.05).name('Paper');
   const v = gui.addFolder('Viewpoints');
   for (const name of Object.keys(views)) v.add({ go: () => goTo(name) }, 'go').name(name);
   v.add({ toggle: () => controls.setMode(controls.mode === 'walk' ? 'fly' : 'walk') }, 'toggle').name('Walk / fly (F)');

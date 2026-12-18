@@ -1,75 +1,135 @@
-// The painted look: a last pass over the finished picture (after tone mapping, so it works on the
-// colours as they are shown) that turns it into something like a gouache park poster.
+// The painted look: a park-poster print made from the finished picture (after tone mapping, so it
+// works on the colours as shown). Built from what makes those posters, and the games that borrow from
+// them (Firewatch, The Long Dark), read as they do:
 //
-//   brush     a Kuwahara filter (eight overlapping wedges of a disc round each pixel): each pixel takes
-//             mostly the mean of whichever wedges are most even, so texture flattens into rounded dabs of
-//             one colour while edges stay crisp (four square quadrants left square blocks)
-//   bands     light falls into a few soft steps instead of a smooth ramp (hue kept, only brightness stepped)
-//   palette   shadows lean cool (violet by day, deep blue at night), lit parts take the colour of the light
-//   layers    the further off, the flatter and more fully stepped, so far ridges read as flat layers
-//   lines     where something stands in front of something much further off (a ridge on the sky, a tree
-//             on a far slope) its edge is drawn in a darker shade of itself, fading with distance
-//   paper     a faint grain, as if painted on paper
+//   shapes    a Kuwahara filter (eight overlapping wedges of a disc) flattens texture into dabs of one
+//             colour with crisp edges; the dabs grow with distance, so far land simplifies into shapes
+//   haze      Firewatch-style coloured fog: the colour, not only the amount, comes from a gradient by
+//             distance, so near, mid and far ridges each take their own tone and the land reads as
+//             stacked layers
+//   tones     lightness falls in a few flat steps (fewer far off: the far layers are near-flat)
+//   inks      every colour is pulled toward the nearest of a small set of inks, as a screen print has
+//             one ink per screen; the inks (and the haze) change with the sun: day, golden hour, dusk,
+//             night. Shadows are coloured inks, never black
+//   keylines  optional thin lines in the darkest ink, only on big silhouettes (a ridge on the sky)
+//   paper     paper grain, and ink laid a little heavier in some places than others
+//
+// The first version (light bands, a cool/warm grade, black outlines over a photo-like picture) is
+// tagged painted-v1 in git.
 //
 // Switch: `enabled`. Settings: `settings` (read every frame).
 import * as THREE from 'three';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { atmos } from './atmosphere.js';
 
+const INKS = 16;
+/** '#rrggbb' → [r, g, b], sRGB 0..1 as written (THREE.Color would turn it linear). */
+const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+// Inks and haze for four lights. Haze: [colour, how much] at the mid, far and horizon distances.
+const LOOKS = {
+  day: {
+    inks: ['#1f3b33', '#2e5a43', '#5f8048', '#a3b07a', '#d9a648', '#e8d3a2', '#b48a66', '#a39282',
+      '#4f6f8f', '#8cb7d1', '#cfe3e6', '#f4ecd6', '#34405e', '#2f6f78', '#c4c9c6', '#f7f5ee'],
+    haze: [['#7fa3a6', 0.16], ['#a5c2c9', 0.45], ['#cfe0e2', 0.82]],
+    gain: [1.0, 1.1],
+  },
+  golden: {
+    inks: ['#243530', '#36503a', '#6b7a3e', '#d39a42', '#e88a4a', '#f2b88a', '#b85a3c', '#7a4a3a',
+      '#5a3f5e', '#8a7aa6', '#e6a39a', '#f8dcb4', '#2f2f52', '#2f5f68', '#d6c4b8', '#fbeee0'],
+    haze: [['#b38a80', 0.16], ['#d9a08e', 0.42], ['#f3c79e', 0.75]],
+    gain: [1.15, 1.35],
+  },
+  dusk: {
+    inks: ['#1f2238', '#2f3550', '#4a4a6a', '#6f5a7a', '#a0607a', '#d9806a', '#f0a070', '#f6d0a0',
+      '#3a4f6a', '#6a7fa0', '#2a2a40', '#8f6f8f', '#c7a6b8', '#2d4a55', '#b9aab6', '#f3e3dc'],
+    haze: [['#5f5577', 0.2], ['#9a7890', 0.5], ['#e09a88', 0.82]],
+    gain: [1.15, 1.3],
+  },
+  night: {
+    inks: ['#0f1626', '#18233a', '#22324f', '#2f4466', '#3f5a80', '#5a7aa0', '#8aa6c6', '#c8d6e6',
+      '#1a2a2a', '#26403f', '#e8d8a8', '#f0a860', '#334a5a', '#101c1c', '#9fb0c0', '#dfe6ee'],
+    haze: [['#1c2a44', 0.22], ['#2a3d5e', 0.5], ['#3d5478', 0.8]],
+    gain: [1.05, 1.15],
+  },
+};
+for (const L of Object.values(LOOKS)) { L.inks = L.inks.map(hex); L.haze = L.haze.map(([c, a]) => [hex(c), a]); }
+const mix3 = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+
 export class PaintPass extends Pass {
   /** depth: () => the scene's depth texture (log depth). */
   constructor(camera, depth) {
     super();
     this.camera = camera; this.depth = depth;
-    this.settings = { brush: 1, bands: 0.6, palette: 1, lines: 1, paper: 1 };
+    this.settings = { brush: 1, haze: 1, tones: 1, inks: 1, lines: 0.5, paper: 1 };
     this.material = new THREE.ShaderMaterial({
       uniforms: {
         tColor: { value: null }, tDepth: { value: null },
-        uInvProj: { value: new THREE.Matrix4() }, uLogFar: { value: 1 }, uSize: { value: new THREE.Vector2(1, 1) },
-        uBrush: { value: 1 }, uBands: { value: 0.6 }, uPalette: { value: 1 }, uLines: { value: 1 }, uPaper: { value: 1 },
-        uSunColor: atmos.uSunColor, uNight: atmos.uNight, uZenith: atmos.uZenith,
+        uLogFar: { value: 1 }, uSize: { value: new THREE.Vector2(1, 1) },
+        uBrush: { value: 1 }, uHaze: { value: 1 }, uTones: { value: 1 }, uInkMix: { value: 1 }, uLines: { value: 0.5 }, uPaper: { value: 1 },
+        uInk: { value: Array.from({ length: INKS }, () => new THREE.Vector3()) },
+        uHazeCol: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
+        uGain: { value: new THREE.Vector2(1, 1) },
       },
       vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
       fragmentShader: /* glsl */ `
+        #define INKS ${INKS}
         uniform sampler2D tColor; uniform highp sampler2D tDepth;
-        uniform mat4 uInvProj; uniform float uLogFar; uniform vec2 uSize;
-        uniform float uBrush, uBands, uPalette, uLines, uPaper, uNight;
-        uniform vec3 uSunColor, uZenith;
+        uniform float uLogFar, uBrush, uHaze, uTones, uInkMix, uLines, uPaper; uniform vec2 uSize;
+        uniform vec3 uInk[INKS];            // in Oklab
+        uniform vec4 uHazeCol[3];           // sRGB, how much
+        uniform vec2 uGain;                 // lightness, colourfulness
         varying vec2 vUv;
 
-        float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
-        // distance along the view axis (m); the sky very far
-        float viewZ(vec2 uv) {
-          float d = texture2D(tDepth, uv).x;
-          return d >= 1.0 ? 1e6 : exp2(d * uLogFar) - 1.0;
-        }
+        float viewZ(vec2 uv) { float d = texture2D(tDepth, uv).x; return d >= 1.0 ? 1e6 : exp2(d * uLogFar) - 1.0; }
         float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
         float vnoise(vec2 p) {
           vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
           return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
         }
+        // Oklab (Björn Ottosson): equal steps look equal, so lightness steps and "nearest ink" behave
+        // as the eye expects
+        vec3 toLinear(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
+        vec3 toSRGB(vec3 c) { c = max(c, 0.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
+        vec3 toOklab(vec3 c) {
+          vec3 l = vec3(0.4122214708 * c.r + 0.5363325363 * c.g + 0.0514459929 * c.b,
+                        0.2119034982 * c.r + 0.6806995451 * c.g + 0.1073969566 * c.b,
+                        0.0883024619 * c.r + 0.2817188376 * c.g + 0.6299787005 * c.b);
+          l = pow(max(l, 0.0), vec3(1.0 / 3.0));
+          return vec3(0.2104542553 * l.x + 0.7936177850 * l.y - 0.0040720468 * l.z,
+                      1.9779984951 * l.x - 2.4285922050 * l.y + 0.4505937099 * l.z,
+                      0.0259040371 * l.x + 0.7827717662 * l.y - 0.8086757660 * l.z);
+        }
+        vec3 fromOklab(vec3 c) {
+          vec3 l = vec3(c.x + 0.3963377774 * c.y + 0.2158037573 * c.z,
+                        c.x - 0.1055613458 * c.y - 0.0638541728 * c.z,
+                        c.x - 0.0894841775 * c.y - 1.2914855480 * c.z);
+          l = l * l * l;
+          return vec3(4.0767416621 * l.x - 3.3077115913 * l.y + 0.2309699292 * l.z,
+                      -1.2684380046 * l.x + 2.6097574011 * l.y - 0.3413193965 * l.z,
+                      -0.0041960863 * l.x - 0.7034186147 * l.y + 1.7076147010 * l.z);
+        }
 
         void main() {
           vec2 px = 1.0 / uSize;
           float zc = viewZ(vUv);
-          float farness = smoothstep(150.0, 2500.0, zc);            // 0 near, 1 for the far ridges (and sky)
+          bool sky = zc > 1e5;
+          float far = sky ? 1.0 : smoothstep(120.0, 2500.0, zc);
 
-          // ---- brush: eight overlapping wedges of a disc, each weighted by how even it is
-          float spread = clamp(uSize.y / 720.0, 0.75, 2.0) * uBrush;
-          vec3 orig = texture2D(tColor, vUv).rgb;
-          vec3 col = orig;
+          // ---- shapes: Kuwahara over eight wedges; bigger dabs further off
+          float spread = clamp(uSize.y / 720.0, 0.75, 2.0) * uBrush * mix(1.1, 2.2, far);
+          vec3 col = texture2D(tColor, vUv).rgb;
           if (uBrush > 0.0) {
             vec3 m[8], s[8]; float wn[8];
-            for (int k = 0; k < 8; k++) { m[k] = orig; s[k] = orig * orig; wn[k] = 1.0; }
+            for (int k = 0; k < 8; k++) { m[k] = col; s[k] = col * col; wn[k] = 1.0; }
             for (int r = 1; r <= 3; r++) for (int a = 0; a < 16; a++) {
-              float ang = (float(a) + 0.5 * float(r & 1)) * 0.3926991, rad = float(r) * spread;
+              float ang = (float(a) + 0.5 * float(r & 1)) * 0.3926991;
               vec2 dir = vec2(cos(ang), sin(ang));
-              vec3 c = texture2D(tColor, vUv + dir * rad * px).rgb, c2 = c * c;
+              vec3 c = texture2D(tColor, vUv + dir * float(r) * spread * px).rgb, c2 = c * c;
               float g = exp(-float(r * r) / 8.0);
               for (int k = 0; k < 8; k++) {
                 float th = float(k) * 0.7853982;
                 float w = max(dot(dir, vec2(cos(th), sin(th))), 0.0);
-                w = w * w * w * g;                     // smooth, overlapping wedges
+                w = w * w * w * g;
                 m[k] += c * w; s[k] += c2 * w; wn[k] += w;
               }
             }
@@ -83,55 +143,62 @@ export class PaintPass extends Pass {
             col = acc / wsum;
           }
 
-          // ---- bands: brightness in soft steps, more fully stepped with distance (flat far layers)
-          float L = luma(col);
-          float steps = 5.0;
-          float x = pow(max(L, 0.0), 0.8) * steps, fx = fract(x);
-          float Lq = pow((floor(x) + smoothstep(0.32, 0.68, fx)) / steps, 1.25);
-          float bandMix = clamp(uBands + 0.35 * farness, 0.0, 1.0) * step(0.001, uBands);
-          col *= mix(L, Lq, bandMix) / max(L, 1e-3);
+          // ---- haze: its colour from a gradient by distance (log scale: 150 m clear, ~700 m mid,
+          // ~2.5 km far, 8 km the horizon)
+          if (!sky && uHaze > 0.0) {
+            float t = clamp(log2(zc / 150.0) / log2(8000.0 / 150.0), 0.0, 1.0);
+            vec4 h = t < 0.4 ? mix(vec4(uHazeCol[0].rgb, 0.0), uHazeCol[0], t / 0.4)
+                   : t < 0.75 ? mix(uHazeCol[0], uHazeCol[1], (t - 0.4) / 0.35)
+                   : mix(uHazeCol[1], uHazeCol[2], (t - 0.75) / 0.25);
+            col = mix(col, h.rgb, h.a * uHaze);
+          }
 
-          // ---- palette: cool shade, lit parts in the light's own colour; a little richer overall
-          float Lb = luma(col);
-          vec3 light = uSunColor / max(max(uSunColor.r, max(uSunColor.g, uSunColor.b)), 1e-3);
-          float sky = step(1e5, zc);
-          vec3 lo = mix(vec3(0.9, 0.95, 1.04), vec3(0.78, 0.84, 1.2), uNight);
-          vec3 hi = mix(vec3(1.0), light, 0.22 * (1.0 - sky));
-          vec3 graded = col * mix(lo, hi, smoothstep(0.12, 0.7, Lb));
-          // richer colour where there is colour (greys stay grey: boosted, the sky's faint blue in them
-          // turns gravel lavender); far land a little greyer
-          float chroma = max(graded.r, max(graded.g, graded.b)) - min(graded.r, min(graded.g, graded.b));
-          float sat = 1.0 + 0.4 * smoothstep(0.04, 0.2, chroma) - 0.3 * farness * (1.0 - sky);
-          graded = mix(vec3(luma(graded)), graded, sat);
-          graded = clamp(graded, 0.0, 1.0);
-          graded = mix(graded, graded * graded * (3.0 - 2.0 * graded), 0.35);           // a touch more contrast, as in print
-          col = mix(col, graded, uPalette);
+          vec3 lab = toOklab(toLinear(clamp(col, 0.0, 1.0)));
+          lab.x = min(pow(lab.x, 0.85) * uGain.x, 1.0); lab.yz *= uGain.y;
 
-          // ---- lines: this pixel is the near side of a big jump in distance
-          if (uLines > 0.0 && zc < 1e5) {
-            float jump = 0.0;
-            float o = clamp(uSize.y / 900.0, 1.0, 2.0);
-            vec2 d4[8] = vec2[](vec2(1, 0), vec2(-1, 0), vec2(0, 1), vec2(0, -1), vec2(0.7, 0.7), vec2(-0.7, 0.7), vec2(0.7, -0.7), vec2(-0.7, -0.7));
-            // a solid edge only: the far side at least a few pixels wide, the near side too (not the
-            // gaps between leaves, nor a single twig)
+          // ---- tones: flat lightness steps; fewer far off; the sky in finer bands
+          if (uTones > 0.0) {
+            float steps = sky ? 9.0 : mix(7.0, 3.5, far);
+            float x = lab.x * steps, f = fract(x);
+            float q = (floor(x) + smoothstep(0.42, 0.58, f)) / steps;
+            lab.x = mix(lab.x, q, uTones * (sky ? 0.8 : 0.9));
+          }
+
+          // ---- inks: pulled toward the nearest ink (hue and colourfulness mostly, lightness a little)
+          if (uInkMix > 0.0) {
+            vec3 best = uInk[0]; float bd = 1e9;
+            for (int k = 0; k < INKS; k++) {
+              vec3 d = uInk[k] - lab;
+              float e = d.x * d.x * 0.6 + dot(d.yz, d.yz) * 2.0;
+              if (e < bd) { bd = e; best = uInk[k]; }
+            }
+            float k = uInkMix * (sky ? 0.35 : 0.6);
+            lab.yz = mix(lab.yz, best.yz, k);
+            lab.x = mix(lab.x, best.x, k * 0.3);
+          }
+          col = toSRGB(fromOklab(lab));
+
+          // ---- keylines: only big silhouettes (far side solid and much further), in the darkest ink
+          if (uLines > 0.0 && !sky) {
+            float jump = 0.0, o = clamp(uSize.y / 900.0, 1.0, 2.0);
+            vec2 d8[8] = vec2[](vec2(1, 0), vec2(-1, 0), vec2(0, 1), vec2(0, -1), vec2(0.7, 0.7), vec2(-0.7, 0.7), vec2(0.7, -0.7), vec2(-0.7, -0.7));
             for (int k = 0; k < 8; k++) {
-              vec2 dk = d4[k] * px * o;
+              vec2 dk = d8[k] * px * o;
               float j = min(log2(viewZ(vUv + dk) / zc), log2(viewZ(vUv + dk * 2.5) / zc));
               j = min(j, 0.35 - abs(log2(viewZ(vUv - dk) / zc)) * 3.0 + j);
               jump = max(jump, j);
             }
-            // close by only a big jump counts (a bush on the sky, not leaf over leaf)
-            float t0 = mix(1.0, 0.3, smoothstep(60.0, 500.0, zc));
-            float line = smoothstep(t0, t0 + 0.4, jump);
-            line *= smoothstep(1.5, 6.0, zc) * (1.0 - 0.75 * smoothstep(600.0, 6000.0, zc));   // not on grass at your feet; fading far off
-            col = mix(col, col * mix(vec3(0.3, 0.3, 0.42), vec3(0.25, 0.27, 0.45), uNight), line * uLines);
+            float t0 = mix(1.6, 0.6, smoothstep(60.0, 800.0, zc));
+            float line = smoothstep(t0, t0 + 0.5, jump) * (1.0 - 0.7 * smoothstep(800.0, 6000.0, zc));
+            vec3 dark = toSRGB(fromOklab(uInk[0]));
+            col = mix(col, mix(col, dark, 0.8), line * uLines);
           }
 
-          // ---- paper: fine grain and soft blotches of more and less paint
+          // ---- paper: grain, and soft blotches of more and less ink (specks of bare paper read as snow)
           vec2 fc = gl_FragCoord.xy;
           float grain = vnoise(fc * 0.7) - 0.5;
           float blot = vnoise(fc / 90.0) * 0.6 + vnoise(fc / 23.0) * 0.4 - 0.5;
-          col *= 1.0 + uPaper * (grain * 0.05 + blot * 0.06);
+          col *= 1.0 + uPaper * (grain * 0.04 + blot * 0.05);
 
           gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
         }`,
@@ -142,16 +209,46 @@ export class PaintPass extends Pass {
 
   setSize(w, h) { this.material.uniforms.uSize.value.set(w, h); }
 
+  /** The inks and haze for the light now: by the sun's height, night → dusk → golden → day. */
+  pickLook() {
+    const y = atmos.uSunDir.value.y;
+    const stops = [[-0.16, LOOKS.night], [-0.02, LOOKS.dusk], [0.12, LOOKS.golden], [0.32, LOOKS.day]];
+    let a = stops[0], b = stops[0], t = 0;
+    if (y >= stops[3][0]) { a = b = stops[3]; } else if (y > stops[0][0]) {
+      for (let i = 0; i < 3; i++) if (y <= stops[i + 1][0]) { a = stops[i]; b = stops[i + 1]; t = (y - a[0]) / (b[0] - a[0]); break; }
+    }
+    const A = a[1], B = b[1], u = this.material.uniforms;
+    for (let i = 0; i < INKS; i++) oklab(mix3(A.inks[i], B.inks[i], t), u.uInk.value[i]);
+    for (let i = 0; i < 3; i++) {
+      const c = mix3(A.haze[i][0], B.haze[i][0], t);
+      u.uHazeCol.value[i].set(c[0], c[1], c[2], A.haze[i][1] + (B.haze[i][1] - A.haze[i][1]) * t);
+    }
+    u.uGain.value.set(A.gain[0] + (B.gain[0] - A.gain[0]) * t, A.gain[1] + (B.gain[1] - A.gain[1]) * t);
+  }
+
   render(renderer, writeBuffer, readBuffer) {
     const u = this.material.uniforms, s = this.settings;
     u.tColor.value = readBuffer.texture;
     u.tDepth.value = this.depth();
-    u.uInvProj.value.copy(this.camera.projectionMatrixInverse);
     u.uLogFar.value = Math.log2(this.camera.far + 1);
-    u.uBrush.value = s.brush; u.uBands.value = s.bands; u.uPalette.value = s.palette; u.uLines.value = s.lines; u.uPaper.value = s.paper;
+    u.uBrush.value = s.brush; u.uHaze.value = s.haze; u.uTones.value = s.tones; u.uInkMix.value = s.inks;
+    u.uLines.value = s.lines; u.uPaper.value = s.paper;
+    this.pickLook();
     renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
     this.quad.render(renderer);
   }
 
   dispose() { this.material.dispose(); this.quad.dispose(); }
+}
+
+/** An sRGB colour ([r, g, b] 0..1 as written) in Oklab. */
+function oklab([R, G, B], out) {
+  const lin = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  const r = lin(R), g = lin(G), b = lin(B);
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return out.set(0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s);
 }
