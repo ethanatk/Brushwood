@@ -6,6 +6,7 @@
 //   updateAtmosphere  hour + weather → uniforms, and the colour and strength of the sun or moon light
 //   AtmospherePass    post-process: draws the sky where nothing was drawn, and fogs everything else
 //   SkyEnvironment    a small scene of the sky, turned into an environment map for image-based light
+//   lighting          how dramatic the light is (0 natural, 1 painterly): see "Painterly light" below
 import * as THREE from 'three';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
@@ -33,12 +34,37 @@ export const atmos = {
   uFogFalloff: { value: 0.006 },
   uHaze: { value: 0.00012 },
   uFlash: { value: 0 },
+  // painterly light
+  uDrama: { value: 0 },
+  uShadeTint: { value: C3(1, 1, 1) },      // what shade is tinted toward (the sky's complement to the sun)
+  uCloudShade: { value: 0 },               // how dark cloud shadows on the land are
+  uRays: { value: 0 },                     // light shafts toward the sun
+  uSunScreen: { value: new THREE.Vector2(0.5, 0.5) },
 };
+
+// ------------------------------------------------------------------- painterly light
+// Natural light is even: the sky fills the shade, and the sun is a neutral, high, strong white.
+// Landscape painters stage it instead. What this borrows, and from whom:
+//   - a low, raking sun all day, long shadows and modelled forms
+//       (Edward Hopper's raking light; Bierstadt and Moran painted few noons)
+//   - cloud shadows chasing over the land, so one ridge is lit and the next is dark
+//       (the "spotlit" distance of Albert Bierstadt and Thomas Moran)
+//   - warm light against cool, coloured shade: blue and violet, never grey
+//       (Monet's and Sorolla's shadows; Maxfield Parrish's gold and cobalt)
+//   - air that glows toward the sun, with shafts through gaps
+//       (the Luminists: Frederic Church, Sanford Gifford; Bierstadt's rays)
+//   - values grouped into big lights and big darks, a little more colour
+//       (chiaroscuro; the Group of Seven's bold, simplified colour)
+export const lighting = { drama: 1 };
+
 
 export const SKY_GLSL = /* glsl */ `
 uniform vec3 uSunDir, uLightDir, uSunColor, uSunDisc, uSunGlow, uZenith, uHorizon, uHorizonSun, uAmbient, uGround;
 uniform float uCloudCover, uTime, uNight, uFogDensity, uFogFalloff, uHaze, uFlash;
 uniform vec3 uCloudLight, uCloudShadow;
+uniform float uDrama, uCloudShade, uRays;
+uniform vec3 uShadeTint;
+uniform vec2 uSunScreen;
 uniform vec2 uWind;
 
 float aHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -111,7 +137,37 @@ vec3 skyColor(vec3 d, bool withSun) {
 /** What distance turns things toward, looking along d. */
 vec3 fogColor(vec3 d) {
   vec3 dd = normalize(vec3(d.x, max(d.y, 0.0) * 0.5 + 0.02, d.z));
-  return skyGradient(dd) * mix(1.0, 0.85, uCloudCover) + uAmbient * uFlash;
+  float mu = max(dot(normalize(d), uSunDir), 0.0);
+  vec3 glow = uSunGlow * (0.22 * pow(mu, 6.0) + 0.8 * pow(mu, 24.0)) * uDrama * (1.0 - 0.8 * uCloudCover);
+  return skyGradient(dd) * mix(1.0, 0.85, uCloudCover) + glow + uAmbient * uFlash;
+}
+
+/** Shadow of the clouds on the ground at p (0 lit, 1 shaded): a layer of cloud 1.2 km up,
+    drifting with the wind, the same cover as the sky's. */
+float cloudShadow(vec3 p) {
+  if (uCloudShade < 0.001 || uCloudCover < 0.02) return 0.0;
+  vec3 s = normalize(vec3(uLightDir.x, max(uLightDir.y, 0.12), uLightDir.z));
+  vec2 q = (p.xz + s.xz / s.y * max(1200.0 - p.y, 0.0)) / 1400.0 + uWind * uTime * 1.5;
+  float n = 0.0, a = 0.5;
+  mat2 r = mat2(1.6, 1.2, -1.2, 1.6);
+  for (int i = 0; i < 4; i++) { n += a * aNoise(q); q = r * q; a *= 0.5; }
+  float edge = 1.0 - uCloudCover;
+  return smoothstep(edge - 0.02, edge + 0.08, n + 0.12 * uCloudCover);
+}
+
+/** Painters' grade, in linear light: big lights and big darks, shade toward the cool tint,
+    light toward the sun's warmth, a little more colour. */
+vec3 paintGrade(vec3 col, float tintK) {
+  if (uDrama < 0.001) return col;
+  float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
+  float lc = 0.18 * pow(max(l, 1e-5) / 0.18, 1.0 + 0.2 * uDrama);       // contrast about mid grey
+  vec3 c = col * (lc / max(l, 1e-5));
+  float lit = smoothstep(0.03, 0.5, lc);
+  vec3 warm = normalize(uSunColor + 1e-4) * 1.732;
+  vec3 tint = mix(uShadeTint, mix(vec3(1.0), warm, 0.18), lit);
+  c *= mix(vec3(1.0), tint, uDrama * tintK);
+  float lc2 = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  return max(mix(vec3(lc2), c, 1.0 + 0.22 * uDrama), 0.0);
 }
 
 /** Height fog and distance haze along a ray of length t from ro. */
@@ -133,7 +189,7 @@ const mixC = (out, a, b, t) => out.setRGB(a[0] + (b[0] - a[0]) * t, a[1] + (b[1]
 /** Where the sun stands at a given hour (0..24). Rises in the east (+x), sets in the west. */
 export function sunDirection(hour, out = new THREE.Vector3()) {
   const a = ((hour - 6) / 12) * Math.PI;              // 0 at sunrise, π at sunset
-  const tilt = 0.95;                                  // how high it climbs (about 55°)
+  const tilt = 0.95 - 0.4 * lighting.drama;           // how high it climbs (about 55°; 33° painterly: it rakes)
   return out.set(Math.cos(a), Math.sin(a) * tilt, 0.55).normalize();
 }
 
@@ -143,11 +199,16 @@ export function sunDirection(hour, out = new THREE.Vector3()) {
  */
 export function updateAtmosphere(hour, w) {
   const sun = sunDirection(hour, atmos.uSunDir.value);
-  const e = sun.y;
+  // colours follow a sun between the natural and the low one: the painterly sun rakes (long shadows)
+  // without turning every afternoon into sunset
+  const eNat = (() => { const a = ((hour - 6) / 12) * Math.PI; const v = [Math.cos(a), Math.sin(a) * 0.95, 0.55]; return v[1] / Math.hypot(...v); })();
+  const e = sun.y + (eNat - sun.y) * 0.65;
   const day = smooth(-0.1, 0.22, e);
   const dusk = smooth(-0.22, 0.0, e) * (1 - smooth(0.05, 0.38, e));
   const night = 1 - smooth(-0.22, -0.02, e);
   const cover = w.cloud, grey = Math.pow(cover, 1.4);
+  const D = lighting.drama;
+  atmos.uDrama.value = D;
 
   // sunlight through the air: redder the lower the sun (a rough airmass)
   const air = 1 / Math.max(e + 0.035, 0.02);
@@ -156,7 +217,7 @@ export function updateAtmosphere(hour, w) {
   atmos.uSunDisc.value.setRGB(tr[0] * 60 * day, tr[1] * 60 * day, tr[2] * 60 * day).multiplyScalar(1 - grey);
   atmos.uSunGlow.value.setRGB(tr[0] * 1.3 + 0.35 * dusk, tr[1] * 1.1, tr[2] * 0.9).multiplyScalar((day * 0.9 + dusk * 0.6) * (1 - 0.85 * grey));
 
-  mixC(atmos.uZenith.value, [0.012, 0.022, 0.05], [0.07, 0.19, 0.58], day);
+  mixC(atmos.uZenith.value, [0.012, 0.022, 0.05], [0.07 - 0.03 * D, 0.19 - 0.05 * D, 0.58 + 0.04 * D], day);
   atmos.uZenith.value.lerp(tmp.c.setRGB(0.09, 0.08, 0.2), dusk * 0.5);
   mixC(atmos.uHorizon.value, [0.03, 0.045, 0.08], [0.46, 0.62, 0.84], day);
   atmos.uHorizon.value.lerp(tmp.c.setRGB(0.42, 0.3, 0.36), dusk * 0.55);
@@ -181,7 +242,11 @@ export function updateAtmosphere(hour, w) {
     light.normalize();
     color = new THREE.Color(0.55, 0.65, 0.95).multiplyScalar(moonK);
   } else {
-    color = new THREE.Color(tr[0], tr[1], tr[2]).multiplyScalar(4.2 * sunK);
+    // painterly: warmer and stronger (a Parrish gold), as the low sun has a longer way through the air
+    const k = 1 + 0.9 * D;
+    color = new THREE.Color(Math.pow(tr[0], k), Math.pow(tr[1], k), Math.pow(tr[2], k));
+    color.multiplyScalar(4.2 * sunK * (1 + 0.35 * D) * (0.2126 * tr[0] + 0.7152 * tr[1] + 0.0722 * tr[2]) /
+      Math.max(0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b, 1e-4));
   }
   atmos.uSunColor.value.copy(color);
 
@@ -195,12 +260,19 @@ export function updateAtmosphere(hour, w) {
   atmos.uCloudShadow.value.copy(atmos.uZenith.value).lerp(atmos.uHorizon.value, 0.6).multiplyScalar(0.62 * w.dark);
   atmos.uNight.value = night;
 
+  // painterly: shade toward the sky's cool colour (violet at dusk, deep blue at night), cloud shadows, shafts
+  if (useMoon) atmos.uShadeTint.value.setRGB(0.78, 0.86, 1.18);
+  else atmos.uShadeTint.value.setRGB(0.88 + 0.04 * dusk, 0.92 - 0.04 * dusk, 1.1);
+  atmos.uCloudShade.value = D * 0.72 * day * (1 - grey) * w.sunK;
+  atmos.uRays.value = D * (0.35 + 0.65 * dusk) * day * (1 - 0.9 * grey);
+
   // air
   atmos.uFogDensity.value = w.fog;
   atmos.uFogFalloff.value = w.fogFalloff;
   atmos.uHaze.value = w.haze;
 
-  return { dir: light, color, intensity: 1, envIntensity: 1.35 + 0.4 * grey, night, day };
+  // painterly: the sky fills the shade less (darker, cooler shadows), except under a grey sky
+  return { dir: light, color, intensity: 1, envIntensity: (1.35 + 0.4 * grey) * (1 - 0.28 * D * (1 - grey)), night, day };
 }
 
 // ------------------------------------------------------------------- sky and fog, after the scene
@@ -216,12 +288,13 @@ export class AtmospherePass extends Pass {
         tColor: { value: null }, tDepth: { value: null },
         uInvProj: { value: new THREE.Matrix4() }, uCamWorld: { value: new THREE.Matrix4() },
         uCamPos: { value: new THREE.Vector3() }, uLogFar: { value: 1 },
+        uRaysView: { value: 0 },                 // the sun ahead of the camera, not behind
       },
       vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
       fragmentShader: /* glsl */ `
         ${SKY_GLSL}
         uniform sampler2D tColor; uniform highp sampler2D tDepth;
-        uniform mat4 uInvProj, uCamWorld; uniform vec3 uCamPos; uniform float uLogFar;
+        uniform mat4 uInvProj, uCamWorld; uniform vec3 uCamPos; uniform float uLogFar, uRaysView;
         varying vec2 vUv;
         float viewDist(float d, vec3 vdir) { return (exp2(d * uLogFar) - 1.0) / max(-vdir.z, 1e-4); }   // log depth → distance
         void main() {
@@ -231,8 +304,13 @@ export class AtmospherePass extends Pass {
           vec3 vdir = normalize(vp.xyz / vp.w);
           vec3 rd = normalize((uCamWorld * vec4(vdir, 0.0)).xyz);
           vec3 col;
-          if (d < 1.0) col = applyFog(texture2D(tColor, vUv).rgb, uCamPos, rd, viewDist(d, vdir));
-          else {
+          if (d < 1.0) {
+            float t = viewDist(d, vdir);
+            vec3 c = texture2D(tColor, vUv).rgb;
+            float cs = cloudShadow(uCamPos + rd * t) * uCloudShade;
+            c *= mix(vec3(1.0), uShadeTint * 0.42, cs);
+            col = applyFog(c, uCamPos, rd, t);
+          } else {
             col = skyColor(rd, true);
             // A gap in the leaves a pixel or so wide: the depth comes from one sample of the pixel,
             // so as the branches sway these pixels flip between leaf and full sky, and bright sky
@@ -254,6 +332,22 @@ export class AtmospherePass extends Pass {
               col = mix(col, nb, smoothstep(0.2, 0.8, around));
             }
           }
+          // light shafts: march toward the sun on screen, counting how much open sky lies between
+          if (uRays * uRaysView > 0.001) {
+            vec2 toSun = uSunScreen - vUv;
+            float j = aHash(gl_FragCoord.xy + fract(uTime * 7.31) * 61.0);
+            float open = 0.0;
+            for (int i = 0; i < 20; i++) {
+              vec2 uv = vUv + toSun * ((float(i) + j) / 20.0);
+              if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) continue;
+              open += step(1.0, texture2D(tDepth, uv).x) * (1.0 - float(i) / 24.0);
+            }
+            float mu = max(dot(rd, uSunDir), 0.0);
+            vec2 asp = vec2(float(textureSize(tColor, 0).x) / float(textureSize(tColor, 0).y), 1.0);
+            float fall = exp(-length(toSun * asp) * 2.2);
+            col += uSunGlow * open / 20.0 * fall * uRays * uRaysView * (0.6 + 1.4 * pow(mu, 6.0));
+          }
+          col = paintGrade(col, d < 1.0 ? 1.0 : 0.25);
           gl_FragColor = vec4(col, 1.0);
         }`,
       depthTest: false, depthWrite: false,
@@ -269,6 +363,12 @@ export class AtmospherePass extends Pass {
     u.uCamWorld.value.copy(cam.matrixWorld);
     u.uCamPos.value.setFromMatrixPosition(cam.matrixWorld);
     u.uLogFar.value = Math.log2(cam.far + 1);
+    // the sun on screen (shafts fade as it leaves the view or goes behind)
+    const s = this._sun || (this._sun = new THREE.Vector3());
+    s.copy(atmos.uSunDir.value).multiplyScalar(1000).add(u.uCamPos.value).project(cam);
+    const facing = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion).dot(atmos.uSunDir.value);
+    u.uSunScreen.value.set(s.x * 0.5 + 0.5, s.y * 0.5 + 0.5);
+    u.uRaysView.value = Math.min(Math.max((facing - 0.05) / 0.35, 0), 1);
     renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
     this.quad.render(renderer);
   }

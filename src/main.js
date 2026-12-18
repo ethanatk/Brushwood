@@ -10,7 +10,7 @@ import { createIsland, HALF } from './world/island.js';
 import { WorkerPool } from './world/workers.js';
 import { riverMaterial } from './render/riverWater.js';
 import { Waterfalls } from './render/waterfalls.js';
-import { atmos, updateAtmosphere, AtmospherePass, SkyEnvironment } from './render/atmosphere.js';
+import { atmos, updateAtmosphere, AtmospherePass, SkyEnvironment, lighting } from './render/atmosphere.js';
 import { TAAPass } from './render/taa.js';
 import { PaintPass } from './render/paint.js';
 import { ScenePass } from './render/scenePass.js';
@@ -62,6 +62,9 @@ const paint = new PaintPass(camera, () => scenePass.depth);
 paint.enabled = params.get('look') === 'painted';
 composer.addPass(paint);
 const look = { name: paint.enabled ? 'Painted' : 'Current' };
+// the light: natural or painterly (atmosphere.js, "Painterly light"); ?light=natural for the old light
+if (params.has('drama')) lighting.drama = Number(params.get('drama'));
+else if (params.get('light') === 'natural') lighting.drama = 0;
 function setLook(name) {
   look.name = name;
   paint.enabled = name === 'Painted';
@@ -308,6 +311,7 @@ function buildPanel() {
   worldControls.push(w.add(state, 'weather', Object.keys(PRESETS)).name('Weather').listen().onChange((n) => { weather.set(n); told(); }));
   const lk = gui.addFolder('Look');
   lk.add(look, 'name', ['Current', 'Painted']).name('Style (P)').listen().onChange(setLook);
+  lk.add(lighting, 'drama', 0, 1.5, 0.05).name('Dramatic light').onChange(() => { lightDirty = true; envTimer = 0; });
   lk.add(paint.settings, 'brush', 0, 2, 0.05).name('Shapes (brush)');
   lk.add(paint.settings, 'haze', 0, 1.5, 0.05).name('Layered haze');
   lk.add(paint.settings, 'tones', 0, 1, 0.05).name('Flat tones');
