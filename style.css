@@ -1,0 +1,65 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0d141a; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+#view { display: block; width: 100vw; height: 100vh; outline: none; }
+
+#loading {
+  position: fixed; inset: 0; display: grid; place-content: center; text-align: center;
+  background: #0d141a; color: #e9eef2; transition: opacity 0.6s;
+}
+#loading.done { opacity: 0; pointer-events: none; }
+#loading .title { font-size: 1.6rem; letter-spacing: 0.04em; margin: 0 0 0.6rem; }
+#loading-text { color: #b8c4cc; margin: 0; }
+
+#hud {
+  position: fixed; left: 12px; top: 10px; color: #fff; font: 12px/1.5 ui-monospace, Consolas, monospace;
+  text-shadow: 0 1px 2px #000; display: flex; flex-direction: column; pointer-events: none;
+}
+
+#help {
+  position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%);
+  background: rgba(10, 16, 22, 0.78); color: #f1f4f6; padding: 8px 14px; border-radius: 8px;
+  font-size: 13px; line-height: 1.5; text-align: center; max-width: 92vw;
+}
+#help p { margin: 2px 0; }
+#help.hidden { display: none; }
+kbd {
+  display: inline-block; min-width: 1.1em; padding: 0 4px; margin: 0 1px; border-radius: 3px;
+  background: #2c3a45; border: 1px solid #50626f; font: 12px ui-monospace, Consolas, monospace; text-align: center;
+}
+.lil-gui.root { --font-size: 12px; --widget-height: 22px; }
+
+/* play together */
+#net {
+  position: fixed; left: 12px; top: 64px; width: 232px; box-sizing: border-box;
+  background: rgba(10, 16, 22, 0.82); color: #f1f4f6; padding: 10px 12px; border-radius: 8px; font-size: 13px; line-height: 1.4;
+}
+#net.hidden { display: none; }
+#net h2 { font-size: 14px; margin: 0 0 8px; }
+#net h3 { font-size: 12px; margin: 8px 0 4px; color: #c9d3da; font-weight: 600; }
+#net label { display: block; margin: 8px 0 3px; color: #dfe6eb; }
+#net input {
+  width: 100%; box-sizing: border-box; padding: 5px 7px; border-radius: 5px; border: 1px solid #6b7f8c;
+  background: #17222b; color: #fff; font: inherit;
+}
+#net-code { font: 15px ui-monospace, Consolas, monospace; letter-spacing: 0.15em; }
+#net .row { display: flex; gap: 6px; }
+#net .row input { flex: 1; min-width: 0; }
+#net button {
+  padding: 5px 10px; border-radius: 5px; border: 1px solid #7d93a1; background: #2c4050; color: #fff; font: inherit; cursor: pointer;
+}
+#net button:hover { background: #38536a; }
+#net button:focus-visible, #net input:focus-visible { outline: 2px solid #ffd166; outline-offset: 1px; }
+#net-host { width: 100%; margin-top: 8px; }
+#net .hint { margin: 4px 0 0; color: #b8c4cc; font-size: 12px; }
+#net-code-line { margin: 0; }
+#net-code-show { font: 18px ui-monospace, Consolas, monospace; letter-spacing: 0.12em; margin: 0 4px; }
+#net-players { list-style: none; margin: 0 0 8px; padding: 0; }
+#net-players li { display: flex; align-items: center; gap: 6px; padding: 1px 0; }
+#net-status { margin: 8px 0 0; color: #dfe6eb; min-height: 1em; }
+#net-status:empty { display: none; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.7); flex: none; }
+
+#tags { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+.tag {
+  position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 5px; white-space: nowrap;
+  padding: 2px 7px; border-radius: 10px; background: rgba(10, 16, 22, 0.6); color: #fff; font-size: 13px;
+}

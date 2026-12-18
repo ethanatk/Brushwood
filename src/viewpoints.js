@@ -1,0 +1,192 @@
+// Places worth starting from, found on the generated island (so they suit any seed).
+import * as THREE from 'three';
+
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+
+export function findViewpoints(isl) {
+  const S = (x, z) => isl.sample(x, z);
+  const rays = [];
+  for (let a = 0; a < 360; a += 3) {
+    const dx = Math.cos((a * Math.PI) / 180), dz = Math.sin((a * Math.PI) / 180);
+    for (let r = 1200; r < 6000; r += 8) {
+      if (S(dx * r, dz * r).e < 0) { rays.push({ dx, dz, shore: r }); break; }
+    }
+  }
+  const views = {};
+
+  // summit: the highest point on a coarse grid
+  let top = { h: -1 };
+  for (let z = -4500; z <= 4500; z += 40) for (let x = -4500; x <= 4500; x += 40) {
+    const h = isl.height(x, z);
+    if (h > top.h) top = { x, z, h };
+  }
+  for (let k = 0; k < 3; k++) {                        // climb to the very top
+    let best = top;
+    for (let dz = -20; dz <= 20; dz += 4) for (let dx = -20; dx <= 20; dx += 4) {
+      const h = isl.height(top.x + dx, top.z + dz);
+      if (h > best.h) best = { x: top.x + dx, z: top.z + dz, h };
+    }
+    top = best;
+  }
+
+  // cliff top: high ground just in from a cliffed shore
+  let cliff = null;
+  for (const r of rays) {
+    for (const back of [25, 45, 70]) {
+      const x = r.dx * (r.shore - back), z = r.dz * (r.shore - back), s = S(x, z);
+      if (s.cliffy > 0.6 && s.h > 18 && s.h < 120 && (!cliff || s.h > cliff.h)) cliff = { x, z, h: s.h, r };
+    }
+  }
+  if (cliff) {
+    const { r } = cliff, side = 1;
+    views['Cliff top'] = {
+      pos: V(cliff.x, cliff.h + 1.7, cliff.z),
+      look: V(r.dx * (r.shore + 500) - r.dz * 420 * side, cliff.h * 0.4, r.dz * (r.shore + 500) + r.dx * 420 * side),
+      mode: 'walk',
+    };
+  }
+
+  // beach: low, sandy, at the water's edge
+  let beach = null;
+  for (const r of rays) {
+    const x = r.dx * (r.shore - 14), z = r.dz * (r.shore - 14), s = S(x, z);
+    if (s.cliffy < 0.12 && s.h > 1 && s.h < 3.5) {
+      const score = -Math.abs(s.h - 2) + (beach ? 0 : 1);
+      if (!beach || score > beach.score) beach = { x, z, h: s.h, r, score };
+    }
+  }
+  if (beach) {
+    const { r } = beach;
+    views['Beach'] = { pos: V(beach.x, beach.h + 1.7, beach.z), look: V(r.dx * (r.shore + 300) + r.dz * 500, 1, r.dz * (r.shore + 300) - r.dx * 500), mode: 'walk' };
+  }
+
+  // forest: deep in the trees, looking up toward the summit
+  let wood = null;
+  for (let k = 0; k < 4000 && !wood; k++) {
+    const a = k * 2.399, rad = 700 + (k % 60) * 30;
+    const x = Math.cos(a) * rad, z = Math.sin(a) * rad, s = S(x, z);
+    if (s.forest > 0.85 && s.h > 20 && s.h < 180 && s.e > 250) {
+      const e = 3, gx = isl.height(x + e, z) - s.h, gz = isl.height(x, z + e) - s.h;
+      if (Math.abs(gx) + Math.abs(gz) < 0.9) wood = { x, z, h: s.h };
+    }
+  }
+  if (wood) views['Forest'] = { pos: V(wood.x, wood.h + 1.7, wood.z), look: V(top.x, top.h * 0.8, top.z), mode: 'walk', clearing: true };
+
+  // valley: low ground among the mountains, 900–1600 m from the summit, looking at it
+  let vale = null;
+  for (let a = 0; a < 6.28; a += 0.1) for (let d = 900; d <= 1600; d += 100) {
+    const x = top.x + Math.cos(a) * d, z = top.z + Math.sin(a) * d, s = S(x, z);
+    if (s.e < 200 || s.h < 8 || s.forest > 0.2 || s.cliffy > 0.3 || s.water.depth > -1) continue;   // open meadow, dry
+    const score = s.m * 200 - s.h;
+    if (!vale || score > vale.score) vale = { x, z, h: s.h, score };
+  }
+  if (vale) views['Mountain valley'] = { pos: V(vale.x, vale.h + 1.7, vale.z), look: V(top.x, top.h, top.z), mode: 'walk', clearing: true };
+
+  // summit: a few metres down from the very top, looking out over the island toward the sea
+  {
+    let best = null;
+    for (let a = 0; a < 6.28; a += 0.2) {
+      const ax = Math.cos(a), az = Math.sin(a);
+      // open view: the ground falls away along this bearing
+      let open = 0;
+      for (let d = 60; d <= 1500; d += 60) open += top.h - isl.height(top.x + ax * d, top.z + az * d);
+      if (!best || open > best.open) best = { ax, az, open };
+    }
+    const sx = top.x + best.ax * 12, sz = top.z + best.az * 12;
+    const sh = isl.height(sx, sz);
+    views['Summit'] = { pos: V(sx, sh + 1.8, sz), look: V(top.x + best.ax * 2500, sh - 260, top.z + best.az * 2500), mode: 'walk' };
+  }
+  // river: on the bank of a good-sized river away from the sea, looking across and a little downstream
+  const toward = (x, z, score) => {           // the bearing (of 24) along which `score` is least, 15 m out
+    let best = null;
+    for (let k = 0; k < 24; k++) {
+      const a = (k / 24) * Math.PI * 2, v = score(S(x + Math.cos(a) * 15, z + Math.sin(a) * 15));
+      if (!best || v < best.v) best = { a, v };
+    }
+    return best.a;
+  };
+  // the planned channels (rivers.js): the widest calm lowland stretch, and a spot on its bank
+  let river = null;
+  const plan = isl.waterPlan;
+  if (plan) {
+    const G = plan.segs, SEG = 12, cands = [];
+    for (let o = 0; o < G.length; o += SEG) {
+      const len = Math.hypot(G[o + 4] - G[o], G[o + 5] - G[o + 1]);
+      if (G[o + 2] < 8 || G[o + 2] > 120 || G[o + 9] > 1.1 || len < 0.5) continue;
+      cands.push({ o, hw: G[o + 3], len });
+    }
+    cands.sort((a, b) => b.hw - a.hw);
+    for (const { o, hw, len } of cands.slice(0, 400)) {
+      const mx = (G[o] + G[o + 4]) / 2, mz = (G[o + 1] + G[o + 5]) / 2;
+      const nx = -(G[o + 5] - G[o + 1]) / len, nz = (G[o + 4] - G[o]) / len;
+      for (const side of [1, -1]) {
+        const x = mx + nx * side * (hw + 3.5), z = mz + nz * side * (hw + 3.5), s = S(x, z), w = s.water;
+        if (w.depth > -0.4 || !Number.isNaN(w.lake) || s.forest > 0.6) continue;
+        const h = s.h, gx = isl.height(x + 2, z) - h, gz = isl.height(x, z + 2) - h;     // (sample reuses one object)
+        if (Math.abs(gx) + Math.abs(gz) > 0.8) continue;
+        river = { x, z, h };
+        break;
+      }
+      if (river) break;
+    }
+  }
+  if (river) {
+    const a = toward(river.x, river.z, (s) => s.water.near);
+    const f = S(river.x + Math.cos(a) * 10, river.z + Math.sin(a) * 10).water;
+    const down = Math.cos(a) * f.fz - Math.sin(a) * f.fx > 0 ? 1 : -1;      // turn toward downstream
+    const b = a - down * 0.6;
+    views['River'] = { pos: V(river.x, river.h + 1.7, river.z), look: V(river.x + Math.cos(b) * 60, river.h - 2, river.z + Math.sin(b) * 60), mode: 'walk' };
+  }
+
+  // waterfall: the tallest fall that lands in a pool, seen from beside the stream below it
+  if (plan && plan.falls.length) {
+    const F = plan.falls, FALL = 14;
+    let pick = -1;
+    for (let f = 0; f < F.length; f += FALL) if (F[f + 11] > 0 && (pick < 0 || F[f + 2] - F[f + 5] > F[pick + 2] - F[pick + 5])) pick = f;
+    if (pick >= 0) {
+      const f = pick, px = F[f + 9], pz = F[f + 10], R = F[f + 11], foot = F[f + 5];
+      const ox = px - F[f + 3], oz = pz - F[f + 4], ol = Math.hypot(ox, oz) || 1;
+      const out = Math.atan2(oz / ol, ox / ol);
+      // far enough off to see all of it (about its own height away), on dry level ground, nothing between
+      const drop = F[f + 2] - foot, mid = (F[f + 2] + foot) / 2, mx = (F[f] + F[f + 3]) / 2, mz = (F[f + 1] + F[f + 4]) / 2;
+      const clear = (x, z, y) => {
+        for (let k = 1; k < 12; k++) {
+          const q = k / 12, gx = x + (mx - x) * q, gz = z + (mz - z) * q;
+          if (isl.height(gx, gz) > y + (mid - y) * q - 1) return false;
+        }
+        return true;
+      };
+      let spot = null;
+      for (const r of [0.9, 1.1, 0.7, 1.4, 0.5].map((k) => Math.max(R + 12, drop * k))) {
+        for (const da of [0.5, -0.5, 0.8, -0.8, 0.25, -0.25, 1.1, -1.1]) {
+          const a = out + da, x = px + Math.cos(a) * r, z = pz + Math.sin(a) * r, s = S(x, z);
+          if (s.water.depth > -0.4 || s.h > foot + 10) continue;
+          const h = s.h, g = Math.abs(isl.height(x + 2, z) - h) + Math.abs(isl.height(x, z + 2) - h);
+          if (g > 1.4 || !clear(x, z, h + 1.7)) continue;
+          spot = { x, z, h };
+          break;
+        }
+        if (spot) break;
+      }
+      if (spot) {
+        views['Waterfall'] = { pos: V(spot.x, spot.h + 1.7, spot.z), look: V(mx, mid, mz), mode: 'walk' };
+      }
+    }
+  }
+
+  // lake: on a shore, looking out over the water
+  let lake = null;
+  for (let k = 0; k < 20000 && !lake; k++) {
+    const a = k * 2.399, rad = 400 + (k % 200) * 18;
+    const x = Math.cos(a) * rad, z = Math.sin(a) * rad, s = S(x, z), w = s.water;
+    if (Number.isNaN(w.lake) || w.depth > -0.6 || w.depth < -3 || S(x + 40, z).water.depth < 2 && S(x - 40, z).water.depth < 2 && S(x, z + 40).water.depth < 2 && S(x, z - 40).water.depth < 2) continue;
+    lake = { x, z, h: S(x, z).h };
+  }
+  if (lake) {
+    const a = toward(lake.x, lake.z, (s) => -s.water.depth);
+    views['Lake'] = { pos: V(lake.x, lake.h + 1.7, lake.z), look: V(lake.x + Math.cos(a) * 200, lake.h - 4, lake.z + Math.sin(a) * 200), mode: 'walk' };
+  }
+
+  views['Aerial'] = { pos: V(-2600, 950, 4800), look: V(top.x * 0.5, 120, top.z * 0.5), mode: 'fly' };
+  return views;
+}

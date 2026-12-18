@@ -1,0 +1,48 @@
+// Motion vectors for temporal anti-aliasing (taa.js).
+//
+// The scene is drawn into two images at once: the picture, and how far each pixel moved on screen
+// since the last frame. Only things that move by themselves need to fill in the second one: the
+// swaying leaves, grass and underbrush. Everything else writes "no motion of its own" (all zeros),
+// and the TAA pass works out where it was from the depth buffer and the camera's movement.
+//
+//   rg  the movement in screen units (0..1 across the screen), this frame minus last frame
+//   b   1 where a swaying plant wrote it. After multisampling this is the share of the pixel the plant
+//       covers, and rg is scaled by the same share, so rg / b is the plant's own movement.
+//
+// Must be imported before anything is drawn: it adds the second output to three's standard materials.
+
+import * as THREE from 'three';
+
+/** Shared uniforms, kept up to date by TAAPass.begin(). Matrices are without the TAA nudge. */
+export const motion = {
+  uViewProjNow: { value: new THREE.Matrix4() },
+  uViewProjPrev: { value: new THREE.Matrix4() },
+  uTimePrev: { value: 0 },
+};
+
+// Every standard material writes "no motion of its own". Zero alpha too, so a see-through surface
+// (blended) leaves whatever is behind it alone.
+THREE.ShaderChunk.dithering_pars_fragment += '\nlayout(location = 1) out highp vec4 pc_motion;';
+THREE.ShaderChunk.dithering_fragment += '\npc_motion = vec4(0.0);';
+
+/** For a hand-written ShaderMaterial drawn into the scene: declare the output, and write zero. */
+export const MOTION_OUT = 'layout(location = 1) out highp vec4 pc_motion;';
+export const MOTION_NONE = 'pc_motion = vec4(0.0);';
+
+export const MOTION_VERTEX_PARS = 'uniform mat4 uViewProjNow, uViewProjPrev; uniform float uTimePrev; varying vec4 vMotionNow, vMotionPrev;';
+export const MOTION_FRAGMENT_PARS = 'varying vec4 vMotionNow, vMotionPrev;';
+
+/** Vertex code: `now` is the object-space position as drawn, `delta` how much it differs last frame. */
+export function motionVertex(now, delta) {
+  return `{
+    vec4 mNow = vec4(${now}, 1.0), mPrev = vec4(${now} + ${delta}, 1.0);
+    #ifdef USE_INSTANCING
+      mNow = instanceMatrix * mNow; mPrev = instanceMatrix * mPrev;
+    #endif
+    vMotionNow = uViewProjNow * (modelMatrix * mNow);
+    vMotionPrev = uViewProjPrev * (modelMatrix * mPrev);
+  }`;
+}
+
+/** Fragment code, after the standard output: this pixel's own movement. */
+export const MOTION_WRITE = 'pc_motion = vec4((vMotionNow.xy / vMotionNow.w - vMotionPrev.xy / vMotionPrev.w) * 0.5, 1.0, 1.0);';

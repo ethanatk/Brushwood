@@ -1,0 +1,421 @@
+// Island look test: the generated island in stylized realism, with time of day and weather.
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { CSM } from 'three/addons/csm/CSM.js';
+import GUI from 'three/addons/libs/lil-gui.module.min.js';
+
+import { createIsland, HALF } from './world/island.js';
+import { WorkerPool } from './world/workers.js';
+import { riverMaterial } from './render/riverWater.js';
+import { Waterfalls } from './render/waterfalls.js';
+import { atmos, updateAtmosphere, AtmospherePass, SkyEnvironment } from './render/atmosphere.js';
+import { TAAPass } from './render/taa.js';
+import { PaintPass } from './render/paint.js';
+import { ScenePass } from './render/scenePass.js';
+import { LAYERS, loadLayerArray, makeTerrainMaterial, terrainUniforms } from './render/terrainMaterial.js';
+import { Terrain } from './render/terrain.js';
+import { Ocean, oceanUniforms } from './render/ocean.js';
+import { Flora, floraUniforms } from './render/flora.js';
+import { Weather, PRESETS } from './render/weather.js';
+import { Controls } from './controls.js';
+import { findViewpoints } from './viewpoints.js';
+import { Net } from './net/net.js';
+import { Avatars } from './render/avatars.js';
+
+const params = new URLSearchParams(location.search);
+const SEED = Number(params.get('seed') ?? 1701);
+const say = (t) => { document.getElementById('loading-text').textContent = t; };
+
+// ---------------------------------------------------------------- renderer and scene
+const canvas = document.getElementById('view');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(1);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.3, 40000);
+scene.add(camera);
+
+// Multisampling 2x: with TAA on top it measured the same as 4x in the woods (no sparkle, same error
+// against a supersampled frame) and is ~1.8 ms a frame cheaper. Off saves more but lets some sparkle back.
+const quality = { scale: 1.0, shadows: true, bloom: true, taa: true, msaa: 2 };
+// the scene into its own multisampled target (picture, depth, and the plants' motion for TAA);
+// everything after works in plain half-float buffers
+const scenePass = new ScenePass(scene, camera, quality.msaa);
+floraUniforms.uHardAlpha.value = quality.msaa === 0 ? 1 : 0;
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, depthBuffer: false }));
+composer.addPass(scenePass);
+const atmosPass = new AtmospherePass(camera, scenePass);
+composer.addPass(atmosPass);
+const taa = new TAAPass(camera, () => scenePass.depth, () => scenePass.motion);   // steadies leaf shimmer; before the glow, so the glow is steady too
+composer.addPass(taa);
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.22, 0.6, 1.6);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+// the painted look (paint.js): on with ?look=painted, the menu, or P
+const paint = new PaintPass(camera, () => scenePass.depth);
+paint.enabled = params.get('look') === 'painted';
+composer.addPass(paint);
+const look = { name: paint.enabled ? 'Painted' : 'Current' };
+function setLook(name) {
+  look.name = name;
+  paint.enabled = name === 'Painted';
+  const q = new URLSearchParams(location.search);
+  if (paint.enabled) q.set('look', 'painted'); else q.delete('look');
+  history.replaceState(null, '', location.pathname + (q.size ? '?' + q : ''));
+}
+addEventListener('keydown', (e) => {
+  if (e.code !== 'KeyP' || e.target instanceof HTMLInputElement) return;
+  setLook(paint.enabled ? 'Current' : 'Painted');
+});
+
+/** Multisampling for the scene: 0, 2 or 4 samples. Without it the leaves cut their edges hard. */
+function applyMsaa() {
+  quality.msaa = Number(quality.msaa);
+  scenePass.setSamples(quality.msaa);
+  floraUniforms.uHardAlpha.value = quality.msaa === 0 ? 1 : 0;
+  taa.reset = true;
+}
+
+function resize() {
+  const w = innerWidth, h = innerHeight, s = quality.scale;
+  renderer.setSize(w, h, false);
+  canvas.style.width = `${w}px`; canvas.style.height = `${h}px`;
+  composer.setPixelRatio(s);
+  composer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize();
+
+// ---------------------------------------------------------------- shadows: three cascades from the sun
+const csm = new CSM({
+  maxFar: 1400, cascades: 3, mode: 'practical', parent: scene, shadowMapSize: 2048,
+  lightDirection: new THREE.Vector3(-1, -1, -1).normalize(), camera, lightNear: 1, lightFar: 6000, lightMargin: 500,
+});
+csm.fade = true;
+/** Give a material the cascaded shadows, keeping its own shader changes. */
+function shadowed(mat) {
+  const mine = mat.onBeforeCompile;
+  csm.setupMaterial(mat);
+  const theirs = mat.onBeforeCompile;
+  mat.onBeforeCompile = function (s, r) { theirs.call(this, s, r); mine.call(this, s, r); };
+}
+
+// ---------------------------------------------------------------- the world
+const island = createIsland(SEED);
+const pool = new WorkerPool(SEED);
+const env = new SkyEnvironment(renderer);
+const weather = new Weather(scene);
+const ocean = new Ocean(scene);
+let terrain, flora, waterfalls;
+
+const state = {
+  hour: Number(params.get('hour') ?? 16.5),
+  timeRuns: false,
+  dayMinutes: 6,
+  weather: params.get('weather') ?? 'Partly cloudy',
+};
+weather.set(state.weather);
+weather.now = { ...PRESETS[state.weather] };
+
+const controls = new Controls(camera, canvas, (x, z) => island.height(x, z));
+
+async function start() {
+  say('Loading textures made in Blender…');
+  const [alb, dat] = await Promise.all([loadLayerArray(LAYERS, '_albedo.png', true), loadLayerArray(LAYERS, '_data.png', false)]);
+  terrainUniforms.tAlb.value = alb;
+  terrainUniforms.tDat.value = dat;
+  const waterN = await new THREE.TextureLoader().loadAsync('assets/textures/water_normal.png');
+  waterN.wrapS = waterN.wrapT = THREE.RepeatWrapping;
+  waterN.colorSpace = THREE.NoColorSpace;
+  oceanUniforms.tNormal.value = waterN;
+  const deep = new THREE.DataTexture(new Float32Array([-100]), 1, 1, THREE.RedFormat, THREE.FloatType);
+  deep.needsUpdate = true;
+  oceanUniforms.tDepthMap.value = deep;
+
+  say('Starting the island workers…');
+  await pool.ready;
+  island.useWater(pool.waterPlan);
+  pool.run({ type: 'map', size: 256 }, -100).then((r) => ocean.setDepthMap(r.heights, r.size));
+  ocean.pool = pool;      // for the sharper depth patch it keeps round the camera
+
+  const mat = makeTerrainMaterial();
+  shadowed(mat);
+  shadowed(riverMaterial());
+  terrain = new Terrain(scene, pool, mat);
+  const falls = new Waterfalls(scene, island);
+  shadowed(falls.material);
+  waterfalls = falls;
+
+  say('Loading trees, rocks and grass made in Blender…');
+  flora = new Flora(scene, pool);
+  await flora.load();
+  for (const sp of flora.species) { shadowed(sp.bark.material); shadowed(sp.foliage.material); shadowed(sp.imp.material); }
+  shadowed(flora.rocks[0].material);
+  shadowed(flora.grass.material);
+  flora.brushMaterials.forEach(shadowed);
+  shadowed(flora.tallMaterial);
+
+  say('Loading the hiker made in Blender…');
+  avatars = new Avatars(scene, camera, shadowed);
+  await avatars.load();
+
+  say('Finding viewpoints…');
+  views = findViewpoints(island);
+  goTo(params.get('view') ?? 'Cliff top');
+  buildPanel();
+  setUpNetPanel();
+  say('Raising the island…');
+  requestAnimationFrame(loop);
+}
+
+// ---------------------------------------------------------------- playing together
+let avatars;
+const net = new Net({
+  seed: SEED,
+  self: () => { const p = camera.position; return { x: p.x, y: p.y - controls.eye, z: p.z, yaw: controls.yaw, mode: controls.mode }; },
+  world: () => ({ hour: state.hour, timeRuns: state.timeRuns, dayMinutes: state.dayMinutes, weather: state.weather }),
+  setWorld: (w) => {
+    state.hour = w.hour; state.timeRuns = w.timeRuns; state.dayMinutes = w.dayMinutes;
+    if (w.weather !== state.weather) { state.weather = w.weather; weather.set(w.weather); }
+    lightDirty = true;
+  },
+});
+
+// on its own timer, not the drawing loop: a tab in the background stops drawing, and a host
+// there would stop passing everyone's positions on
+let netLast = performance.now();
+setInterval(() => { const t = performance.now(); net.update(Math.min((t - netLast) / 1000, 1)); netLast = t; }, 1000 / 30);
+
+/** Joined: build the host's island if it isn't this one, then stand a few steps from the host. */
+net.onWelcome = ({ seed, near }) => {
+  if (seed !== SEED) {
+    say('Building your host’s island…');
+    document.getElementById('loading').classList.remove('done');
+    location.search = new URLSearchParams({ seed, join: net.code, name: net.name }).toString();
+    return;
+  }
+  history.replaceState(null, '', location.pathname + (SEED !== 1701 ? `?seed=${SEED}` : ''));
+  const a = Math.random() * Math.PI * 2;
+  const x = near.x + Math.cos(a) * 3, z = near.z + Math.sin(a) * 3;
+  controls.place(new THREE.Vector3(x, Math.max(island.height(x, z), -0.9) + controls.eye, z), new THREE.Vector3(near.x, near.y + 1.6, near.z), 'walk');
+};
+
+function setUpNetPanel() {
+  const $ = (id) => document.getElementById(id);
+  const panel = $('net'), nameIn = $('net-name'), codeIn = $('net-code');
+  nameIn.value = params.get('name') || localStorage.getItem('camping.name') || 'Hiker';
+  const name = () => {
+    const n = nameIn.value.trim().slice(0, 16) || 'Hiker';
+    localStorage.setItem('camping.name', n);
+    return n;
+  };
+  const fail = (e) => net.say(`Couldn’t do that: ${e.message}.`);
+  $('net-host').addEventListener('click', () => net.host(name()).catch(fail));
+  $('net-join').addEventListener('submit', (e) => {
+    e.preventDefault();
+    net.join(codeIn.value, name()).catch(fail);
+  });
+  $('net-leave').addEventListener('click', () => net.leave());
+  $('net-copy').addEventListener('click', () => {
+    navigator.clipboard.writeText(net.code).then(() => net.say(`Copied ${net.code}.`), () => net.say(`The code is ${net.code}.`));
+  });
+  addEventListener('keydown', (e) => {
+    if (e.code !== 'KeyN' || e.target instanceof HTMLInputElement) return;
+    panel.classList.toggle('hidden');
+  });
+
+  net.onChange = () => {
+    const solo = net.role === 'solo';
+    $('net-solo').hidden = !solo;
+    $('net-in').hidden = solo;
+    $('net-code-line').hidden = net.role !== 'host';
+    $('net-code-show').textContent = net.code ?? '';
+    $('net-status').textContent = net.status;
+    const list = $('net-players');
+    list.replaceChildren(...[...net.players.values()].map((p) => {
+      const li = document.createElement('li');
+      const dot = document.createElement('span');
+      dot.className = 'dot'; dot.style.background = p.color;
+      const label = document.createElement('span');
+      label.textContent = `${p.name}${p.me ? ' (you)' : ''}${p.id === 'host' ? ' · host' : ''}`;
+      li.append(dot, label);
+      return li;
+    }));
+    // the host sets the time and weather for everyone
+    for (const c of worldControls) c.enable(net.role !== 'client');
+  };
+  net.onChange();
+
+  const code = params.get('join');
+  if (code) net.join(code, name()).catch(fail);
+}
+
+// ---------------------------------------------------------------- viewpoints
+let views = {};
+function goTo(name) {
+  const v = views[name];
+  if (!v) return;
+  controls.place(v.pos, v.look, v.mode);
+  state.view = name;
+  if (v.clearing) standClear(v, 0);
+}
+
+/** Step away from tree trunks once the trees round a viewpoint have arrived. */
+function standClear(v, tries) {
+  const trees = [];
+  let waiting = false;
+  for (const s of flora.scatter.values()) {
+    if (s === 'asked') { waiting = true; continue; }
+    for (let t = 0; t < s.trees.length; t += 6) {
+      const dx = s.trees[t] - v.pos.x, dz = s.trees[t + 2] - v.pos.z;
+      if (dx * dx + dz * dz < 100 * 100) trees.push(s.trees[t], s.trees[t + 2]);
+    }
+  }
+  if ((waiting || flora.scatter.size === 0) && tries < 80) { setTimeout(() => standClear(v, tries + 1), 250); return; }
+  for (let k = 0; k < 600; k++) {
+    const a = k * 2.399, r = k * 0.15;
+    const x = v.pos.x + Math.cos(a) * r, z = v.pos.z + Math.sin(a) * r;
+    let near = 1e9;
+    for (let i = 0; i < trees.length; i += 2) near = Math.min(near, Math.hypot(trees[i] - x, trees[i + 1] - z));
+    if (near > 5.5) {
+      const p = new THREE.Vector3(x, island.height(x, z) + 1.7, z);
+      controls.place(p, v.look.clone().setY(p.y + (v.look.y - p.y) * 0.25), v.mode);
+      return;
+    }
+  }
+}
+
+// ---------------------------------------------------------------- the panel
+let gui;
+const worldControls = [];
+function buildPanel() {
+  gui = new GUI({ title: 'Look test' });
+  const t = gui.addFolder('Time');
+  const told = () => net.worldChanged();
+  worldControls.push(
+    t.add(state, 'hour', 0, 24, 0.01).name('Time of day').listen().onChange(() => { lightDirty = true; }).onFinishChange(told),
+    t.add(state, 'timeRuns').name('Time passes').listen().onChange(told),
+    t.add(state, 'dayMinutes', 1, 30, 1).name('Minutes per day').listen().onChange(told));
+  const w = gui.addFolder('Weather');
+  worldControls.push(w.add(state, 'weather', Object.keys(PRESETS)).name('Weather').listen().onChange((n) => { weather.set(n); told(); }));
+  const lk = gui.addFolder('Look');
+  lk.add(look, 'name', ['Current', 'Painted']).name('Style (P)').listen().onChange(setLook);
+  lk.add(paint.settings, 'brush', 0, 2, 0.05).name('Brush size');
+  lk.add(paint.settings, 'bands', 0, 1, 0.05).name('Light bands');
+  lk.add(paint.settings, 'palette', 0, 1, 0.05).name('Palette');
+  lk.add(paint.settings, 'lines', 0, 1, 0.05).name('Outlines');
+  lk.add(paint.settings, 'paper', 0, 2, 0.05).name('Paper grain');
+  const v = gui.addFolder('Viewpoints');
+  for (const name of Object.keys(views)) v.add({ go: () => goTo(name) }, 'go').name(name);
+  v.add({ toggle: () => controls.setMode(controls.mode === 'walk' ? 'fly' : 'walk') }, 'toggle').name('Walk / fly (F)');
+  const q = gui.addFolder('Quality');
+  q.add(quality, 'scale', 0.5, 1, 0.05).name('Render scale').onChange(resize);
+  q.add(quality, 'shadows').name('Shadows').onChange((on) => { renderer.shadowMap.enabled = on; csm.lights.forEach((l) => { l.castShadow = on; }); scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; }); });
+  q.add(quality, 'bloom').name('Bloom').onChange((on) => { bloom.enabled = on; });
+  q.add(quality, 'taa').name('Temporal AA').onChange((on) => { taa.enabled = on; taa.reset = true; });
+  q.add(quality, 'msaa', { Off: 0, '2×': 2, '4×': 4 }).name('Multisampling').onChange(applyMsaa);
+  q.add(flora.settings, 'near', 50, 200, 5).name('Full-detail trees (m)').onChange(() => { flora.dirty = true; });
+  q.add(flora.settings, 'trees').name('Trees').onChange(() => { flora.dirty = true; });
+  q.add(flora.settings, 'grass').name('Grass').onChange((on) => { flora.grass.mesh.visible = on; });
+  q.add(flora.settings, 'brush').name('Underbrush').onChange(() => { flora.brushDirty = true; });
+  q.add(flora.settings, 'tall').name('Tall grass').onChange(() => { flora.tallDirty = true; });
+  q.add(flora.settings, 'impostorFar', 600, 4000, 100).name('Tree distance (m)').onChange(() => { flora.dirty = true; });
+  q.close();
+}
+addEventListener('keydown', (e) => {
+  if (e.code !== 'KeyH') return;
+  const help = document.getElementById('help');
+  const hide = !help.classList.contains('hidden');
+  help.classList.toggle('hidden', hide);
+  if (gui) gui.domElement.style.display = hide ? 'none' : '';
+});
+
+// ---------------------------------------------------------------- the loop
+const clock = new THREE.Clock();
+let lightDirty = true, lastHour = -1, envTimer = 0, frames = 0, fpsTime = 0, started = false;
+const hud = { fps: document.getElementById('fps'), where: document.getElementById('where') };
+
+function loop() {
+  requestAnimationFrame(loop);
+  const dt = Math.min(clock.getDelta(), 0.1);
+  const time = clock.elapsedTime;
+  atmos.uTime.value = time;
+
+  if (state.timeRuns) state.hour = (state.hour + (dt * 24) / (state.dayMinutes * 60)) % 24;
+  if (state.hour !== lastHour) { lastHour = state.hour; lightDirty = true; }
+  controls.update(dt);
+  camera.updateMatrixWorld();
+  avatars.update(net.players, net.renderTime(), dt);
+
+  const changing = weather.update(dt, camera, time);
+  if (changing) lightDirty = true;
+  const w = weather.now;
+  terrainUniforms.uWet.value = w.wet;
+  terrainUniforms.uSnowCover.value = w.snowCover;
+  oceanUniforms.uWaveK.value = w.wave;
+  oceanUniforms.uChop.value = w.chop;
+  floraUniforms.uWindK.value = w.wind;
+
+  if (lightDirty) {
+    const L = updateAtmosphere(state.hour, w);
+    csm.lightDirection.copy(L.dir).negate();
+    csm.lights.forEach((l) => { l.color.copy(L.color); l.intensity = 1; });
+    scene.environmentIntensity = L.envIntensity;
+    renderer.toneMappingExposure = 1.05 + 2.2 * L.night * L.night;   // eyes adjust to the dark
+    envTimer -= dt;
+    if (envTimer <= 0) { scene.environment = env.update(); envTimer = 0.25; lightDirty = false; }
+  }
+  if (atmos.uFlash.value > 0) scene.environmentIntensity = 1 + atmos.uFlash.value * 3;
+
+  terrain.update(camera);
+  flora.update(camera);
+  ocean.update(camera);
+  csm.update();
+  taa.begin(time);
+  composer.render(dt);
+  taa.end();
+
+  if (!started && terrain.drawn > 0 && (terrain.loading < 4 || clock.elapsedTime > 12)) {
+    started = true;
+    document.getElementById('loading').classList.add('done');
+  }
+  frames++; fpsTime += dt;
+  if (fpsTime > 0.5) {
+    const p = camera.position;
+    hud.fps.textContent = `${Math.round(frames / fpsTime)} fps · ${terrain.drawn} tiles · ${flora.counts.near} trees near, ${flora.counts.far} far · ${flora.counts.grass} grass · ${flora.counts.brush} brush · ${flora.counts.tall} tall grass · ${terrain.loading} jobs waiting`;
+    hud.where.textContent = `${controls.mode}${controls.mode === 'walk' && controls.capsLock ? ' (Caps: W walks)' : ''}${controls.autoRun ? ' (auto-run)' : ''} · x ${p.x.toFixed(0)} z ${p.z.toFixed(0)} · ${p.y.toFixed(0)} m up · ${String(Math.floor(state.hour)).padStart(2, '0')}:${String(Math.floor((state.hour % 1) * 60)).padStart(2, '0')}`;
+    frames = 0; fpsTime = 0;
+  }
+}
+
+start().catch((e) => { console.error(e); say(`Something went wrong: ${e.message}`); });
+/** Render n frames back to back, waiting for the GPU each time: ms per frame, draw calls, triangles. */
+function bench(n = 40) {
+  const gl = renderer.getContext(), px = new Uint8Array(4);
+  renderer.info.autoReset = false;
+  const times = [];
+  let calls = 0, tris = 0;
+  for (let i = 0; i < n; i++) {
+    renderer.info.reset();
+    const t0 = performance.now();
+    csm.update();
+    composer.render(1 / 60);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    times.push(performance.now() - t0);
+    calls = renderer.info.render.calls; tris = renderer.info.render.triangles;
+  }
+  renderer.info.autoReset = true;
+  times.sort((a, b) => a - b);
+  return { ms: +times[Math.floor(n / 2)].toFixed(1), calls, tris };
+}
+
+// for checking from the console
+Object.assign(window, { app: { bench, renderer, scene, camera, composer, atmosPass, taa, controls, state, weather, island, net, get avatars() { return avatars; }, get terrain() { return terrain; }, get flora() { return flora; }, get waterfalls() { return waterfalls; }, paint, setLook, goTo, HALF } });

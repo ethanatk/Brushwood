@@ -1,0 +1,243 @@
+// The ground's material: a physically based material whose colour, normal and roughness are
+// blended per pixel from six baked layers (rock, grass, forest floor, sand, shingle, snow), by
+// slope, height and the surface hints each vertex carries (forest, shingle, dryness).
+import * as THREE from 'three';
+import { atmos } from './atmosphere.js';
+import { SHORE_GLSL, shoreUniforms } from './shore.js';
+
+export const LAYERS = ['rock', 'grass', 'forest', 'sand', 'shingle', 'snow'];
+
+/** Load layer PNGs into one texture array (rows flipped so v runs up, as in Blender). */
+export async function loadLayerArray(names, suffix, srgb) {
+  const imgs = await Promise.all(names.map((n) => new Promise((res, rej) => {
+    const im = new Image();
+    im.onload = () => res(im);
+    im.onerror = () => rej(new Error(`could not load ${n}${suffix}`));
+    im.src = `assets/textures/${n}${suffix}`;
+  })));
+  const S = imgs[0].width;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = S;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const data = new Uint8Array(S * S * 4 * imgs.length);
+  imgs.forEach((im, k) => {
+    ctx.save(); ctx.clearRect(0, 0, S, S);
+    ctx.translate(0, S); ctx.scale(1, -1);
+    ctx.drawImage(im, 0, 0, S, S);
+    ctx.restore();
+    data.set(ctx.getImageData(0, 0, S, S).data, k * S * S * 4);
+  });
+  const t = new THREE.DataArrayTexture(data, S, S, imgs.length);
+  t.format = THREE.RGBAFormat;
+  t.type = THREE.UnsignedByteType;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 8;
+  t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  t.needsUpdate = true;
+  return t;
+}
+
+export const terrainUniforms = {
+  tAlb: { value: null },
+  tDat: { value: null },
+  uSnowLine: { value: 470 },
+  uWet: { value: 0 },
+  uSnowCover: { value: 0 },
+  uCanopy: { value: new THREE.Vector2(2200, 2700) },   // distance where far forest turns to canopy colour
+};
+
+/** GLSL: the six layers sampled and blended for one spot. Shared by the ground and the boulders. */
+export const GROUND_GLSL = /* glsl */ `
+uniform highp sampler2DArray tAlb;
+uniform highp sampler2DArray tDat;
+uniform float uSnowLine, uWet, uSnowCover, uTime;
+uniform vec2 uCanopy;
+${SHORE_GLSL}
+
+const float LSCALE[6] = float[6](9.0, 4.5, 5.0, 4.0, 3.2, 8.0);
+const float LROUGH[6] = float[6](0.82, 0.96, 0.92, 0.86, 0.68, 0.58);
+const float LNORM[6]  = float[6](1.2, 0.8, 0.9, 0.7, 1.1, 0.6);
+
+struct Ground { vec3 albedo; vec3 normal; float rough; float height; };
+
+// one layer, mapped flat on the ground (x, z); far away a larger copy is mixed in so it doesn't repeat
+void flatLayer(int L, vec2 xz, float far, inout vec3 alb, inout vec3 nrm, inout float hgt, inout float rgh, float w) {
+  if (w < 0.002) return;
+  vec2 uv = xz / LSCALE[L];
+  vec2 uv2 = mat2(0.8, -0.6, 0.6, 0.8) * xz / (LSCALE[L] * 6.3) + 0.37;
+  vec3 a = texture(tAlb, vec3(uv, float(L))).rgb, d = texture(tDat, vec3(uv, float(L))).rgb;
+  vec3 a2 = texture(tAlb, vec3(uv2, float(L))).rgb, d2 = texture(tDat, vec3(uv2, float(L))).rgb;
+  float f = 0.3 + 0.6 * far;
+  a = mix(a, a2, f); d = mix(d, d2, f);
+  vec2 tn = (d.xy * 2.0 - 1.0) * LNORM[L];
+  alb += a * w; nrm += vec3(tn.x, 0.0, tn.y) * w; hgt += d.z * w; rgh += LROUGH[L] * (0.85 + 0.3 * d.z) * w;
+}
+
+// rock, mapped from three sides so cliffs aren't smeared
+void rockLayer(vec3 p, vec3 N, float far, inout vec3 alb, inout vec3 nrm, inout float hgt, inout float rgh, float w) {
+  if (w < 0.002) return;
+  vec3 bw = pow(abs(N), vec3(4.0)); bw /= dot(bw, vec3(1.0));
+  float s = 1.0 / LSCALE[0];
+  float s2 = s / 5.7;
+  vec3 ax = texture(tAlb, vec3(p.zy * s, 0.0)).rgb, ay = texture(tAlb, vec3(p.xz * s, 0.0)).rgb, az = texture(tAlb, vec3(p.xy * s, 0.0)).rgb;
+  vec3 dx = texture(tDat, vec3(p.zy * s, 0.0)).rgb, dy = texture(tDat, vec3(p.xz * s, 0.0)).rgb, dz = texture(tDat, vec3(p.xy * s, 0.0)).rgb;
+  vec3 ax2 = texture(tAlb, vec3(p.zy * s2 + 0.3, 0.0)).rgb, ay2 = texture(tAlb, vec3(p.xz * s2 + 0.3, 0.0)).rgb, az2 = texture(tAlb, vec3(p.xy * s2 + 0.3, 0.0)).rgb;
+  float f = 0.35 + 0.5 * far;
+  vec3 a = mix(ax * bw.x + ay * bw.y + az * bw.z, ax2 * bw.x + ay2 * bw.y + az2 * bw.z, f);
+  vec2 tx = (dx.xy * 2.0 - 1.0), ty = (dy.xy * 2.0 - 1.0), tz = (dz.xy * 2.0 - 1.0);
+  vec3 n = vec3(0.0, tx.y, tx.x) * bw.x + vec3(ty.x, 0.0, ty.y) * bw.y + vec3(tz.x, tz.y, 0.0) * bw.z;
+  float h = dx.z * bw.x + dy.z * bw.y + dz.z * bw.z;
+  alb += a * w; nrm += n * LNORM[0] * w; hgt += h * w; rgh += LROUGH[0] * w;
+}
+
+// the larger shape of a blend: heights of the two layers decide which shows through
+float hb(float t, float ha, float hb2) { return clamp((t - 0.5) * 3.0 + 0.5 + (hb2 - ha) * 0.9 * t * (1.0 - t) * 4.0, 0.0, 1.0); }
+
+Ground ground(vec3 p, vec3 N, vec4 surf, vec2 wetHint, float dist, float steep) {
+  float far = smoothstep(15.0, 220.0, dist);
+  float macro = texture(tDat, vec3(p.xz / 330.0, 2.0)).b;                  // slow variation
+  float macro2 = texture(tDat, vec3(p.xz / 97.0 + 0.5, 1.0)).b;
+  float slope = 1.0 - N.y;
+  float h = p.y;
+  float forest = surf.x, shingle = surf.y, dry = surf.z;
+
+  // weights, layered: ground (grass / forest floor) → beach → rock → snow
+  float beach = 1.0 - smoothstep(2.2, 3.8, h + (macro2 - 0.5) * 2.5);
+  float rock = smoothstep(0.27, 0.42, slope + (macro - 0.5) * 0.16 + steep) ;
+  rock = max(rock, smoothstep(360.0, 540.0, h + (macro - 0.5) * 120.0) * 0.85);
+  float snowLine = mix(uSnowLine, -50.0, uSnowCover);
+  float snow = smoothstep(snowLine - 30.0, snowLine + 30.0, h + (macro - 0.5) * 90.0) * (1.0 - smoothstep(0.45, 0.68, slope));
+  snow = max(snow, uSnowCover * (1.0 - smoothstep(0.3, 0.5, slope)) * smoothstep(0.0, 4.0, h));
+
+  vec3 alb = vec3(0.0), nrm = vec3(0.0); float hgt = 0.0, rgh = 0.0;
+  float wF = forest * (1.0 - beach);
+  float wG = (1.0 - forest) * (1.0 - beach);
+  float wS = beach * (1.0 - shingle), wSh = beach * shingle;
+  // streams and lakes: gravel along their edges and over their beds
+  float bank = clamp(max(wetHint.x, smoothstep(-0.1, 0.4, wetHint.y)), 0.0, 1.0) * (1.0 - beach);
+  wF *= 1.0 - bank; wG *= 1.0 - bank; wSh += bank;
+  flatLayer(1, p.xz, far, alb, nrm, hgt, rgh, wG);
+  flatLayer(2, p.xz, far, alb, nrm, hgt, rgh, wF);
+  flatLayer(3, p.xz, far, alb, nrm, hgt, rgh, wS);
+  flatLayer(4, p.xz, far, alb, nrm, hgt, rgh, wSh);
+  // grass greener or drier from place to place
+  alb *= mix(vec3(1.0), mix(vec3(0.9, 1.05, 0.88), vec3(1.25, 1.08, 0.72), dry) * (0.85 + 0.3 * macro), wG);
+  alb *= mix(vec3(1.0), vec3(1.24, 1.06, 0.78) * (0.92 + 0.16 * macro2), wS);   // warm sand, not grey
+  rgh = mix(rgh, 0.97, wS);                                 // dry sand is matte: it doesn't mirror the sky
+  alb *= mix(vec3(1.0), vec3(1.2, 1.2, 1.15), wF);        // a little light on the forest floor
+  // tall-grass meadows: under the clumps a little, and beyond where they're drawn, the meadow's colour
+  float meadow = surf.w * wG * (1.0 - snow);
+  float tufts = texture(tDat, vec3(p.xz / 2.3, 2.0)).b * 0.55 + texture(tDat, vec3(p.xz / 9.0 + 0.7, 1.0)).b * 0.45;
+  vec3 meadowCol = mix(vec3(0.035, 0.065, 0.018), vec3(0.075, 0.11, 0.035), smoothstep(0.3, 0.75, tufts));
+  meadowCol = mix(meadowCol, vec3(0.16, 0.13, 0.06), dry * 0.6 * smoothstep(0.45, 0.8, tufts)) * (0.85 + 0.3 * macro2);
+  alb = mix(alb, meadowCol, meadow * (0.45 + 0.5 * smoothstep(30.0, 52.0, dist)));
+  rgh = mix(rgh, 0.97, meadow);
+
+  vec3 alb2 = vec3(0.0), nrm2 = vec3(0.0); float hgt2 = 0.0, rgh2 = 0.0;
+  float r = hb(rock, hgt, 0.6);
+  if (r > 0.002) {
+    rockLayer(p, N, far, alb2, nrm2, hgt2, rgh2, 1.0);
+    alb2 *= mix(vec3(0.95, 0.91, 0.85), vec3(1.0, 0.9, 0.78), macro);   // warm grey-brown stone
+    alb = mix(alb, alb2, r); nrm = mix(nrm, nrm2, r); hgt = mix(hgt, hgt2, r); rgh = mix(rgh, rgh2, r);
+  }
+  if (snow > 0.002) {
+    vec3 a3 = vec3(0.0), n3 = vec3(0.0); float h3 = 0.0, r3 = 0.0;
+    flatLayer(5, p.xz, far, a3, n3, h3, r3, 1.0);
+    float s = hb(snow, hgt, h3);
+    alb = mix(alb, a3, s); nrm = mix(nrm, n3, s); hgt = mix(hgt, h3, s); rgh = mix(rgh, r3, s);
+  }
+
+  // forest far away: the trees' crowns, as a colour
+  float canopy = smoothstep(0.25, 0.6, forest) * (1.0 - snow) * smoothstep(uCanopy.x, uCanopy.y, dist);
+  float crowns = texture(tDat, vec3(p.xz / 19.0, 2.0)).b * 0.6 + texture(tDat, vec3(p.xz / 61.0 + 0.3, 1.0)).b * 0.4;
+  vec3 canopyCol = mix(vec3(0.006, 0.016, 0.01), vec3(0.03, 0.058, 0.03), smoothstep(0.25, 0.8, crowns)) * (0.8 + 0.4 * macro);
+  alb = mix(alb, canopyCol, canopy);
+  rgh = mix(rgh, 0.95, canopy);
+
+  // the sea's edge, from the same swash the water runs (shore.js), at this spot's exact height:
+  // the thin sheet of water running up the sand, a frothy line at its edge, lace left in it as it
+  // drains, sand still shining just after the water has gone, and a damp band the waves often reach
+  if (h < 1.6) {
+    float Lnow = shoreLevel(p.xz, -h, uTime);
+    float Lrecent = max(shoreLevel(p.xz, -h, uTime - 1.3), shoreLevel(p.xz, -h, uTime - 2.8));
+    float sub = Lnow - h;                                                   // depth of the sheet here
+    float under = smoothstep(-0.004, 0.02, sub);
+    float drained = smoothstep(0.03, -0.01, h - Lrecent) * (1.0 - under);
+    float damp = 1.0 - smoothstep(0.1, 0.75, h + (macro2 - 0.5) * 0.2);
+    float wet = max(max(under, drained), damp * 0.7);
+    alb *= mix(vec3(1.0), vec3(0.6, 0.55, 0.49), wet * (1.0 - 0.4 * r));
+    rgh = mix(rgh, 0.2, under);                                           // under the sheet: glossy
+    rgh = mix(rgh, 0.32, drained);                                        // just drained: a soft sheen
+    rgh = mix(rgh, 0.6, damp * (1.0 - max(under, drained)) * 0.5);
+    nrm *= 1.0 - 0.75 * max(under, drained * 0.5);                        // the water fills the ripples
+    float lace = smoothstep(0.36, 0.7, texture(tDat, vec3(p.xz / 1.3 + vec2(uTime * 0.03, 0.0), 2.0)).b * 0.6
+                                     + texture(tDat, vec3(p.xz / 3.7 - vec2(0.0, uTime * 0.02), 1.0)).b * 0.5);
+    float rising = smoothstep(0.0, 0.02, Lnow - shoreLevel(p.xz, -h, uTime - 0.15));
+    float edge = exp(-(sub - 0.008) * (sub - 0.008) / 0.0005);              // the sheet's leading edge
+    float froth = edge * mix(0.4, 1.0, rising) * (0.45 + 0.55 * lace)
+                + under * smoothstep(0.0, 0.06, sub) * lace * (1.0 - rising) * 0.5;   // lace in the backwash
+    froth = clamp(froth, 0.0, 1.0) * (1.0 - 0.6 * r) * step(-0.4, h);
+    alb = mix(alb, vec3(0.8, 0.82, 0.82), froth * 0.85);
+    rgh = mix(rgh, 0.75, froth);
+  }
+  if (h < 0.0) alb *= mix(vec3(1.0), vec3(0.32, 0.62, 0.6), smoothstep(0.0, 4.0, -h)) * (1.0 - 0.6 * smoothstep(2.0, 20.0, -h));
+  // under fresh water: wet, brown-green with algae, darker with depth; damp just above the edge
+  float wd = wetHint.y;
+  if (wd > -0.6) {
+    float under = smoothstep(-0.02, 0.08, wd);
+    alb *= mix(vec3(1.0), vec3(0.62, 0.58, 0.5), smoothstep(-0.6, 0.0, wd));
+    alb *= mix(vec3(1.0), vec3(0.55, 0.62, 0.42), under * smoothstep(0.0, 1.2, wd)) * (1.0 - 0.65 * smoothstep(0.5, 6.0, wd));
+    rgh = mix(rgh, 0.25, under);
+    nrm *= 1.0 - 0.6 * under;
+  }
+
+  // rain: everything darker and glossier, more so the more porous
+  alb *= 1.0 - uWet * 0.32 * (1.0 - snow);
+  rgh = mix(rgh, rgh * 0.45, uWet * (1.0 - snow));
+
+  vec3 n = normalize(N + nrm * (1.0 - far * 0.6) * (1.0 - canopy));
+  return Ground(alb, n, clamp(rgh, 0.04, 1.0), hgt);
+}
+`;
+
+/** The ground's material. setup(material) is called by the shadow system, which patches it too. */
+export function makeTerrainMaterial() {
+  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0 });
+  mat.onBeforeCompile = (shader) => patchGround(shader, true);
+  mat.customProgramCacheKey = () => 'ground';
+  return mat;
+}
+
+/** Turns a MeshStandardMaterial's shader into the ground's. `terrain`: vertices carry surface hints. */
+export function patchGround(shader, terrain) {
+  Object.assign(shader.uniforms, terrainUniforms, shoreUniforms, { uTime: atmos.uTime });
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', `#include <common>
+      ${terrain ? 'attribute vec4 aSurf; attribute vec2 aWet;' : ''}
+      varying vec4 vSurf; varying vec2 vWet; varying vec3 vWPos; varying vec3 vWNorm;`)
+    .replace('#include <fog_vertex>', `#include <fog_vertex>
+      vec4 wp4 = vec4(transformed, 1.0);
+      #ifdef USE_INSTANCING
+        wp4 = instanceMatrix * wp4;
+      #endif
+      vWPos = (modelMatrix * wp4).xyz;
+      vec3 wn = objectNormal;
+      #ifdef USE_INSTANCING
+        wn = mat3(instanceMatrix) * wn;
+      #endif
+      vWNorm = normalize(mat3(modelMatrix) * wn);
+      vSurf = ${terrain ? 'aSurf' : 'vec4(0.0, 0.0, 0.5, 0.0)'};
+      vWet = ${terrain ? 'aWet' : 'vec2(0.0, -10.0)'};`);
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', `#include <common>
+      varying vec4 vSurf; varying vec2 vWet; varying vec3 vWPos; varying vec3 vWNorm;
+      ${GROUND_GLSL}`)
+    .replace('#include <map_fragment>', `
+      Ground gr = ground(vWPos, normalize(vWNorm), vSurf, vWet, length(vWPos - cameraPosition), ${terrain ? '0.0' : '0.25'});
+      diffuseColor.rgb = gr.albedo;`)
+    .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gr.rough;')
+    .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(gr.normal, 0.0)).xyz);');
+}

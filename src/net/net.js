@@ -1,0 +1,300 @@
+// Playing together. One player hosts: their browser tab is the game's server. Friends join with
+// the host's 6-digit code; the code only finds the host (through the little matching service in
+// serve.mjs), and from then on everyone talks to the host directly, browser to browser (WebRTC).
+//
+// Each friend has two channels to the host: "ctl", reliable and in order, for things that must
+// arrive (hello, who's here, the time and weather), and "pos", where late messages are dropped
+// rather than waited for, for where everyone is 15 times a second.
+// The host decides: the world's seed, the time of day and the weather, and who is in the game.
+
+// Public STUN servers let two browsers behind home routers find a way to reach each other. A few
+// networks need a TURN relay as well; that needs an account somewhere, so it isn't set up yet.
+const ICE = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }];
+const SEND_HZ = 15;
+const DELAY = 0.15;             // s: others are drawn this far in the past, so there's always a next snapshot
+const COLORS = ['#c0392b', '#2e86c1', '#d68910', '#239b56', '#8e44ad', '#16a085', '#cb4335', '#2c3e50', '#b7950b', '#a04000'];
+
+/** The messages the matching service has for us, and a way to send one to a peer. */
+class Signal {
+  constructor(code, id, token, onMessage) {
+    Object.assign(this, { code, id, token });
+    this.events = new EventSource(`/net/events?${new URLSearchParams({ code, id, token })}`);
+    this.events.onmessage = (e) => onMessage(JSON.parse(e.data));
+  }
+  send(to, data) {
+    return fetch('/net/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: this.code, id: this.id, token: this.token, to, data }) });
+  }
+  close() { this.events.close(); }
+}
+
+/** One browser-to-browser connection, with its two channels. The host starts each one. */
+class Link {
+  constructor(signal, remote, starts, on) {
+    this.signal = signal; this.remote = remote; this.on = on;
+    this.pending = [];          // network candidates that arrived before the offer or answer
+    this.open = false;
+    this.pc = new RTCPeerConnection({ iceServers: ICE });
+    this.pc.onicecandidate = (e) => { if (e.candidate) signal.send(remote, { ice: e.candidate.toJSON() }); };
+    this.pc.onconnectionstatechange = () => {
+      const s = this.pc.connectionState;
+      if (s === 'failed' || s === 'closed' || s === 'disconnected') this.close();
+    };
+    if (starts) {
+      this.attach(this.pc.createDataChannel('ctl'));
+      this.attach(this.pc.createDataChannel('pos', { ordered: false, maxRetransmits: 0 }));
+      this.pc.createOffer().then((o) => this.pc.setLocalDescription(o)).then(() => signal.send(remote, { sdp: this.pc.localDescription }));
+    } else {
+      this.pc.ondatachannel = (e) => this.attach(e.channel);
+    }
+    this.timeout = setTimeout(() => { if (!this.open) this.close(); }, 25000);
+  }
+
+  attach(ch) {
+    this[ch.label] = ch;
+    ch.onmessage = (e) => this.on.message(JSON.parse(e.data), ch.label);
+    ch.onopen = () => {
+      if (this.ctl?.readyState === 'open' && this.pos?.readyState === 'open' && !this.open) {
+        this.open = true; clearTimeout(this.timeout); this.on.open();
+      }
+    };
+    ch.onclose = () => this.close();
+  }
+
+  async handle(data) {
+    if (data.sdp) {
+      await this.pc.setRemoteDescription(data.sdp);
+      if (data.sdp.type === 'offer') {
+        await this.pc.setLocalDescription(await this.pc.createAnswer());
+        this.signal.send(this.remote, { sdp: this.pc.localDescription });
+      }
+      for (const c of this.pending.splice(0)) await this.pc.addIceCandidate(c).catch(() => {});
+    } else if (data.ice) {
+      if (this.pc.remoteDescription) await this.pc.addIceCandidate(data.ice).catch(() => {});
+      else this.pending.push(data.ice);
+    }
+  }
+
+  send(msg, ch = 'ctl') { const c = this[ch]; if (c?.readyState === 'open') c.send(JSON.stringify(msg)); }
+
+  close() {
+    if (this.closed) return;
+    this.closed = true;
+    clearTimeout(this.timeout);
+    this.pc.close();
+    this.on.close();
+  }
+}
+
+async function post(path, obj) {
+  const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(obj) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || `the matching service said ${r.status}`);
+  return j;
+}
+
+/**
+ * The game session: solo, hosting, or joined to someone. The game supplies:
+ *   self()        → { x, y, z, yaw, mode }  where you are (y at your feet)
+ *   world()       → { hour, timeRuns, dayMinutes, weather }  (host)
+ *   setWorld(w)   apply the host's time and weather (when joined)
+ *   seed          the island this tab built
+ * and listens with onChange() (players, status) and onWelcome({ seed, near }) when joining.
+ */
+export class Net {
+  constructor(game) {
+    this.game = game;
+    this.role = 'solo';
+    this.code = null;
+    this.myId = null;
+    this.name = '';
+    this.players = new Map();   // id → { id, name, color, track: [{ t, x, y, z, yaw, mode }] }
+    this.links = new Map();     // host: peer id → Link
+    this.status = '';
+    this.sendTimer = 0; this.worldTimer = 0;
+    this.offset = null;         // joined: host's clock minus ours, in s
+    this.onChange = () => {};
+    this.onWelcome = () => {};
+    this.onEnded = () => {};
+  }
+
+  now() { return performance.now() / 1000; }
+  /** The moment others are drawn at, on the host's clock. */
+  renderTime() { return (this.role === 'client' ? this.now() + (this.offset ?? 0) : this.now()) - DELAY; }
+  say(s) { this.status = s; this.onChange(); }
+
+  // ------------------------------------------------------------ hosting
+  async host(name) {
+    this.leave(true);
+    this.name = name;
+    this.say('Opening a game…');
+    const r = await post('/net/host', {});
+    this.role = 'host'; this.code = r.code; this.myId = 'host';
+    this.players.set('host', { id: 'host', name, color: COLORS[0], track: [], me: true });
+    this.signal = new Signal(r.code, r.id, r.token, (m) => this.hostSignal(m));
+    this.say(`Hosting. Friends join with code ${r.code}.`);
+  }
+
+  hostSignal(m) {
+    if (m.type === 'join') {
+      const id = m.from;
+      const link = new Link(this.signal, id, true, {
+        open: () => {},
+        message: (msg, ch) => this.hostMessage(id, msg, ch),
+        close: () => { if (!this.leaving) this.dropPlayer(id); },
+      });
+      this.links.set(id, link);
+    } else if (m.type === 'signal') this.links.get(m.from)?.handle(m.data);
+  }
+
+  hostMessage(id, msg, ch) {
+    const link = this.links.get(id);
+    if (msg.t === 'hello' && !this.players.has(id)) {
+      const used = new Set([...this.players.values()].map((p) => p.color));
+      const color = COLORS.find((c) => !used.has(c)) ?? COLORS[this.players.size % COLORS.length];
+      const name = String(msg.name || 'Hiker').slice(0, 16);
+      const p = { id, name, color, track: [] };
+      this.players.set(id, p);
+      const me = this.game.self();
+      link.send({ t: 'welcome', id, color, seed: this.game.seed, time: this.now(), world: this.game.world(), near: me,
+        players: [...this.players.values()].map(({ id, name, color }) => ({ id, name, color })) });
+      this.broadcast({ t: 'joined', id, name, color }, id);
+      this.say(`${name} joined.`);
+    } else if (msg.t === 'p' && ch === 'pos') {
+      const p = this.players.get(id);
+      if (p) push(p.track, { t: this.now(), x: msg.x, y: msg.y, z: msg.z, yaw: msg.yaw, mode: msg.m });
+    }
+  }
+
+  dropPlayer(id) {
+    this.links.delete(id);
+    const p = this.players.get(id);
+    if (!p) return;
+    this.players.delete(id);
+    this.broadcast({ t: 'left', id });
+    this.say(`${p.name} left.`);
+  }
+
+  broadcast(msg, except, ch = 'ctl') { for (const [id, l] of this.links) if (id !== except) l.send(msg, ch); }
+
+  /** The host changed the time or weather: tell everyone now rather than at the next regular update. */
+  worldChanged() { if (this.role === 'host') this.broadcast({ t: 'world', ...this.game.world() }); }
+
+  // ------------------------------------------------------------ joining
+  async join(code, name) {
+    code = String(code).trim();
+    if (!/^\d{6}$/.test(code)) throw new Error('a join code is 6 digits');
+    this.leave(true);
+    this.name = name;
+    this.say(`Looking for game ${code}…`);
+    const r = await post('/net/join', { code });
+    this.role = 'client'; this.code = code; this.myId = r.id;
+    this.signal = new Signal(code, r.id, r.token, (m) => {
+      if (m.type === 'closed') { if (!this.hostLink?.open) this.end('That game has closed.'); }
+      else if (m.type === 'signal' && m.from === 'host') {
+        if (!this.hostLink) this.hostLink = new Link(this.signal, 'host', false, {
+          open: () => { this.hostLink.send({ t: 'hello', name }); this.say('Connected. Saying hello…'); },
+          message: (msg) => this.clientMessage(msg),
+          close: () => { if (!this.leaving) this.end(this.welcomed ? 'The host has left the game.' : 'Couldn\u2019t connect to that game.'); },
+        });
+        this.hostLink.handle(m.data);
+      }
+    });
+    this.say('Connecting to the host…');
+  }
+
+  clientMessage(msg) {
+    if (msg.t === 'welcome') {
+      this.welcomed = true;
+      this.myId = msg.id;
+      this.offset = msg.time - this.now();
+      for (const p of msg.players) this.players.set(p.id, { ...p, track: [], me: p.id === msg.id });
+      this.game.setWorld(msg.world);
+      this.say(`In game ${this.code}.`);
+      this.onWelcome({ seed: msg.seed, near: msg.near });
+      this.signal.close();      // connected: the matching service isn't needed any more
+    } else if (msg.t === 'joined') {
+      this.players.set(msg.id, { id: msg.id, name: msg.name, color: msg.color, track: [] });
+      this.say(`${msg.name} joined.`);
+    } else if (msg.t === 'left') {
+      const p = this.players.get(msg.id);
+      this.players.delete(msg.id);
+      if (p) this.say(`${p.name} left.`);
+    } else if (msg.t === 'world') {
+      this.game.setWorld(msg);
+    } else if (msg.t === 'bye') {
+      this.end('The host has ended the game.');
+    } else if (msg.t === 's') {
+      // where everyone is, on the host's clock. Keep the clock offset honest: the smallest
+      // offset seen is the one with the least network delay in it
+      const off = msg.time - this.now();
+      this.offset = this.offset === null ? off : Math.max(Math.min(this.offset, off), this.offset - 0.002);
+      for (const [id, x, y, z, yaw, mode] of msg.p) {
+        const p = this.players.get(id);
+        if (p && !p.me) push(p.track, { t: msg.time, x, y, z, yaw, mode });
+      }
+    }
+  }
+
+  // ------------------------------------------------------------ both
+  end(why) {
+    this.leave(true);
+    this.say(why);
+    this.onEnded(why);
+  }
+
+  leave(quiet = false) {
+    this.leaving = true;        // closing our own connections isn't someone leaving
+    if (this.role === 'host') this.broadcast({ t: 'bye' });
+    for (const l of this.links.values()) l.close();
+    this.links.clear();
+    this.hostLink?.close();
+    this.signal?.close();
+    this.signal = this.hostLink = null;
+    this.players.clear();
+    this.role = 'solo'; this.code = this.myId = null; this.welcomed = false; this.offset = null;
+    this.leaving = false;
+    if (!quiet) this.say('Playing alone.');
+    else this.onChange();
+  }
+
+  /** Every frame: send where we are, and (host) where everyone is. */
+  update(dt) {
+    if (this.role === 'solo') return;
+    this.sendTimer += dt; this.worldTimer += dt;
+    if (this.sendTimer < 1 / SEND_HZ) return;
+    this.sendTimer %= 1 / SEND_HZ;
+    const s = this.game.self();
+    const r = (v) => Math.round(v * 100) / 100;
+    if (this.role === 'client' && this.welcomed) {
+      this.hostLink.send({ t: 'p', x: r(s.x), y: r(s.y), z: r(s.z), yaw: r(s.yaw), m: s.mode === 'fly' ? 1 : 0 }, 'pos');
+    } else if (this.role === 'host' && this.links.size) {
+      const p = [['host', r(s.x), r(s.y), r(s.z), r(s.yaw), s.mode === 'fly' ? 1 : 0]];
+      for (const pl of this.players.values()) {
+        const last = pl.track[pl.track.length - 1];
+        if (!pl.me && last) p.push([pl.id, last.x, last.y, last.z, last.yaw, last.mode]);
+      }
+      this.broadcast({ t: 's', time: this.now(), p }, null, 'pos');
+      if (this.worldTimer > 3) { this.worldTimer = 0; this.worldChanged(); }
+    }
+  }
+
+  /** Where another player is at time t (between the two snapshots either side of it). */
+  static sample(track, t) {
+    if (!track.length) return null;
+    let i = track.length - 1;
+    while (i > 0 && track[i - 1].t > t) i--;
+    const b = track[i], a = track[i - 1];
+    if (!a || t >= b.t) return b;
+    if (t <= a.t) return a;
+    const k = (t - a.t) / (b.t - a.t);
+    let dy = b.yaw - a.yaw;
+    dy -= Math.round(dy / (2 * Math.PI)) * 2 * Math.PI;      // turn the short way round
+    return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k, yaw: a.yaw + dy * k, mode: b.mode };
+  }
+}
+
+function push(track, s) {
+  if (track.length && s.t <= track[track.length - 1].t) return;
+  track.push(s);
+  if (track.length > 40) track.splice(0, track.length - 40);
+}

@@ -1,0 +1,7 @@
+# the RPG's code, kept only to read from (it has its own repository)
+reference/
+node_modules/
+.claude/settings.local.json
+*.blend1
+.claude/data/
+__pycache__/

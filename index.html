@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Island look test</title>
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="view" tabindex="0" aria-label="Island view"></canvas>
+
+  <div id="loading" role="status" aria-live="polite">
+    <p class="title">Island look test</p>
+    <p id="loading-text">Loading…</p>
+  </div>
+
+  <div id="hud" aria-hidden="true">
+    <span id="fps"></span>
+    <span id="where"></span>
+  </div>
+
+  <div id="help">
+    <p><strong>Click the view</strong> to look around (Esc releases the mouse).</p>
+    <p><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · <kbd>Shift</kbd> walk (faster when flying) · <kbd>Caps&nbsp;Lock</kbd> swap run/walk · <kbd>R</kbd> auto-run · <kbd>Space</kbd>/<kbd>C</kbd> up/down when flying · <kbd>F</kbd> walk/fly · <kbd>N</kbd> play together · <kbd>P</kbd> painted look · <kbd>H</kbd> hide this</p>
+  </div>
+
+  <div id="tags" aria-hidden="true"></div>
+
+  <section id="net" aria-labelledby="net-title">
+    <h2 id="net-title">Play together</h2>
+    <div id="net-solo">
+      <label for="net-name">Your name</label>
+      <input id="net-name" maxlength="16" autocomplete="nickname" spellcheck="false" />
+      <button id="net-host" type="button">Host a game</button>
+      <form id="net-join">
+        <label for="net-code">Join a friend’s game</label>
+        <div class="row">
+          <input id="net-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" aria-describedby="net-code-hint" />
+          <button type="submit">Join</button>
+        </div>
+        <p id="net-code-hint" class="hint">Enter the 6-digit code your host gives you.</p>
+      </form>
+    </div>
+    <div id="net-in" hidden>
+      <p id="net-code-line" hidden>Join code <strong id="net-code-show"></strong>
+        <button id="net-copy" type="button">Copy</button></p>
+      <h3 id="net-players-title">Players</h3>
+      <ul id="net-players" aria-labelledby="net-players-title"></ul>
+      <button id="net-leave" type="button">Leave game</button>
+    </div>
+    <p id="net-status" role="status" aria-live="polite"></p>
+  </section>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

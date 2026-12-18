@@ -1,0 +1,83 @@
+// Walking and flying. Click the view to take the mouse; Esc gives it back.
+import * as THREE from 'three';
+
+const WALK = 3.6;              // m/s, an easy walking pace
+const TEST_RUN = 18;           // m/s: twice the old top run (9), to get round the island quickly while testing
+
+export class Controls {
+  constructor(camera, canvas, heightAt) {
+    this.camera = camera; this.canvas = canvas; this.heightAt = heightAt;
+    this.yaw = 0; this.pitch = 0;
+    this.mode = 'walk';
+    this.autoRun = false;      // R: keep moving forward until R, W or S
+    this.capsLock = false;     // swaps running and walking on foot
+    this.keys = new Set();
+    this.vel = new THREE.Vector3();
+    this.eye = 1.7;
+    this.onChange = () => {};
+
+    canvas.addEventListener('click', () => { if (document.pointerLockElement !== canvas) canvas.requestPointerLock(); });
+    document.addEventListener('mousemove', (e) => {
+      if (document.pointerLockElement !== canvas) return;
+      this.yaw -= e.movementX * 0.0022;
+      this.pitch = Math.max(-1.5, Math.min(1.5, this.pitch - e.movementY * 0.0022));
+    });
+    // Caps Lock's real state rides on every key and mouse event, so it stays right even if it was on at load
+    const caps = (e) => { if (e.getModifierState) this.capsLock = e.getModifierState('CapsLock'); };
+    addEventListener('keyup', caps);
+    addEventListener('mousedown', caps);
+    addEventListener('keydown', (e) => {
+      caps(e);
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      this.keys.add(e.code);
+      if (e.code === 'KeyF') this.setMode(this.mode === 'walk' ? 'fly' : 'walk');
+      if (e.code === 'KeyR' && !e.repeat) this.autoRun = !this.autoRun;
+      if (e.code === 'KeyW' || e.code === 'KeyS' || e.code === 'ArrowUp' || e.code === 'ArrowDown') this.autoRun = false;   // taking over stops it
+      if (e.code === 'Space' && this.mode === 'fly') e.preventDefault();
+    });
+    addEventListener('keyup', (e) => this.keys.delete(e.code));
+    addEventListener('blur', () => this.keys.clear());
+  }
+
+  setMode(m) { this.mode = m; this.vel.set(0, 0, 0); this.onChange(m); }
+
+  /** Put the camera at p, looking toward `at`. */
+  place(p, at, mode = this.mode) {
+    this.camera.position.copy(p);
+    const d = new THREE.Vector3().subVectors(at, p).normalize();
+    this.yaw = Math.atan2(-d.x, -d.z);
+    this.pitch = Math.asin(Math.max(-1, Math.min(1, d.y)));
+    this.setMode(mode);
+    this.apply();
+  }
+
+  apply() {
+    this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
+  }
+
+  update(dt) {
+    const k = this.keys, fly = this.mode === 'fly';
+    const fwd = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+    const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+    if (fly) fwd.set(-Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch));
+    const want = new THREE.Vector3();
+    if (k.has('KeyW') || k.has('ArrowUp') || this.autoRun) want.add(fwd);
+    if (k.has('KeyS') || k.has('ArrowDown')) want.sub(fwd);
+    if (k.has('KeyD') || k.has('ArrowRight')) want.add(right);
+    if (k.has('KeyA') || k.has('ArrowLeft')) want.sub(right);
+    if (fly && k.has('Space')) want.y += 1;
+    if (fly && k.has('KeyC')) want.y -= 1;
+    if (want.lengthSq() > 0) want.normalize();
+    const shift = k.has('ShiftLeft') || k.has('ShiftRight');
+    // on foot, for testing: W runs at twice the old top speed and Shift walks; Caps Lock swaps the two
+    const running = shift === this.capsLock;
+    const speed = fly ? (shift ? 260 : 45) : (running ? TEST_RUN : WALK);
+    this.vel.lerp(want.multiplyScalar(speed), 1 - Math.exp(-dt * (fly ? 3 : 10)));
+    const p = this.camera.position;
+    p.addScaledVector(this.vel, dt);
+    const ground = this.heightAt(p.x, p.z);
+    if (fly) p.y = Math.max(p.y, Math.max(ground, 0) + 1.5);
+    else p.y = Math.max(ground, -0.9) + this.eye;      // wade, but don't sink
+    this.apply();
+  }
+}

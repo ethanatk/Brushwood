@@ -1,0 +1,32 @@
+{
+  "fir_a": {
+    "height": 24.23,
+    "halfWidth": 5.2,
+    "triangles": 2354,
+    "impostor": {
+      "width": 10.919,
+      "height": 24.958
+    },
+    "card": "fir"
+  },
+  "fir_b": {
+    "height": 15.21,
+    "halfWidth": 4.0,
+    "triangles": 1598,
+    "impostor": {
+      "width": 8.813,
+      "height": 15.668
+    },
+    "card": "fir"
+  },
+  "alder": {
+    "height": 14.06,
+    "halfWidth": 6.87,
+    "triangles": 4676,
+    "impostor": {
+      "width": 14.479,
+      "height": 14.479
+    },
+    "card": "leaf"
+  }
+}
