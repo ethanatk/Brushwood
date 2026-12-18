@@ -160,7 +160,7 @@ float cloudShadow(vec3 p) {
 vec3 paintGrade(vec3 col, float tintK) {
   if (uDrama < 0.001) return col;
   float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
-  float lc = 0.18 * pow(max(l, 1e-5) / 0.18, 1.0 + 0.2 * uDrama);       // contrast about mid grey
+  float lc = 0.18 * pow(max(l, 1e-5) / 0.18, 1.0 + (l < 0.18 ? 0.04 : 0.2) * uDrama);   // contrast above mid grey; the shade kept luminous
   vec3 c = col * (lc / max(l, 1e-5));
   float lit = smoothstep(0.03, 0.5, lc);
   vec3 warm = normalize(uSunColor + 1e-4) * 1.732;
@@ -310,6 +310,8 @@ export class AtmospherePass extends Pass {
             float cs = cloudShadow(uCamPos + rd * t) * uCloudShade;
             c *= mix(vec3(1.0), uShadeTint * 0.42, cs);
             col = applyFog(c, uCamPos, rd, t);
+            float muS = max(dot(rd, uSunDir), 0.0);
+            col += uSunGlow * uDrama * (1.0 - uCloudCover * 0.7) * (0.02 + 0.12 * pow(muS, 3.0)) * (1.0 - exp(-t / 60.0)) * exp(-t / 600.0);   // near air only: far off, the fog glows instead
           } else {
             col = skyColor(rd, true);
             // A gap in the leaves a pixel or so wide: the depth comes from one sample of the pixel,

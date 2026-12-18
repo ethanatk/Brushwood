@@ -34,7 +34,7 @@ const CLAMP_NOTE = '// clamped: multisampling extrapolates these beyond thin tri
 function tallGrassMaterial() {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.85, side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uTime: atmos.uTime, uWindK: floraUniforms.uWindK, uWet: terrainUniforms.uWet, uSnowCover: terrainUniforms.uSnowCover, uSunDir2: atmos.uLightDir, uSunCol2: atmos.uSunColor }, motion);
+    Object.assign(s.uniforms, { uTime: atmos.uTime, uWindK: floraUniforms.uWindK, uWet: terrainUniforms.uWet, uSnowCover: terrainUniforms.uSnowCover, uSunDir2: atmos.uLightDir, uSunCol2: atmos.uSunColor, uDrama: atmos.uDrama }, motion);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
         attribute vec4 color; attribute float aDry; uniform float uTime, uWindK, uSnowCover;
@@ -68,7 +68,7 @@ function tallGrassMaterial() {
         ${motionVertex('transformed', 'swayDelta')}`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform float uWet; uniform vec3 uSunDir2, uSunCol2;
+        uniform float uWet, uDrama; uniform vec3 uSunDir2, uSunCol2;
         varying float vH; varying float vOcc; varying float vTint; varying float vDry; varying vec3 vTWPos;
         ${MOTION_FRAGMENT_PARS}`)
       .replace('#include <dithering_fragment>', `#include <dithering_fragment>\n${MOTION_WRITE}`)
@@ -84,7 +84,8 @@ function tallGrassMaterial() {
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         // sunlight through the blades when looking toward the sun
         vec3 Vw = normalize(cameraPosition - vTWPos);
-        totalEmissiveRadiance += diffuseColor.rgb * uSunCol2 * 0.3 * pow(max(dot(-Vw, uSunDir2), 0.0), 4.0) * cOcc;`);
+        float back = max(dot(-Vw, uSunDir2), 0.0);
+        totalEmissiveRadiance += diffuseColor.rgb * uSunCol2 * (0.3 * pow(back, 4.0) + 0.25 * uDrama * pow(back, 2.5)) * cOcc;`);
   };
   m.customProgramCacheKey = () => 'tallgrass';
   return m;
@@ -180,7 +181,7 @@ function foliageMaterial(card, fade = 0) {
   });
   m.shadowMaterial = foliageShadow(m.map, fade);
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uSunDir2: atmos.uLightDir, uSunCol2: atmos.uSunColor });
+    Object.assign(s.uniforms, { uSunDir2: atmos.uLightDir, uSunCol2: atmos.uSunColor, uDrama: atmos.uDrama });
     foliageSway(s, true);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
@@ -189,16 +190,18 @@ function foliageMaterial(card, fade = 0) {
         vOcc = color.g;`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying float vOcc; uniform vec3 uSunDir2, uSunCol2;`)
+        varying float vOcc; uniform vec3 uSunDir2, uSunCol2; uniform float uDrama;`)
       .replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;')
       .replace('#include <map_fragment>', `#include <map_fragment>
         ${CLAMP_NOTE}
         float cOcc = clamp(vOcc, 0.0, 1.0);
         diffuseColor.rgb *= 0.35 + 0.65 * cOcc;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        // light through the leaves when looking toward the sun
+        // light through the leaves when looking toward the sun (painterly: a canopy that glows,
+        // wider and stronger, the outer leaves most)
         vec3 Vw = normalize(cameraPosition - vWorldPosT);
-        totalEmissiveRadiance += diffuseColor.rgb * uSunCol2 * 0.22 * pow(max(dot(-Vw, uSunDir2), 0.0), 3.0) * cOcc;`);
+        float back = max(dot(-Vw, uSunDir2), 0.0);
+        totalEmissiveRadiance += diffuseColor.rgb * uSunCol2 * (0.22 * pow(back, 3.0) + 0.3 * uDrama * pow(back, 2.5)) * cOcc;`);
     // the world position, for the light through the leaves
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWorldPosT;')
       .replace('#include <fog_vertex>', `#include <fog_vertex>
