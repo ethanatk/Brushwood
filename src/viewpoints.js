@@ -1,5 +1,6 @@
 // Places worth starting from, found on the generated island (so they suit any seed).
 import * as THREE from 'three';
+import { FALL } from './world/rivers.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -140,7 +141,7 @@ export function findViewpoints(isl) {
 
   // waterfall: the tallest fall that lands in a pool, seen from beside the stream below it
   if (plan && plan.falls.length) {
-    const F = plan.falls, FALL = 14;
+    const F = plan.falls;
     let pick = -1;
     for (let f = 0; f < F.length; f += FALL) if (F[f + 11] > 0 && (pick < 0 || F[f + 2] - F[f + 5] > F[pick + 2] - F[pick + 5])) pick = f;
     if (pick >= 0) {

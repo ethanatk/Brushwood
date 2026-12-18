@@ -96,7 +96,7 @@ void rockLayer(vec3 p, vec3 N, float far, inout vec3 alb, inout vec3 nrm, inout 
 // the larger shape of a blend: heights of the two layers decide which shows through
 float hb(float t, float ha, float hb2) { return clamp((t - 0.5) * 3.0 + 0.5 + (hb2 - ha) * 0.9 * t * (1.0 - t) * 4.0, 0.0, 1.0); }
 
-Ground ground(vec3 p, vec3 N, vec4 surf, vec2 wetHint, float dist, float steep) {
+Ground ground(vec3 p, vec3 N, vec4 surf, vec4 wetHint, float dist, float steep) {
   float far = smoothstep(15.0, 220.0, dist);
   float macro = texture(tDat, vec3(p.xz / 330.0, 2.0)).b;                  // slow variation
   float macro2 = texture(tDat, vec3(p.xz / 97.0 + 0.5, 1.0)).b;
@@ -107,10 +107,26 @@ Ground ground(vec3 p, vec3 N, vec4 surf, vec2 wetHint, float dist, float steep) 
   // weights, layered: ground (grass / forest floor) → beach → rock → snow
   float beach = 1.0 - smoothstep(2.2, 3.8, h + (macro2 - 0.5) * 2.5);
   float rock = smoothstep(0.27, 0.42, slope + (macro - 0.5) * 0.16 + steep) ;
+  // a cliff's face is rock all over, and a little way back from its brink and out from its foot, to a ragged edge
+  float cliff = 0.0, face = 0.0;                    // face: 1 on the face itself, 0 a cell away on the level
+  if (wetHint.w > 0.002) {
+    cliff = 1.0;
+    if (wetHint.w < 0.999) {
+      float rag = texture(tDat, vec3(p.xz / 7.0, 1.0)).b * 0.6 + texture(tDat, vec3(p.xz / 2.1 + 0.3, 2.0)).b * 0.4;
+      cliff = smoothstep(0.4, 0.56, wetHint.w + (rag - 0.5) * 6.4 * wetHint.w * (1.0 - wetHint.w));
+    }
+    rock = max(rock, cliff);
+    // along its top and foot the normals lean up to meet the level ground's, which streaks light, moss and
+    // stone down the face: hold them to a lean a cliff can have
+    face = smoothstep(0.6, 1.0, wetHint.w);
+    float up = min(N.y, 1.0 - 0.52 * face);
+    N = vec3(N.xz * sqrt((1.0 - up * up) / max(1.0 - N.y * N.y, 1e-4)), up).xzy;
+  }
   rock = max(rock, smoothstep(360.0, 540.0, h + (macro - 0.5) * 120.0) * 0.85);
   float snowLine = mix(uSnowLine, -50.0, uSnowCover);
   float snow = smoothstep(snowLine - 30.0, snowLine + 30.0, h + (macro - 0.5) * 90.0) * (1.0 - smoothstep(0.45, 0.68, slope));
   snow = max(snow, uSnowCover * (1.0 - smoothstep(0.3, 0.5, slope)) * smoothstep(0.0, 4.0, h));
+  snow *= 1.0 - cliff;
 
   vec3 alb = vec3(0.0), nrm = vec3(0.0); float hgt = 0.0, rgh = 0.0;
   float wF = forest * (1.0 - beach);
@@ -194,6 +210,15 @@ Ground ground(vec3 p, vec3 N, vec4 surf, vec2 wetHint, float dist, float steep) 
     nrm *= 1.0 - 0.6 * under;
   }
 
+  // a waterfall's spray: the rock about it dark and shining, mossy where it lies back a little
+  if (wetHint.z > 0.002) {
+    float sp = smoothstep(0.05, 0.6, wetHint.z + (macro2 - 0.5) * 0.3 + (hgt - 0.5) * 0.25);
+    float moss = sp * smoothstep(0.12, 0.5, min(N.y, 1.0 - 0.7 * face) + (hgt - 0.5) * 0.5) * (1.0 - smoothstep(-0.6, -0.1, wd));
+    alb *= mix(1.0, 0.5, sp);
+    alb = mix(alb, vec3(0.035, 0.07, 0.018) * (0.7 + 0.8 * hgt), moss * 0.7);
+    rgh = mix(rgh, mix(0.42, 0.75, moss), sp);
+  }
+
   // rain: everything darker and glossier, more so the more porous
   alb *= 1.0 - uWet * 0.32 * (1.0 - snow);
   rgh = mix(rgh, rgh * 0.45, uWet * (1.0 - snow));
@@ -216,8 +241,8 @@ export function patchGround(shader, terrain) {
   Object.assign(shader.uniforms, terrainUniforms, shoreUniforms, { uTime: atmos.uTime });
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', `#include <common>
-      ${terrain ? 'attribute vec4 aSurf; attribute vec2 aWet;' : ''}
-      varying vec4 vSurf; varying vec2 vWet; varying vec3 vWPos; varying vec3 vWNorm;`)
+      ${terrain ? 'attribute vec4 aSurf; attribute vec4 aWet;' : ''}
+      varying vec4 vSurf; varying vec4 vWet; varying vec3 vWPos; varying vec3 vWNorm;`)
     .replace('#include <fog_vertex>', `#include <fog_vertex>
       vec4 wp4 = vec4(transformed, 1.0);
       #ifdef USE_INSTANCING
@@ -230,10 +255,10 @@ export function patchGround(shader, terrain) {
       #endif
       vWNorm = normalize(mat3(modelMatrix) * wn);
       vSurf = ${terrain ? 'aSurf' : 'vec4(0.0, 0.0, 0.5, 0.0)'};
-      vWet = ${terrain ? 'aWet' : 'vec2(0.0, -10.0)'};`);
+      vWet = ${terrain ? 'aWet' : 'vec4(0.0, -10.0, 0.0, 0.0)'};`);
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', `#include <common>
-      varying vec4 vSurf; varying vec2 vWet; varying vec3 vWPos; varying vec3 vWNorm;
+      varying vec4 vSurf; varying vec4 vWet; varying vec3 vWPos; varying vec3 vWNorm;
       ${GROUND_GLSL}`)
     .replace('#include <map_fragment>', `
       Ground gr = ground(vWPos, normalize(vWNorm), vSurf, vWet, length(vWPos - cameraPosition), ${terrain ? '0.0' : '0.25'});

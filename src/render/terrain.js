@@ -5,11 +5,13 @@
 // A tile is split only once all four of its children are ready, so the ground never has holes.
 import * as THREE from 'three';
 import { HALF } from '../world/island.js';
+import { FALL } from '../world/rivers.js';
 import { riverMesh } from './riverWater.js';
 
 const N = 64;                  // cells per tile side
 const ROOT = HALF * 2;         // the root tile covers the whole square
 const MIN_SIZE = 96;           // the finest tiles: 1.5 m cells
+// (except round a waterfall, where they split once more, to 0.75 m, so the lip and the rock stay crisp)
 const SPLIT = 1.9;             // split when nearer than SPLIT × the tile's size
 const KEEP = 900;              // tiles kept in memory, at most
 
@@ -64,10 +66,20 @@ export class Terrain {
     this.shown = [];
   }
 
+  /** The waterfalls (rivers.js, `plan.falls`): the ground round them is drawn finer. */
+  setFalls(F) {
+    this.falls = [];
+    for (let f = 0; f < F.length; f += FALL) this.falls.push([Math.min(F[f], F[f + 3]) - 10, Math.min(F[f + 1], F[f + 4]) - 10, Math.max(F[f], F[f + 3]) + 10, Math.max(F[f + 1], F[f + 4]) + 10]);
+  }
+
   tile(level, i, j) {
     const k = `${level}:${i}:${j}`;
     let t = this.tiles.get(k);
-    if (!t) { t = new Tile(level, i, j); this.tiles.set(k, t); }
+    if (!t) {
+      t = new Tile(level, i, j);
+      t.fine = t.size === MIN_SIZE && !!this.falls?.some(([a, b, c, d]) => c > t.x0 && a < t.x0 + t.size && d > t.z0 && b < t.z0 + t.size);
+      this.tiles.set(k, t);
+    }
     return t;
   }
 
@@ -94,7 +106,7 @@ export class Terrain {
     const { index, edges } = sharedIndex();
     const count = V * V + 4 * V;
     const pos = new Float32Array(count * 3), nrm = new Float32Array(count * 3), surf = new Float32Array(count * 4);   // forest, shingle, dry, meadow
-    const wet = new Float32Array(count * 2);       // wet gravel at the water's edge; depth of water here
+    const wet = new Float32Array(count * 4);       // wet gravel at the water's edge; depth of water here; a fall's spray; cliff
     for (let j = 0; j < V; j++) for (let i = 0; i < V; i++) {
       const k = j * V + i;
       pos[k * 3] = i * step; pos[k * 3 + 1] = r.heights[k]; pos[k * 3 + 2] = j * step;
@@ -108,14 +120,14 @@ export class Terrain {
       pos[s * 3] = pos[k * 3]; pos[s * 3 + 1] = pos[k * 3 + 1] - drop; pos[s * 3 + 2] = pos[k * 3 + 2];
       nrm[s * 3] = nrm[k * 3]; nrm[s * 3 + 1] = nrm[k * 3 + 1]; nrm[s * 3 + 2] = nrm[k * 3 + 2];
       surf.copyWithin(s * 4, k * 4, k * 4 + 4);
-      wet.copyWithin(s * 2, k * 2, k * 2 + 2);
+      wet.copyWithin(s * 4, k * 4, k * 4 + 4);
     }));
     const g = new THREE.BufferGeometry();
     g.setIndex(index);
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
     g.setAttribute('aSurf', new THREE.BufferAttribute(surf, 4));
-    g.setAttribute('aWet', new THREE.BufferAttribute(wet, 2));
+    g.setAttribute('aWet', new THREE.BufferAttribute(wet, 4));
     g.boundingBox = new THREE.Box3(new THREE.Vector3(0, r.lo - drop, 0), new THREE.Vector3(t.size, r.hi, t.size));
     g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
     const m = new THREE.Mesh(g, this.material);
@@ -142,7 +154,7 @@ export class Terrain {
     const visit = (t) => {
       t.used = this.frame;
       this.ask(t, cam);
-      const want = t.size > MIN_SIZE && this.dist(t, cam) < t.size * SPLIT;
+      const want = (t.size > MIN_SIZE || t.fine) && this.dist(t, cam) < t.size * SPLIT;
       if (want) {
         const kids = [0, 1, 2, 3].map((q) => this.tile(t.level + 1, t.i * 2 + (q & 1), t.j * 2 + (q >> 1)));
         kids.forEach((k) => { k.used = this.frame; this.ask(k, cam); });

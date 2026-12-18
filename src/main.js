@@ -153,6 +153,7 @@ async function start() {
   shadowed(mat);
   shadowed(riverMaterial());
   terrain = new Terrain(scene, pool, mat);
+  terrain.setFalls(island.waterPlan.falls);
   const falls = new Waterfalls(scene, island);
   shadowed(falls.material);
   waterfalls = falls;

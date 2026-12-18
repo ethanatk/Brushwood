@@ -18,7 +18,7 @@ import { smooth } from './noise.js';
 
 export const GRID = 24;                // m between nodes of the routing grid
 const SEG = 12;                        // floats per channel segment
-export const FALL = 14;                // floats per waterfall
+export const FALL = 18;                // floats per waterfall
 const CELL = 64;                       // m: cells of the channel index
 const MIN_AREA = 0.22e6;               // m² of catchment where a stream begins
 const LAKE_DEPTH = 1.6;                // m: a hollow at least this deep at its deepest is a lake…
@@ -122,10 +122,26 @@ export function planRivers(height, x0, z0, n) {
 
   // segments: [x0, z0, level0, half-width0, x1, z1, level1, half-width1, depth, speed, reach, fall (-1: none)]
   const segs = [];
-  // falls: [lip x, z, level, foot x, z, level, half-width, first segment, last segment, pool x, z, radius, speed at the lip, pool level]
+  // falls: [lip x, z, level, landing x, z, level below, half-width, first segment, last segment, pool x, z, radius,
+  //         speed at the lip, pool level, heading x, z (lip to landing), how far the lip lies along the first
+  //         segment on (m), how far beyond the lip the foot of the rock is (m)]
+  // The lip is where the rock itself drops away, not merely where the plan's levels start to fall.
   const falls = [];
   /** Waterfalls among one reach's segments [s0, s1): runs steeper than about 1 in 1 dropping 2.5 m or more. */
   function findFalls(s0, s1) {
+    /** The spot `d` metres down the channel from the start of segment s, and the water's level there. */
+    const along = (s, d) => {
+      for (;; s++) {
+        const o = s * SEG, dx = segs[o + 4] - segs[o], dz = segs[o + 5] - segs[o + 1], len = Math.hypot(dx, dz) || 1;
+        if (d <= len || s + 1 >= s1) {
+          const t = d / len;
+          return { x: segs[o] + dx * t, z: segs[o + 1] + dz * t, L: segs[o + 2] + (segs[o + 6] - segs[o + 2]) * Math.min(t, 1) };
+        }
+        d -= len;
+      }
+    };
+    const slopeOf = (s) => { const o = s * SEG; return (segs[o + 2] - segs[o + 6]) / (Math.hypot(segs[o + 4] - segs[o], segs[o + 5] - segs[o + 1]) || 1); };
+    let free = s0;                                // segments before this one belong to a fall already
     const sheer = (s) => {
       const o = s * SEG, len = Math.hypot(segs[o + 4] - segs[o], segs[o + 5] - segs[o + 1]) || 1;
       return (segs[o + 2] - segs[o + 6]) / len > 0.9;
@@ -135,20 +151,31 @@ export function planRivers(height, x0, z0, n) {
       let e = s;
       // a run, bridging single gentler segments (ledges) within it
       while (e + 1 < s1 && (sheer(e + 1) || (e + 2 < s1 && sheer(e + 2)))) e++;
-      const a = s * SEG, b = e * SEG, drop = segs[a + 2] - segs[b + 6];
-      if (drop >= 2.5) {
+      if (segs[s * SEG + 2] - segs[e * SEG + 6] >= 2.5) {
+        while (s > free && slopeOf(s - 1) > 0.6) s--;         // the steep start of it belongs to it too
+        const a = s * SEG, b = e * SEG, lipL = segs[a + 2];
         const id = falls.length / FALL, hw = Math.max(segs[a + 3], segs[b + 7]);
-        for (let q = s; q <= e; q++) segs[q * SEG + 11] = id;
-        // the pool: where the water lands, a little out from the foot; none where it lands in the sea
-        const dx = segs[b + 4] - segs[b], dz = segs[b + 5] - segs[b + 1], l = Math.hypot(dx, dz) || 1;
-        const out = Math.min(1 + Math.sqrt(drop) * 0.6, 4);
-        const px = segs[b + 4] + dx / l * out, pz = segs[b + 5] + dz / l * out, lvl = segs[b + 6];
-        let R = lvl < 0.6 ? 0 : Math.min(2.2 + 1.1 * hw + 0.12 * drop, 11), pl = lvl;
+        let run = 0;
+        for (let q = s; q <= e; q++) { segs[q * SEG + 11] = id; run += Math.hypot(segs[q * SEG + 4] - segs[q * SEG], segs[q * SEG + 5] - segs[q * SEG + 1]); }
+        // the lip: the last of the rock that still reaches up to the water
+        let lipD = 0;
+        for (let d = 0; d <= run; d += 0.25) { const p = along(s, d); if (height(p.x, p.z) >= lipL - 0.4) lipD = d; }
+        const lip = along(s, lipD);
+        // the foot of the rock, and where the water comes down: thrown clear of it if the rock is sheer
+        let lvl = segs[b + 6], footD = run;
+        for (let d = lipD; d <= run + 6; d += 0.25) { const p = along(s, d); if (height(p.x, p.z) <= lvl + 1.2) { footD = d; break; } }
+        const vLip = Math.min(Math.max(s > s0 ? segs[(s - 1) * SEG + 9] : 1, 1.6 + 0.12 * hw), 2.4);
+        const landD = Math.max(lipD + vLip * Math.sqrt(2 * Math.max(lipL - lvl, 0) / 9.81), footD + 0.4);
+        const land = along(s, landD);
+        lvl = Math.min(lvl, Math.max(land.L, 0));
+        if (lvl < 1.5) lvl = 0;                                 // straight into the sea
+        const ul = Math.hypot(land.x - lip.x, land.z - lip.z) || 1, ux = (land.x - lip.x) / ul, uz = (land.z - lip.z) / ul;
+        // the pool: round where the water lands; none where it lands in the sea
+        let R = lvl <= 0 ? 0 : Math.min(2.2 + 1.1 * hw + 0.12 * (lipL - lvl), 11), pl = lvl, px = land.x, pz = land.z;
         // the pool fills to the lowest point of its rim (where the river leaves it may be a little under:
         // that is its outlet); a rim far below the river's level means it sits on a slope: smaller, or none
-        const ux = dx / l, uz = dz / l;
         for (; R >= 2.5; R -= 0.75) {
-          pl = lvl;
+          pl = lvl; px = land.x + ux * R * 0.3; pz = land.z + uz * R * 0.3;
           for (let k = 0; k < 16; k++) {
             const a = (k / 16) * Math.PI * 2, cx = Math.cos(a), cz = Math.sin(a);
             const h = height(px + cx * (R + 1.5), pz + cz * (R + 1.5)) + (cx * ux + cz * uz > 0.8 ? 1 : 0);
@@ -156,10 +183,10 @@ export function planRivers(height, x0, z0, n) {
           }
           if (pl > lvl - 1.5) break;
         }
-        if (R < 2.5) R = 0;
+        if (R < 2.5) { R = 0; if (lvl > 0) lvl = segs[b + 6]; }      // no pool: it lands in its own stream, at the level that starts from
         pl = Math.min(pl + 0.1, lvl);
-        const vLip = s > s0 ? segs[(s - 1) * SEG + 9] : 1;
-        falls.push(segs[a], segs[a + 1], segs[a + 2], segs[b + 4], segs[b + 5], lvl, hw, s, e, px, pz, R, vLip, pl);
+        falls.push(lip.x, lip.z, lipL, land.x, land.z, lvl, hw, s, e, px, pz, R, vLip, pl, ux, uz, lipD, footD - lipD);
+        free = e + 1;
       }
       s = e;
     }
@@ -242,8 +269,10 @@ export function riverQuery(plan) {
   // (NaN: none near), near: how far outside its water's edge (m, negative in it), width: its width; depth: the deepest
   // water standing here (negative: how far above it); bank: 0..1, the wet gravel at the water's edge;
   // fx, fz: the current (m/s); fall: 1 on a waterfall (its water is drawn apart, waterfalls.js);
-  // pool: 0..1, how near the churning heart of a plunge pool
-  const out = { h: 0, lake: NaN, river: NaN, near: 1e9, width: 0, depth: -1e9, bank: 0, fx: 0, fz: 0, fall: 0, pool: 0 };
+  // pool: 0..1, how near the churning heart of a plunge pool; lip: the river's level where it comes up to
+  // and over a fall's lip (NaN: nowhere near one), past: how far beyond that lip (m, negative: before it);
+  // spray: 0..1, rock and ground a fall keeps wet
+  const out = { h: 0, lake: NaN, river: NaN, near: 1e9, width: 0, depth: -1e9, bank: 0, fx: 0, fz: 0, fall: 0, pool: 0, lip: NaN, past: 0, spray: 0 };
 
   /** The node grid's value at (x, z), bilinear. */
   function bilinear(A, x, z) {
@@ -269,7 +298,16 @@ export function riverQuery(plan) {
   /** `h`: the bare land's height here. Fills out.h (the shaped land) and the water. */
   function at(x, z, h) {
     out.lake = NaN; out.river = NaN; out.near = 1e9; out.width = 0; out.depth = -1e9; out.bank = 0; out.fx = 0; out.fz = 0; out.fall = 0; out.pool = 0;
+    out.lip = NaN; out.past = 0; out.spray = 0;
+    // the fall whose lip is close by, if any
+    let nf = -1, nfD = 18 * 18;
+    for (let f = 0; f < falls.length; f += FALL) {
+      const dx = x - falls[f], dz = z - falls[f + 1], d2 = dx * dx + dz * dz;
+      if (d2 < nfD) { nfD = d2; nf = f; }
+    }
+    nfD = Math.sqrt(nfD);
     h += bilinear(fill, x, z);
+    let bestFall = -1;
     // channels: each reach shapes the land from its own nearest point only (were every stretch of it
     // to have a say, the low stretches below a fall would cut notches beside it); where different
     // reaches meet, the deepest cut wins, and the water's level and current are blended from them
@@ -277,7 +315,7 @@ export function riverQuery(plan) {
     if (ci >= 0 && cj >= 0 && ci < C && cj < C) {
       const k = cj * C + ci;
       const h0 = h;
-      let wSum = 0, lSum = 0, cut = Infinity, fx = 0, fz = 0, best = 1e9, bestW = 1, bestFall = -1;
+      let wSum = 0, lSum = 0, cut = Infinity, fx = 0, fz = 0, best = 1e9, bestW = 1;
       // the nearest segment of the reach being looked at (a cell's segments come reach by reach)
       let rNo = -1, rD = 1e9, rO = 0, rT = 0;
       const settle = () => {
@@ -286,14 +324,23 @@ export function riverQuery(plan) {
         const ax = segs[o], az = segs[o + 1], dx = segs[o + 4] - ax, dz = segs[o + 5] - az;
         const hw = segs[o + 3] + (segs[o + 7] - segs[o + 3]) * t;
         const L = segs[o + 2] + (segs[o + 6] - segs[o + 2]) * t;
-        const reach = Math.min(8 + 1.6 * hw + 0.9 * Math.abs(h0 - L), MAX_REACH);
+        // a fall: the river runs on level to the lip, cutting down through the rock above it only, and from
+        // the lip on the cliff stands as it is, bar a shallow groove worn where the water runs
+        const ff = segs[o + 11] * FALL, lipL = ff >= 0 ? falls[ff + 2] : 0;
+        const past = ff >= 0 ? (x - falls[ff]) * falls[ff + 14] + (z - falls[ff + 1]) * falls[ff + 15] : 0;
+        const Lc = ff >= 0 ? lipL : L;                  // the level the channel is cut to
+        const reach = Math.min(8 + 1.6 * hw + 0.9 * Math.abs(h0 - Lc), MAX_REACH);
         if (d > hw + reach) return;
         // the profile across: a rounded bed under the water, then banks rising out of it
-        const dep = segs[o + 8], u = d / hw;
-        const target = u < 1 ? L - dep * (1 - u * u) : L + Math.min((d - hw) * 0.55, 1.2 + (d - hw) * 0.25);
-        // down a fall the water does not cut a slot: the cliff stays as it is, bar a shallow groove
-        const b = (1 - smooth(hw + 1, hw + reach, d)) * (segs[o + 11] >= 0 ? 0.3 : 1);
-        const shaped = h0 + (target - h0) * b;
+        let dep = segs[o + 8];
+        const u = d / hw;
+        if (ff >= 0) dep = 0.22;
+        else if (nf >= 0 && Math.abs(L - falls[nf + 2]) < 0.4) dep = 0.22 + (dep - 0.22) * smooth(1, 9, nfD);   // shoaling toward a lip
+        const target = u < 1 ? Lc - dep * (1 - u * u) : Lc + Math.min((d - hw) * 0.55, 1.2 + (d - hw) * 0.25);
+        let b = 1 - smooth(hw + 1, hw + reach, d);
+        if (target > h0) b *= smooth(-2, 1.5, h0);              // no banks built out into the sea
+        let shaped = h0 + (target - h0) * b;
+        if (ff >= 0 && past > 0) shaped = Math.min(shaped, h0) - 0.4 * (1 - smooth(0, hw * 1.3, d)) * smooth(0.5, 2, past);
         if (shaped < cut) cut = shaped;
         const e = Math.max(d - hw, 0) + 0.4, w = 1 / (e * e * e);
         wSum += w; lSum += L * w;
@@ -319,6 +366,10 @@ export function riverQuery(plan) {
         out.bank = 1 - smooth(0.6, 2.5 + 0.35 * bestW, best);
         out.fx = fx / wSum; out.fz = fz / wSum;
         out.fall = bestFall >= 0 && best < 2 ? 1 : 0;
+        if (nf >= 0 && (bestFall * FALL === nf || Math.abs(out.river - falls[nf + 2]) < 0.4)) {
+          out.lip = falls[nf + 2];
+          out.past = (x - falls[nf]) * falls[nf + 14] + (z - falls[nf + 1]) * falls[nf + 15];
+        }
         if (bestFall >= 0) out.bank = 0;                // bare rock beside a fall, no gravel
       }
     }
@@ -332,22 +383,42 @@ export function riverQuery(plan) {
     // plunge pools: a bowl scoured where each fall lands (only ever cut down, so the river still leaves
     // it), its water churned outward from the heart
     for (let f = 0; f < falls.length; f += FALL) {
-      const R = falls[f + 11];
-      if (R <= 0) continue;
+      const R = falls[f + 11], lx = x - falls[f + 3], lz = z - falls[f + 4], l2 = lx * lx + lz * lz;
+      if (l2 > 40 * 40) continue;
+      const hw = falls[f + 6], drop = falls[f + 2] - falls[f + 5];
+      // past the foot of the rock (m), along the way the water falls
+      const ahead = (x - falls[f]) * falls[f + 14] + (z - falls[f + 1]) * falls[f + 15] - falls[f + 17];
+      // wetted: rock and ground about the falling water, less far out near the top of it
+      {
+        const ax = falls[f], az = falls[f + 1], bx = falls[f + 3] - ax, bz = falls[f + 4] - az;
+        const t = Math.min(Math.max(((x - ax) * bx + (z - az) * bz) / (bx * bx + bz * bz || 1), 0), 1);
+        const ex = x - ax - bx * t, ez = z - az - bz * t, low = smooth(falls[f + 2] + 0.3, falls[f + 5] + 2, h);
+        const s = (1 - smooth(hw * 0.8, hw + 1.5 + (2 + 0.18 * drop) * low, Math.sqrt(ex * ex + ez * ez))) * smooth(falls[f + 2] + 0.8, falls[f + 2] - 0.3, h);
+        if (s > out.spray) out.spray = s;
+      }
+      if (falls[f + 5] <= 0 && ahead > -1 && l2 < 18 * 18 && h < 1.5) { out.river = NaN; out.bank = 0; continue; }     // into the sea: no stream below it
+      if (R <= 0) {                                    // no pool: the stream it lands in is churned instead
+        const r = 1.6 + 1.3 * hw, dl = Math.sqrt(l2);
+        if (out.fall && ahead > -1.5 && bestFall * FALL === f && out.near < 2) { out.river = falls[f + 5]; out.fall = 0; }   // which reaches back to the rock
+        if (dl < r && h < falls[f + 5] + 1) out.pool = Math.max(out.pool, 1 - dl / r);
+        continue;
+      }
       const dx = x - falls[f + 9], dz = z - falls[f + 10], d2 = dx * dx + dz * dz;
       if (d2 > (R + 6) * (R + 6)) continue;
       const d = Math.sqrt(d2), lvl = falls[f + 13], deep = Math.min(1.2 + 0.07 * (falls[f + 2] - lvl), 3.5);
-      const target = d < R ? lvl - deep * (1 - (d / R) * (d / R)) : lvl + (d - R) * 0.5;
+      // scoured out in front of the rock, never from under it: behind its foot the bowl rises steeply
+      const target = (d < R ? lvl - deep * (1 - (d / R) * (d / R)) : lvl + (d - R) * 0.5) + Math.max(-ahead, 0) * 8;
       h = Math.min(h, h + (target - h) * (1 - smooth(R, R + 6, d)));
-      if (d < R + 1) {
+      const open = h < (lvl + falls[f + 2]) / 2;       // not up at the lip, which may overhang the pool's circle
+      if (d < R + 1 && open) {
         out.lake = Number.isNaN(out.lake) ? lvl : Math.max(out.lake, lvl);
         out.river = NaN;                               // the pool's own level, not the stream's over it
         out.depth = Math.max(out.depth, lvl - h);
         out.bank = Math.max(out.bank, smooth(-0.9, -0.1, lvl - h) * (1 - smooth(0.4, 2, lvl - h)));
       }
-      if (d < R) {
-        // churned where the fall comes down (at its foot, the back of the pool), and pushed out from there
-        const lx = x - falls[f + 3], lz = z - falls[f + 4], dl = Math.sqrt(lx * lx + lz * lz);
+      if (d < R && open) {
+        // churned where the fall comes down, and pushed out from there
+        const dl = Math.sqrt(l2);
         const heart = Math.max(1 - dl / (R * 0.9), 0), sp = 0.4 + 2.2 * heart;
         out.fx = lx / (dl || 1) * sp; out.fz = lz / (dl || 1) * sp;
         out.pool = Math.max(out.pool, heart);

@@ -19,18 +19,20 @@ export function riverMaterial() {
     shader.uniforms.tNormal = oceanUniforms.tNormal;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
-        attribute vec4 aFlow; attribute float aDepth;
-        varying vec2 vFlow; varying float vDepth, vTrees, vChurn; varying vec3 vWPos;`)
+        attribute vec4 aFlow; attribute float aDepth, aLip;
+        varying vec2 vFlow; varying float vDepth, vTrees, vChurn, vLip; varying vec3 vWPos;`)
       .replace('#include <fog_vertex>', `#include <fog_vertex>
-        vFlow = aFlow.xy; vTrees = aFlow.z; vChurn = aFlow.w; vDepth = aDepth;
+        vFlow = aFlow.xy; vTrees = aFlow.z; vChurn = aFlow.w; vDepth = aDepth; vLip = aLip;
         vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform float uTime; uniform sampler2D tNormal;
-        varying vec2 vFlow; varying float vDepth, vTrees, vChurn; varying vec3 vWPos;
+        varying vec2 vFlow; varying float vDepth, vTrees, vChurn, vLip; varying vec3 vWPos;
         float wFoam = 0.0, wFres = 0.0; vec3 wR;
         vec2 ripple(vec2 uv) { return texture2D(tNormal, uv).xy * 2.0 - 1.0; }`)
       .replace('#include <map_fragment>', `
+        // at a waterfall's lip the rock drops away from under the water: the river ends on that very line
+        if (vDepth > vLip) discard;
         float dist = length(vWPos - cameraPosition);
         float speed = length(vFlow);
         // the current: two copies of the ripples carried along, each faded out before it stretches too far
@@ -53,13 +55,20 @@ export function riverMaterial() {
         // how much of the surface is white, by speed; up close the ripple noise decides where, further off
         // (where that noise blurs to grey) just that much white, evenly
         float cover = smoothstep(1.4, 2.4, speed) * 0.5 * (1.0 - smoothstep(1.5, 4.0, vDepth));
-        cover = max(cover, smoothstep(0.15, 0.85, vChurn) * 0.45);   // a plunge pool: churned white where the fall lands, spreading out
+        cover = max(cover, smoothstep(0.0, 0.95, vChurn) * 0.92);   // a plunge pool: churned white where the fall lands, spreading out
         // the map's blue is its ripples' upward part (0.85-1): one minus it is high on their crests, and
         // over the map half of it is above 0.055, a quarter above 0.1, a tenth above 0.15
         float crest = 1.0 - (fn * 0.7 + fn2 * 0.3);
         float q = 0.02 + 0.15 * pow(1.0 - cover, 1.6);
         float broken = smoothstep(q - 0.012, q + 0.012, crest);
         wFoam = mix(broken * step(0.01, cover), cover * 0.7, smoothstep(8.0, 45.0, dist));
+        // in a plunge pool the foam is boiled up in clots and trails, carried out and coming apart on the way
+        if (vChurn > 0.01) {
+          float clots = ripple((vWPos.xz - drift * t0 * 1.6) / 7.0).x * w0 + ripple((vWPos.xz - drift * t1 * 1.6) / 7.0 + 0.5).x * (1.0 - w0);
+          float lace = (crest - 0.08) * 2.2 + clots * 1.3;
+          float boil = smoothstep(-0.16, 0.3, vChurn * 1.35 - 0.62 + lace * 0.8);
+          wFoam = max(wFoam * (1.0 - smoothstep(0.0, 0.2, vChurn)), boil * mix(0.6, 0.95, smoothstep(0.3, 0.8, vChurn)));
+        }
 
         // falls: where the surface itself is steep the water is all white, streaming down
         vec3 V = normalize(cameraPosition - vWPos);
@@ -78,7 +87,7 @@ export function riverMaterial() {
         float NV = max(dot(Nw, V), 0.0);
         wFres = 0.02 + 0.98 * pow(1.0 - NV, 5.0);
         wR = reflect(-V, Nw);
-        diffuseColor.rgb = mix(vec3(0.02, 0.045, 0.03), vec3(0.85, 0.88, 0.88), wFoam);
+        diffuseColor.rgb = mix(vec3(0.02, 0.045, 0.03), mix(vec3(0.85, 0.88, 0.88), vec3(0.62, 0.67, 0.69), smoothstep(0.0, 0.2, vChurn)), wFoam);
         diffuseColor.a = mix(0.5, 0.95, smoothstep(0.1, 1.6, vDepth));
         diffuseColor.a = max(max(diffuseColor.a, wFoam), fall * 0.95) * smoothstep(0.0, 0.06, vDepth);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(0.03, 0.09, run), 0.7, wFoam);')
@@ -99,7 +108,7 @@ export function riverMaterial() {
 
 /** The water over one ground tile: grid (n + 1)², `step` apart, from the worker's level and flow. */
 export function riverMesh(n, step, water, heights) {
-  const V = n + 1, { level, flow } = water;
+  const V = n + 1, { level, flow, lip } = water;
   const pos = new Float32Array(V * V * 3), depth = new Float32Array(V * V);
   for (let j = 0; j < V; j++) for (let i = 0; i < V; i++) {
     const k = j * V + i, L = level[k];
@@ -126,6 +135,7 @@ export function riverMesh(n, step, water, heights) {
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.computeVertexNormals();
   g.setAttribute('aFlow', new THREE.BufferAttribute(flow, 4));
+  g.setAttribute('aLip', new THREE.BufferAttribute(lip, 1));
   g.setAttribute('aDepth', new THREE.BufferAttribute(depth, 1));
   g.boundingBox = new THREE.Box3(new THREE.Vector3(0, lo - 0.1, 0), new THREE.Vector3(n * step, hi + 0.1, n * step));
   g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
