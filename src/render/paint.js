@@ -22,32 +22,32 @@ import * as THREE from 'three';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { atmos } from './atmosphere.js';
 
-const INKS = 16;
+const INKS = 18;
 /** '#rrggbb' → [r, g, b], sRGB 0..1 as written (THREE.Color would turn it linear). */
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
 // Inks and haze for four lights. Haze: [colour, how much] at the mid, far and horizon distances.
 const LOOKS = {
   day: {
     inks: ['#1f3b33', '#2e5a43', '#5f8048', '#a3b07a', '#d9a648', '#e8d3a2', '#b48a66', '#a39282',
-      '#4f6f8f', '#8cb7d1', '#cfe3e6', '#f4ecd6', '#34405e', '#2f6f78', '#c4c9c6', '#f7f5ee'],
+      '#4f6f8f', '#8cb7d1', '#cfe3e6', '#f4ecd6', '#34405e', '#2f6f78', '#c4c9c6', '#f7f5ee', '#8f9aa5', '#5b86a6'],
     haze: [['#7fa3a6', 0.16], ['#a5c2c9', 0.45], ['#cfe0e2', 0.82]],
     gain: [1.0, 1.1],
   },
   golden: {
     inks: ['#243530', '#36503a', '#6b7a3e', '#d39a42', '#e88a4a', '#f2b88a', '#b85a3c', '#7a4a3a',
-      '#5a3f5e', '#8a7aa6', '#e6a39a', '#f8dcb4', '#2f2f52', '#2f5f68', '#d6c4b8', '#fbeee0'],
+      '#5a3f5e', '#8a7aa6', '#e6a39a', '#f8dcb4', '#2f2f52', '#2f5f68', '#d6c4b8', '#fbeee0', '#9a8f9c', '#6f86a0'],
     haze: [['#b38a80', 0.16], ['#d9a08e', 0.42], ['#f3c79e', 0.75]],
     gain: [1.15, 1.35],
   },
   dusk: {
     inks: ['#1f2238', '#2f3550', '#4a4a6a', '#6f5a7a', '#a0607a', '#d9806a', '#f0a070', '#f6d0a0',
-      '#3a4f6a', '#6a7fa0', '#2a2a40', '#8f6f8f', '#c7a6b8', '#2d4a55', '#b9aab6', '#f3e3dc'],
+      '#3a4f6a', '#6a7fa0', '#2a2a40', '#8f6f8f', '#c7a6b8', '#2d4a55', '#b9aab6', '#f3e3dc', '#8a7f95', '#58607e'],
     haze: [['#5f5577', 0.2], ['#9a7890', 0.5], ['#e09a88', 0.82]],
     gain: [1.15, 1.3],
   },
   night: {
     inks: ['#0f1626', '#18233a', '#22324f', '#2f4466', '#3f5a80', '#5a7aa0', '#8aa6c6', '#c8d6e6',
-      '#1a2a2a', '#26403f', '#e8d8a8', '#f0a860', '#334a5a', '#101c1c', '#9fb0c0', '#dfe6ee'],
+      '#1a2a2a', '#26403f', '#e8d8a8', '#f0a860', '#334a5a', '#101c1c', '#9fb0c0', '#dfe6ee', '#56657a', '#2c3e58'],
     haze: [['#1c2a44', 0.22], ['#2a3d5e', 0.5], ['#3d5478', 0.8]],
     gain: [1.05, 1.15],
   },
@@ -170,6 +170,7 @@ export class PaintPass extends Pass {
             for (int k = 0; k < INKS; k++) {
               vec3 d = uInk[k] - lab;
               float e = d.x * d.x * 0.6 + dot(d.yz, d.yz) * 2.0;
+              e += 10.0 * max(-dot(lab.yz, uInk[k].yz), 0.0);   // an ink of the opposite hue (warm for cool) is never near
               if (e < bd) { bd = e; best = uInk[k]; }
             }
             float k = uInkMix * (sky ? 0.35 : 0.6);
