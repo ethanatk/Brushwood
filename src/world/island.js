@@ -38,11 +38,15 @@ export function createIsland(seed = 1701) {
     const wx = x + 170 * noise(x / 700, z / 700, 111), wz = z + 170 * noise(x / 700 + 3.7, z / 700, 112);
     return fbm(wx / 1500, wz / 1500, 3, 113) + 0.3 * noise(wx / 520, wz / 520, 114);
   }
-  /** Distance to the nearest valley line (m): close to exact near it, rough far away. */
+  /** Distance to the nearest valley line (m): close to exact near it, rough far away.
+   *  Not simply |f| / slope: that runs off to infinity wherever the field levels out between two valleys, and
+   *  raised a needle of rock there. The field is taken to bend back toward zero by BEND per m², as it does on
+   *  average, which keeps the distance finite and the tops rounded. */
+  const BEND = 3e-6;
   function valleyDist(x, z) {
-    const e = 3, f = valleyField(x, z);
-    const gx = (valleyField(x + e, z) - f) / e, gz = (valleyField(x, z + e) - f) / e;
-    return Math.min(Math.abs(f) / Math.max(Math.sqrt(gx * gx + gz * gz), 1e-5), 900);
+    const e = 3, f = valleyField(x, z), a = Math.abs(f);
+    const gx = (valleyField(x + e, z) - f) / e, gz = (valleyField(x, z + e) - f) / e, g2 = gx * gx + gz * gz;
+    return Math.min(2 * a / (Math.sqrt(g2) + Math.sqrt(g2 + 2 * BEND * a) + 1e-9), 900);
   }
 
   /** How far a place belongs to the mountains: 0 by the shore and in the lowland, 1 among the summits. */

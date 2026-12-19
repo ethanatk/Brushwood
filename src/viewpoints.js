@@ -139,12 +139,13 @@ export function findViewpoints(isl) {
       cands.push({ o, hw: G[o + 3], len });
     }
     cands.sort((a, b) => b.hw - a.hw);
-    for (const { o, hw, len } of cands.slice(0, 400)) {
+    // an open bank if there is one, since brush hides the water; else one among the trees
+    for (const woods of [0.2, 0.6]) for (const { o, hw, len } of river ? [] : cands.slice(0, 400)) {
       const mx = (G[o] + G[o + 4]) / 2, mz = (G[o + 1] + G[o + 5]) / 2;
       const nx = -(G[o + 5] - G[o + 1]) / len, nz = (G[o + 4] - G[o]) / len;
       for (const side of [1, -1]) {
         const x = mx + nx * side * (hw + 3.5), z = mz + nz * side * (hw + 3.5), s = S(x, z), w = s.water;
-        if (w.depth > -0.4 || !Number.isNaN(w.lake) || s.forest > 0.6) continue;
+        if (w.depth > -0.4 || !Number.isNaN(w.lake) || s.forest > woods) continue;
         const h = s.h, gx = isl.height(x + 2, z) - h, gz = isl.height(x, z + 2) - h;     // (sample reuses one object)
         if (Math.abs(gx) + Math.abs(gz) > 0.8) continue;
         river = { x, z, h };
@@ -161,13 +162,14 @@ export function findViewpoints(isl) {
     views['River'] = { pos: V(river.x, river.h + 1.7, river.z), look: V(river.x + Math.cos(b) * 60, river.h - 2, river.z + Math.sin(b) * 60), mode: 'walk' };
   }
 
-  // waterfall: the tallest fall that lands in a pool, seen from beside the stream below it
+  // waterfall: the tallest fall that lands in a pool and can be seen whole from beside the stream below it
   if (plan && plan.falls.length) {
     const F = plan.falls;
-    let pick = -1;
-    for (let f = 0; f < F.length; f += FALL) if (F[f + 11] > 0 && (pick < 0 || F[f + 2] - F[f + 5] > F[pick + 2] - F[pick + 5])) pick = f;
-    if (pick >= 0) {
-      const f = pick, px = F[f + 9], pz = F[f + 10], R = F[f + 11], foot = F[f + 5];
+    const tall = [];
+    for (let f = 0; f < F.length; f += FALL) if (F[f + 11] > 0) tall.push(f);
+    tall.sort((a, b) => (F[b + 2] - F[b + 5]) - (F[a + 2] - F[a + 5]) || a - b);
+    for (const f of tall) {
+      const px = F[f + 9], pz = F[f + 10], R = F[f + 11], foot = F[f + 5];
       const ox = px - F[f + 3], oz = pz - F[f + 4], ol = Math.hypot(ox, oz) || 1;
       const out = Math.atan2(oz / ol, ox / ol);
       // far enough off to see all of it (about its own height away), on dry level ground, nothing between
@@ -193,16 +195,17 @@ export function findViewpoints(isl) {
       }
       if (spot) {
         views['Waterfall'] = { pos: V(spot.x, spot.h + 1.7, spot.z), look: V(mx, mid, mz), mode: 'walk' };
+        break;
       }
     }
   }
 
-  // lake: on a shore, looking out over the water
+  // lake: on a shore, looking out over the water: an open shore, close to the water, if there is one
   let lake = null;
-  for (let k = 0; k < 20000 && !lake; k++) {
+  for (const [woods, dry] of [[0.15, -1.6], [1, -3]]) for (let k = 0; k < 20000 && !lake; k++) {
     const a = k * 2.399, rad = 400 + (k % 200) * 18;
     const x = Math.cos(a) * rad, z = Math.sin(a) * rad, s = S(x, z), w = s.water;
-    if (Number.isNaN(w.lake) || w.depth > -0.6 || w.depth < -3 || S(x + 40, z).water.depth < 2 && S(x - 40, z).water.depth < 2 && S(x, z + 40).water.depth < 2 && S(x, z - 40).water.depth < 2) continue;
+    if (Number.isNaN(w.lake) || w.depth > -0.6 || w.depth < dry || s.forest > woods || S(x + 40, z).water.depth < 2 && S(x - 40, z).water.depth < 2 && S(x, z + 40).water.depth < 2 && S(x, z - 40).water.depth < 2) continue;
     lake = { x, z, h: S(x, z).h };
   }
   if (lake) {
