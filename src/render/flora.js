@@ -97,7 +97,7 @@ export const floraUniforms = {
 };
 
 const texLoader = new THREE.TextureLoader();
-function tex(name, srgb, repeat = false) {
+export function tex(name, srgb, repeat = false) {
   const t = texLoader.load(`assets/textures/${name}.png`);
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   t.anisotropy = 8;
@@ -106,7 +106,7 @@ function tex(name, srgb, repeat = false) {
 }
 
 /** Our normal maps keep x, y in red and green (blue holds height): rebuild z. */
-function rgNormals(shader) {
+export function rgNormals(shader) {
   shader.fragmentShader = shader.fragmentShader.replace(
     'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;',
     'vec3 mapN; mapN.xy = texture2D( normalMap, vNormalMapUv ).xy * 2.0 - 1.0; mapN.z = sqrt(max(1.0 - dot(mapN.xy, mapN.xy), 0.0));');
@@ -125,7 +125,7 @@ function crispAlpha(shader) {
 }
 
 /** Shrink each instance to nothing between 75% and 100% of `far`, so nothing pops at the edge. */
-function fadeOut(shader, far) {
+export function fadeOut(shader, far) {
   if (!far) return;
   shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
     #ifdef USE_INSTANCING
@@ -257,7 +257,7 @@ function impostorGeometry(w, h) {
 }
 
 /** An InstancedMesh that grows when it has to. */
-class Instances {
+export class Instances {
   constructor(geometry, material, cap, scene, { shadow = true } = {}) {
     this.geometry = geometry; this.material = material; this.scene = scene; this.shadow = shadow;
     this.make(cap);

@@ -1,0 +1,137 @@
+/* The game's interface kit: park-poster inks, one type scale, and the parts every menu is made of.
+   ui.js builds them; how to add a menu is at the top of that file.
+   New screens should need no colours, sizes or fonts of their own: use the tokens below. */
+
+:root {
+  /* inks (close to the Painted look's own, src/render/paint.js) */
+  --ui-ink: #14211d;            /* outlines, and text on light */
+  --ui-ground: #1c2d27;         /* panels */
+  --ui-raised: #2a4038;         /* buttons, slots, fields */
+  --ui-raised-2: #37534a;       /* the same, under the pointer */
+  --ui-line: #8aa08f;           /* edges of things you can use */
+  --ui-paper: #f4ecd6;          /* text, and the poster's border */
+  --ui-paper-dim: #c9c8b2;      /* quieter text */
+  --ui-sun: #f0a860;            /* chosen, focused, the main action */
+
+  --ui-display: Bahnschrift, "DIN Alternate", "Avenir Next Condensed", "Arial Narrow", sans-serif;
+  --ui-text: Bahnschrift, "DIN Alternate", system-ui, sans-serif;
+  --ui-s: 12px; --ui-m: 14px; --ui-l: 18px; --ui-xl: 28px;
+
+  --ui-1: 4px; --ui-2: 8px; --ui-3: 12px; --ui-4: 20px;
+  --ui-slot: 60px;
+  --ui-edge: 14px;              /* how far things keep from the screen's edge */
+}
+
+/* ---------------------------------------------------------------- panel: the sheet everything sits on */
+.ui-panel {
+  box-sizing: border-box; padding: calc(var(--ui-3) + 4px); color: var(--ui-paper); background: var(--ui-ground);
+  border: 0; border-radius: 3px; font: 400 var(--ui-m)/1.45 var(--ui-text);
+  outline: 1px solid color-mix(in srgb, var(--ui-paper) 45%, transparent); outline-offset: -6px;   /* the poster's keyline */
+  box-shadow: 0 0 0 2px var(--ui-ink), 0 6px 22px rgb(0 0 0 / 0.35);
+}
+.ui-panel p { margin: 0; }
+.ui-title {
+  margin: 0; font: 600 var(--ui-l)/1.1 var(--ui-display); font-stretch: 75%; letter-spacing: 0.07em; text-transform: uppercase;
+}
+.ui-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ui-3); margin-bottom: var(--ui-3); }
+.ui-sub { margin: var(--ui-3) 0 var(--ui-1); font: 600 var(--ui-m)/1.3 var(--ui-display); color: var(--ui-paper-dim); }
+.ui-dim { color: var(--ui-paper-dim); }
+.ui-small { font-size: var(--ui-s); }
+.ui-row { display: flex; align-items: center; gap: var(--ui-2); }
+.ui-stack { display: grid; gap: var(--ui-2); }
+.ui-columns { display: grid; width: min(660px, 84vw); grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--ui-2) var(--ui-4); }
+[hidden] { display: none !important; }
+
+/* a dock: a panel at the side that leaves the game running */
+.ui-dock { position: fixed; left: var(--ui-edge); width: 248px; }
+
+/* a menu: in the middle, over the game */
+dialog.ui-menu { max-width: min(92vw, 720px); max-height: 88vh; overflow: auto; padding: var(--ui-4); }
+dialog.ui-menu:not([open]) { display: none; }
+dialog.ui-menu::backdrop { background: rgb(12 20 18 / 0.5); }
+.ui-menu .ui-title { font-size: var(--ui-xl); }
+.ui-menu .ui-head { margin-bottom: var(--ui-4); }
+@media (prefers-reduced-motion: no-preference) {
+  dialog.ui-menu[open] { animation: ui-rise 0.16s ease-out; }
+  @keyframes ui-rise { from { opacity: 0; transform: translateY(10px); } }
+}
+
+/* ---------------------------------------------------------------- buttons, keys, fields */
+.ui-button {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--ui-2); min-height: 32px; padding: 4px 12px;
+  color: var(--ui-paper); background: var(--ui-raised); border: 1px solid var(--ui-line); border-radius: 3px;
+  font: 400 var(--ui-m)/1.2 var(--ui-text); cursor: pointer;
+}
+.ui-button:hover { background: var(--ui-raised-2); }
+.ui-button.main { color: var(--ui-ink); background: var(--ui-sun); border-color: var(--ui-sun); font-weight: 600; }
+.ui-button.main:hover { background: #f7bd80; }
+.ui-button.bare { border-color: transparent; background: none; }
+.ui-button.bare:hover { background: var(--ui-raised); }
+.ui-button:disabled { opacity: 0.45; cursor: default; }
+.ui-wide { width: 100%; }
+
+.ui-key {
+  display: inline-block; box-sizing: border-box; min-width: 1.7em; padding: 1px 5px; text-align: center;
+  color: var(--ui-ink); background: var(--ui-paper); border-radius: 3px; font: 600 var(--ui-s)/1.4 var(--ui-display);
+}
+.ui-keys { display: grid; grid-template-columns: auto 1fr; gap: 5px var(--ui-2); align-items: baseline; margin: 0; }
+.ui-keys dt { display: flex; gap: 3px; justify-content: flex-end; }
+.ui-keys dd { margin: 0; }
+
+.ui-label { display: block; margin: var(--ui-2) 0 var(--ui-1); color: var(--ui-paper-dim); }
+.ui-field {
+  box-sizing: border-box; width: 100%; min-width: 0; min-height: 32px; padding: 4px 8px; color: var(--ui-paper); background: var(--ui-ink);
+  border: 1px solid var(--ui-line); border-radius: 3px; font: 400 var(--ui-m)/1.2 var(--ui-text);
+}
+.ui-code { font-size: var(--ui-l); letter-spacing: 0.14em; font-variant-numeric: tabular-nums; }
+.ui-button:focus-visible, .ui-field:focus-visible, .ui-slot:focus-visible { outline: 2px solid var(--ui-sun); outline-offset: 2px; }
+
+/* ---------------------------------------------------------------- slots: a grid of things */
+.ui-slots { display: grid; grid-template-columns: repeat(var(--cols, 4), var(--ui-slot)); gap: 6px; }
+.ui-slot {
+  position: relative; width: var(--ui-slot); height: var(--ui-slot); padding: 0; color: var(--ui-paper);
+  background: var(--ui-raised); border: 1px solid color-mix(in srgb, var(--ui-line) 70%, transparent); border-radius: 3px; font: 400 var(--ui-s)/1 var(--ui-text); cursor: pointer;
+}
+.ui-slot:hover { background: var(--ui-raised-2); }
+.ui-slot[aria-pressed="true"] { border-color: var(--ui-sun); box-shadow: inset 0 0 0 2px var(--ui-sun); }
+.ui-slot.over { background: var(--ui-raised-2); border-style: dashed; border-color: var(--ui-paper); }
+.ui-slot img { position: absolute; inset: 6px; width: calc(100% - 12px); height: calc(100% - 12px); object-fit: contain; pointer-events: none; }
+.ui-slot .n {
+  position: absolute; right: 4px; bottom: 3px; padding: 1px 4px; border-radius: 2px; background: var(--ui-ink);
+  font: 600 var(--ui-m)/1.1 var(--ui-display); font-variant-numeric: tabular-nums;
+}
+.ui-slot .key { position: absolute; left: 5px; top: 4px; color: var(--ui-paper-dim); font: 600 var(--ui-s)/1 var(--ui-display); }
+.ui-slot.bump img { animation: ui-bump 0.28s ease-out; }
+@keyframes ui-bump { 40% { transform: scale(1.22); } }
+@media (prefers-reduced-motion: reduce) { .ui-slot.bump img { animation: none; } }
+
+/* on screen while playing: see-through, so the island stays the picture */
+.ui-bar { position: fixed; left: 50%; bottom: var(--ui-edge); transform: translateX(-50%); --ui-slot: 52px; }
+.ui-bar .ui-slot { background: rgb(28 45 39 / 0.72); border-color: rgb(244 236 214 / 0.35); }
+.ui-bar .ui-slot[aria-pressed="true"] { border-color: var(--ui-sun); }
+
+/* a row of pips: how much of something */
+.ui-meter { display: flex; align-items: center; gap: var(--ui-2); }
+.ui-meter .pips { display: flex; gap: 3px; }
+.ui-meter i { width: 9px; height: 14px; border: 1px solid var(--ui-line); border-radius: 1px; }
+.ui-meter i.on { background: var(--ui-sun); border-color: var(--ui-sun); }
+
+/* ---------------------------------------------------------------- said in passing */
+.ui-prompt {
+  position: fixed; left: 0; top: 0; display: flex; align-items: center; gap: var(--ui-2); padding: 5px 10px 5px 6px; white-space: nowrap;
+  color: var(--ui-paper); background: rgb(28 45 39 / 0.92); border-radius: 3px; box-shadow: 0 0 0 1px var(--ui-ink); font: 400 var(--ui-m)/1.3 var(--ui-text); pointer-events: none;
+}
+.ui-toasts {
+  position: fixed; left: 50%; bottom: calc(var(--ui-edge) + 66px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: var(--ui-1);
+  pointer-events: none;
+}
+.ui-toast {
+  display: flex; align-items: center; gap: var(--ui-2); padding: 4px 12px; color: var(--ui-paper); background: rgb(28 45 39 / 0.92); border-radius: 3px;
+  box-shadow: 0 0 0 1px var(--ui-ink); font: 400 var(--ui-m)/1.3 var(--ui-text); transition: opacity 0.3s;
+}
+.ui-toast img { width: 22px; height: 22px; }
+.ui-toast.going { opacity: 0; }
+
+@media (max-width: 1000px) {     /* no room beside the bar: the docks at the bottom stand above it */
+  .ui-dock.low { margin-bottom: 70px; }
+}

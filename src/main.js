@@ -23,6 +23,12 @@ import { Controls } from './controls.js';
 import { findViewpoints } from './viewpoints.js';
 import { Net } from './net/net.js';
 import { Avatars } from './render/avatars.js';
+import { LooseView } from './render/looseView.js';
+import { Pack } from './game/pack.js';
+import { Loose } from './game/loose.js';
+import { Interact } from './game/interact.js';
+import { UI, h, keys } from './ui/ui.js';
+import { packView } from './ui/packView.js';
 
 const params = new URLSearchParams(location.search);
 const SEED = Number(params.get('seed') ?? 1701);
@@ -151,6 +157,17 @@ weather.set(state.weather);
 weather.now = { ...PRESETS[state.weather] };
 
 const controls = new Controls(camera, canvas, (x, z) => island.height(x, z));
+const ui = new UI({ canvas, onPause: (on) => controls.pause(on) });
+
+// what you carry, and what lies about to be picked up
+const pack = new Pack();
+const loose = new Loose({
+  island, pack,
+  net: { request: (m) => net.request(m), event: (m, to) => net.event(m, to) },
+  people: () => [camera.position, ...[...net.players.values()].filter((p) => !p.me && p.track.length).map((p) => p.track[p.track.length - 1])],
+});
+const looseView = new LooseView(scene, pool, loose);
+let hands;
 
 async function start() {
   say('Loading textures made in Blender…');
@@ -193,6 +210,11 @@ async function start() {
   avatars = new Avatars(scene, camera, shadowed);
   await avatars.load();
 
+  await looseView.load();
+  shadowed(looseView.material);
+  hands = new Interact({ camera, canvas, controls, loose, view: looseView, pack, ui, island });
+  packView({ ui, pack, drop: (slot, n) => hands.drop(slot, n) });
+
   say('Finding viewpoints…');
   views = findViewpoints(island);
   goTo(params.get('view') ?? 'Cliff top');
@@ -213,12 +235,21 @@ const net = new Net({
     if (w.weather !== state.weather) { state.weather = w.weather; weather.set(w.weather); }
     lightDirty = true;
   },
+  answer: (from, m) => loose.answer(from, m),
+  apply: (m) => loose.apply(m),
+  snapshot: () => loose.snapshot(),
+  restore: (s) => loose.restore(s),
 });
 
 // on its own timer, not the drawing loop: a tab in the background stops drawing, and a host
 // there would stop passing everyone's positions on
 let netLast = performance.now();
-setInterval(() => { const t = performance.now(); net.update(Math.min((t - netLast) / 1000, 1)); netLast = t; }, 1000 / 30);
+setInterval(() => {
+  const t = performance.now(), dt = Math.min((t - netLast) / 1000, 1);
+  netLast = t;
+  net.update(dt);
+  if (started) loose.update(dt, state.dayMinutes, net.role !== 'client');
+}, 1000 / 30);
 
 /** Joined: build the host's island if it isn't this one, then stand a few steps from the host. */
 net.onWelcome = ({ seed, near }) => {
@@ -236,7 +267,8 @@ net.onWelcome = ({ seed, near }) => {
 
 function setUpNetPanel() {
   const $ = (id) => document.getElementById(id);
-  const panel = $('net'), nameIn = $('net-name'), codeIn = $('net-code');
+  const nameIn = $('net-name'), codeIn = $('net-code');
+  ui.dock({ el: $('net'), key: 'KeyN', uses: true });
   nameIn.value = params.get('name') || localStorage.getItem('camping.name') || 'Hiker';
   const name = () => {
     const n = nameIn.value.trim().slice(0, 16) || 'Hiker';
@@ -253,11 +285,6 @@ function setUpNetPanel() {
   $('net-copy').addEventListener('click', () => {
     navigator.clipboard.writeText(net.code).then(() => net.say(`Copied ${net.code}.`), () => net.say(`The code is ${net.code}.`));
   });
-  addEventListener('keydown', (e) => {
-    if (e.code !== 'KeyN' || e.target instanceof HTMLInputElement) return;
-    panel.classList.toggle('hidden');
-  });
-
   net.onChange = () => {
     const solo = net.role === 'solo';
     $('net-solo').hidden = !solo;
@@ -360,13 +387,19 @@ function buildPanel() {
   q.add(flora.settings, 'impostorFar', 600, 4000, 100).name('Tree distance (m)').onChange(() => { flora.dirty = true; });
   q.close();
 }
-addEventListener('keydown', (e) => {
-  if (e.code !== 'KeyH') return;
-  const help = document.getElementById('help');
-  const hide = !help.classList.contains('hidden');
-  help.classList.toggle('hidden', hide);
-  if (gui) gui.domElement.style.display = hide ? 'none' : '';
+const help = document.getElementById('help');
+help.append(keys([[['E'], 'Pick up'], [['I'], 'Pack'], [['N'], 'Play together'], [['K'], 'All controls'], [['H'], 'Hide this']]));
+ui.menu({
+  id: 'controls', title: 'Controls', key: 'KeyK',
+  build: (body) => {
+    body.classList.add('ui-columns');
+    const part = (title, rows) => body.append(h('section', {}, h('h3', { class: 'ui-sub' }, title), keys(rows)));
+    part('Getting about', [[['W', 'A', 'S', 'D'], 'Move'], [['Shift'], 'Walk'], [['Caps'], 'Swap run and walk'], [['R'], 'Keep running'], [['F'], 'Walk or fly'], [['Space', 'C'], 'Fly up or down'], [['Shift'], 'Fly faster']]);
+    part('Gathering', [[['E'], 'Pick up; hold to keep going'], [['Q'], 'Drop one'], [['Shift', 'Q'], 'Drop the whole stack'], [['1–8'], 'Choose a slot'], [['Wheel'], 'Next slot'], [['I'], 'Open your pack']]);
+    part('The game', [[['N'], 'Play together'], [['P'], 'Painted look'], [['H'], 'Hide the keys and sliders'], [['K'], 'This list'], [['Esc'], 'Let go of the mouse']]);
+  },
 });
+ui.dock({ el: help, key: 'KeyH', onToggle: (on) => { if (gui) gui.domElement.style.display = on ? '' : 'none'; } });
 
 // ---------------------------------------------------------------- the loop
 const clock = new THREE.Clock();
@@ -410,6 +443,8 @@ function loop() {
 
   terrain.update(camera);
   flora.update(camera);
+  looseView.update(camera);
+  hands.update(time);
   ocean.update(camera);
   updateShadows();
   taa.begin(time);
@@ -451,4 +486,4 @@ function bench(n = 40) {
 }
 
 // for checking from the console
-Object.assign(window, { app: { bench, shadowTurns, csm, lighting, renderer, scene, camera, composer, atmosPass, taa, controls, state, weather, island, net, get avatars() { return avatars; }, get terrain() { return terrain; }, get flora() { return flora; }, get waterfalls() { return waterfalls; }, paint, setLook, goTo, HALF } });
+Object.assign(window, { app: { bench, shadowTurns, csm, lighting, renderer, scene, camera, composer, atmosPass, taa, controls, state, weather, island, net, ui, pack, loose, looseView, get hands() { return hands; }, get avatars() { return avatars; }, get terrain() { return terrain; }, get flora() { return flora; }, get waterfalls() { return waterfalls; }, paint, setLook, goTo, HALF } });

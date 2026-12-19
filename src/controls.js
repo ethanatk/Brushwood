@@ -14,6 +14,7 @@ export class Controls {
     this.keys = new Set();
     this.vel = new THREE.Vector3();
     this.eye = 1.7;
+    this.paused = false;       // a menu is open: the keys are its, not ours
     this.onChange = () => {};
 
     canvas.addEventListener('click', () => { if (document.pointerLockElement !== canvas) canvas.requestPointerLock(); });
@@ -28,7 +29,7 @@ export class Controls {
     addEventListener('mousedown', caps);
     addEventListener('keydown', (e) => {
       caps(e);
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      if (this.paused || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
       this.keys.add(e.code);
       if (e.code === 'KeyF') this.setMode(this.mode === 'walk' ? 'fly' : 'walk');
       if (e.code === 'KeyR' && !e.repeat) this.autoRun = !this.autoRun;
@@ -38,6 +39,9 @@ export class Controls {
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => this.keys.clear());
   }
+
+  /** Stop where we are while a menu is open. */
+  pause(on) { this.paused = on; this.keys.clear(); this.autoRun = false; }
 
   setMode(m) { this.mode = m; this.vel.set(0, 0, 0); this.onChange(m); }
 

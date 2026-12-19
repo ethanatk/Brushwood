@@ -3,6 +3,7 @@
 import { createIsland, HALF, TREELINE } from './island.js';
 import { smooth } from './noise.js';
 import { FALL } from './rivers.js';
+import { WOOD_CELL, woodAt } from './wood.js';
 
 let isl = null;
 
@@ -16,7 +17,7 @@ onmessage = ({ data }) => {
     postMessage({ type: 'ready', plan: data.wantPlan ? plan : null });
     return;
   }
-  const fn = { tile, scatter, grass, brush, tallgrass, map }[data.type];
+  const fn = { tile, scatter, grass, brush, tallgrass, wood, map }[data.type];
   if (fn) fn(data);
 };
 
@@ -320,6 +321,17 @@ function tallgrass({ id, x0, z0, size }) {
   }
   const a = new Float32Array(out);
   postMessage({ type: 'tallgrass', id, tall: a }, [a.buffer]);
+}
+
+/** Loose wood on a square (wood.js). [i, j, x, y, z, scale, rot, pitch, kind, look] */
+function wood({ id, x0, z0, size }) {
+  const out = [], n = Math.round(size / WOOD_CELL), gi = Math.round(x0 / WOOD_CELL), gj = Math.round(z0 / WOOD_CELL);
+  for (let j = gj; j < gj + n; j++) for (let i = gi; i < gi + n; i++) {
+    const w = woodAt(isl, i, j);
+    if (w) out.push(i, j, w.x, w.y, w.z, w.scale, w.rot, w.pitch, w.kind, w.look);
+  }
+  const a = new Float32Array(out);
+  postMessage({ type: 'wood', id, wood: a }, [a.buffer]);
 }
 
 /** Heights, and the level of any river's water near its mouth (0: none, up to 2 m), on a size² grid over a square (x0, z0, span), by default the whole island at a coarse

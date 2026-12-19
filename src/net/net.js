@@ -98,6 +98,10 @@ async function post(path, obj) {
  *   world()       → { hour, timeRuns, dayMinutes, weather }  (host)
  *   setWorld(w)   apply the host's time and weather (when joined)
  *   seed          the island this tab built
+ *   answer(from, m)   a player asks for something (host, or alone): decide, and reply with event()
+ *   apply(m)      something happened in the world
+ *   snapshot()    → everything that has happened so far, for someone joining (host)
+ *   restore(s)    take that on when joining; null: back to your own world
  * and listens with onChange() (players, status) and onWelcome({ seed, near }) when joining.
  */
 export class Net {
@@ -156,9 +160,11 @@ export class Net {
       this.players.set(id, p);
       const me = this.game.self();
       link.send({ t: 'welcome', id, color, seed: this.game.seed, time: this.now(), world: this.game.world(), near: me,
-        players: [...this.players.values()].map(({ id, name, color }) => ({ id, name, color })) });
+        players: [...this.players.values()].map(({ id, name, color }) => ({ id, name, color })), state: this.game.snapshot() });
       this.broadcast({ t: 'joined', id, name, color }, id);
       this.say(`${name} joined.`);
+    } else if (msg.t === 'g' && this.players.has(id)) {
+      this.game.answer(id, msg.m);
     } else if (msg.t === 'p' && ch === 'pos') {
       const p = this.players.get(id);
       if (p) push(p.track, { t: this.now(), x: msg.x, y: msg.y, z: msg.z, yaw: msg.yaw, mode: msg.m });
@@ -178,6 +184,19 @@ export class Net {
 
   /** The host changed the time or weather: tell everyone now rather than at the next regular update. */
   worldChanged() { if (this.role === 'host') this.broadcast({ t: 'world', ...this.game.world() }); }
+
+  // ------------------------------------------------------------ things happening in the world
+  // Anything that changes the world goes: request() to the host → the game's answer() there →
+  // event() back to everyone. Alone, you are the host, so the game needn't care which it is.
+
+  request(m) { if (this.role === 'client') this.hostLink?.send({ t: 'g', m }); else this.game.answer('host', m); }
+
+  /** Host (or alone): something happened, for everyone or for one player. Here it applies at once. */
+  event(m, to = null) {
+    if (to === null) this.broadcast({ t: 'g', m });
+    else if (to !== 'host') { this.links.get(to)?.send({ t: 'g', m }); return; }
+    this.game.apply(m);
+  }
 
   // ------------------------------------------------------------ joining
   async join(code, name) {
@@ -209,6 +228,7 @@ export class Net {
       this.offset = msg.time - this.now();
       for (const p of msg.players) this.players.set(p.id, { ...p, track: [], me: p.id === msg.id });
       this.game.setWorld(msg.world);
+      this.game.restore(msg.state);
       this.say(`In game ${this.code}.`);
       this.onWelcome({ seed: msg.seed, near: msg.near });
       this.signal.close();      // connected: the matching service isn't needed any more
@@ -219,6 +239,8 @@ export class Net {
       const p = this.players.get(msg.id);
       this.players.delete(msg.id);
       if (p) this.say(`${p.name} left.`);
+    } else if (msg.t === 'g') {
+      if (this.welcomed) this.game.apply(msg.m);        // before that, the welcome will bring it
     } else if (msg.t === 'world') {
       this.game.setWorld(msg);
     } else if (msg.t === 'bye') {
@@ -251,6 +273,7 @@ export class Net {
     this.signal?.close();
     this.signal = this.hostLink = null;
     this.players.clear();
+    if (this.role === 'client' && this.welcomed) this.game.restore(null);
     this.role = 'solo'; this.code = this.myId = null; this.welcomed = false; this.offset = null;
     this.leaving = false;
     if (!quiet) this.say('Playing alone.');

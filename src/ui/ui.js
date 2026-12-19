@@ -1,0 +1,217 @@
+// The game's interface kit. Every menu and on-screen panel is built from this and ui.css, so they
+// look alike, and all deal with the mouse, the keyboard and Esc the same way.
+//
+// To add a menu:
+//
+//   const fire = ui.menu({
+//     id: 'fire', title: 'Campfire', key: 'KeyG',
+//     build: (body) => { body.append(meter({ label: 'Fuel', value: 3, max: 8 }), button('Add wood', feed, { main: true })); },
+//     refresh: () => { … },      // each time it opens, and whenever you call fire.refresh()
+//     focus: () => element,      // where the keyboard starts (else the first thing in it)
+//   });
+//
+// That gives it the poster panel, a title and close button, its key, and Esc or a click outside to
+// close. Opening it lets go of the mouse and stops the player walking; closing gives the mouse back.
+// Only one menu is open at a time.
+//
+//   ui.dock({ el, key, … })   a side panel that leaves the game running
+//   ui.toast(text, { icon })  a line that comes and goes
+//   ui.prompt.show({ … })     what a key would do to the thing you're looking at
+//   h, button, key, keys, meter, SlotGrid   the parts
+
+/** Make an element: h('p', { class: 'ui-dim' }, 'text', otherElement). on* are listeners. */
+export function h(tag, props = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k in el && k !== 'list' && typeof v !== 'string') el[k] = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  el.append(...kids.filter((x) => x !== null && x !== undefined && x !== false));
+  return el;
+}
+
+const KEY_NAMES = { Escape: 'Esc', Space: 'Space', ShiftLeft: 'Shift' };
+export const keyName = (code) => KEY_NAMES[code] ?? code.replace(/^(Key|Digit|Arrow)/, '');
+export const key = (name) => h('kbd', { class: 'ui-key' }, name);
+
+/** A list of keys and what they do: keys([[['W', 'A'], 'Move'], …]) */
+export const keys = (rows) => h('dl', { class: 'ui-keys' }, ...rows.flatMap(([names, what]) => [h('dt', {}, ...names.map(key)), h('dd', {}, what)]));
+
+/** main: the thing this screen is for. bare: no box. shortcut: a key shown inside it. */
+export function button(text, onclick, { main, bare, wide, shortcut, label } = {}) {
+  return h('button', { type: 'button', class: ['ui-button', main && 'main', bare && 'bare', wide && 'ui-wide'].filter(Boolean).join(' '), 'aria-label': label, onclick }, text, shortcut && key(shortcut));
+}
+
+/** How much of something, as pips out of max. */
+export function meter({ label, value, max }) {
+  return h('div', { class: 'ui-meter', role: 'img', 'aria-label': `${label}: ${value} of ${max}` },
+    h('span', { class: 'ui-dim' }, label), h('span', { class: 'pips' }, ...Array.from({ length: max }, (_, k) => h('i', { class: k < value ? 'on' : '' }))));
+}
+
+/** Is this key press going into a text field? Then it isn't for the game. */
+export const typing = (e) => e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement;
+
+/** Squares holding things, one of them chosen. Click or arrow keys to choose; drag, or Shift and an
+ *  arrow, to move. show() takes [{ icon, name, n } | null] and which one is chosen. */
+export class SlotGrid {
+  constructor({ count, cols = 4, label, numbered = false, onSelect = () => {}, onMove = null }) {
+    this.cols = cols; this.things = []; this.was = [];
+    this.slots = Array.from({ length: count }, (_, k) => {
+      const el = h('button', { type: 'button', class: 'ui-slot', onclick: () => onSelect(k) });
+      if (onMove) {
+        el.addEventListener('dragstart', (e) => { if (!this.things[k]) { e.preventDefault(); return; } this.from = k; e.dataTransfer.setData('text/plain', this.things[k].name); e.dataTransfer.effectAllowed = 'move'; });
+        el.addEventListener('dragover', (e) => { if (this.from === undefined) return; e.preventDefault(); el.classList.add('over'); });
+        el.addEventListener('dragleave', () => el.classList.remove('over'));
+        el.addEventListener('drop', (e) => { e.preventDefault(); el.classList.remove('over'); if (this.from === undefined) return; onMove(this.from, k); el.focus(); });
+        el.addEventListener('dragend', () => { this.from = undefined; });
+      }
+      return el;
+    });
+    this.numbered = numbered;
+    this.el = h('div', { class: 'ui-slots', role: 'group', 'aria-label': label, style: `--cols: ${cols}` }, ...this.slots);
+    this.el.addEventListener('keydown', (e) => {
+      const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols, ArrowDown: cols }[e.key];
+      const at = this.slots.indexOf(document.activeElement), to = at + step;
+      if (!step || at < 0) return;
+      e.preventDefault();
+      if (to < 0 || to >= count) return;
+      if (e.shiftKey && onMove) onMove(at, to); else onSelect(to);
+      this.slots[to].focus();
+    });
+    this.draggable = !!onMove;
+  }
+
+  show(things, chosen) {
+    this.things = things;
+    this.slots.forEach((el, k) => {
+      const t = things[k], was = this.was[k];
+      el.setAttribute('aria-pressed', String(k === chosen));
+      el.tabIndex = k === chosen ? 0 : -1;
+      if (was !== undefined && was?.name === t?.name && was?.n === t?.n) return;
+      el.setAttribute('aria-label', `Slot ${k + 1}: ${t ? `${t.name}, ${t.n}` : 'empty'}`);
+      el.draggable = this.draggable && !!t;
+      el.replaceChildren(...[
+        t && h('img', { src: t.icon, alt: '' }), t?.n > 1 && h('span', { class: 'n' }, String(t.n)), this.numbered && h('span', { class: 'key' }, String(k + 1)),
+      ].filter(Boolean));
+      // a little jump when something is added
+      if (was !== undefined && t && t.n > (was?.name === t.name ? was.n : 0)) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
+      this.was[k] = t ? { name: t.name, n: t.n } : null;
+    });
+  }
+}
+
+/** What a key would do to the thing you're looking at, shown beside it. */
+class Prompt {
+  constructor() { this.el = h('div', { class: 'ui-prompt', hidden: true }); this.said = ''; }
+  /** k: the key's name, or null for just the words; (x, y) on screen, in pixels */
+  show({ k, text, x, y }) {
+    const said = `${k}|${text}`;
+    if (said !== this.said) { this.said = said; this.el.replaceChildren(...[k && key(k), h('span', {}, text)].filter(Boolean)); this.el.style.paddingLeft = k ? '' : '10px'; }
+    this.el.hidden = false;
+    this.el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) translate(-50%, -100%)`;
+  }
+  hide() { this.el.hidden = true; }
+}
+
+export class UI {
+  /** canvas: what the mouse belongs to while playing. onPause(on): a menu opened or closed. */
+  constructor({ canvas, onPause = () => {} }) {
+    Object.assign(this, { canvas, onPause });
+    this.open = null;                                     // the menu that is open
+    this.keys = new Map();                                // key code → what opens with it
+    this.prompt = new Prompt();
+    this.toasts = h('div', { class: 'ui-toasts', role: 'status', 'aria-live': 'polite' });
+    this.lines = new Map();
+    document.body.append(this.prompt.el, this.toasts);
+    addEventListener('keydown', (e) => {
+      if (typing(e) || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      const it = this.keys.get(e.code);
+      if (!it || (this.open && this.open !== it)) return;
+      e.preventDefault();
+      it.toggle();
+    });
+  }
+
+  get busy() { return this.open !== null; }
+
+  menu({ id, title, key: code, build, refresh = () => {}, focus = () => null }) {
+    const body = h('div', { class: 'ui-body' });
+    const el = h('dialog', { id: `menu-${id}`, class: 'ui-panel ui-menu', 'aria-labelledby': `menu-${id}-title` },
+      h('header', { class: 'ui-head' }, h('h2', { id: `menu-${id}-title`, class: 'ui-title' }, title),
+        button('Close', () => menu.close(), { bare: true, shortcut: 'Esc' })), body);
+    const menu = {
+      el, body, refresh,
+      show: () => {
+        if (this.open) this.open.close();
+        this.hadMouse = document.pointerLockElement === this.canvas;
+        if (this.hadMouse) document.exitPointerLock();
+        this.open = menu;
+        this.prompt.hide();
+        this.onPause(true);
+        refresh();
+        el.showModal();                                   // the browser keeps focus inside, and the page behind out of reach
+        focus()?.focus();
+      },
+      close: () => el.close(),
+      toggle: () => (this.open === menu ? menu.close() : menu.show()),
+    };
+    el.addEventListener('close', () => {                  // however it was closed
+      if (this.open !== menu) return;
+      this.open = null;
+      this.onPause(false);
+      if (this.hadMouse) this.takeMouse();
+    });
+    el.addEventListener('mousedown', (e) => {             // outside it
+      if (e.target !== el) return;
+      const r = el.getBoundingClientRect();
+      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) menu.close();
+    });
+    build(body, menu);
+    document.body.append(el);
+    if (code) this.keys.set(code, menu);
+    return menu;
+  }
+
+  /** A side panel. `uses`: it has things to click, so its key lets go of the mouse too. */
+  dock({ el, key: code, uses = false, onToggle = () => {} }) {
+    const dock = {
+      el,
+      toggle: () => {
+        el.hidden = !el.hidden;
+        if (uses && !el.hidden && document.pointerLockElement === this.canvas) document.exitPointerLock();
+        onToggle(!el.hidden);
+      },
+    };
+    el.classList.add('ui-panel', 'ui-dock');
+    if (code) this.keys.set(code, dock);
+    return dock;
+  }
+
+  /** Give the mouse back to the game. The browser may refuse (just after Esc, say); then a click does it. */
+  takeMouse() {
+    try { this.canvas.requestPointerLock()?.catch?.(() => {}); } catch { /* a click will do it */ }
+  }
+
+  /** Say something in passing. With `sum`, repeats of the same line add up instead of piling up:
+   *  toast((n) => `+${n} Sticks`, { id: 'stick', sum: 1 }) */
+  toast(text, { icon, id = text, sum = 1, time = 2200 } = {}) {
+    let line = this.lines.get(id);
+    if (!line) {
+      line = { n: 0, text: h('span') };
+      line.el = h('div', { class: 'ui-toast' }, icon && h('img', { src: icon, alt: '' }), line.text);
+      this.lines.set(id, line);
+      this.toasts.append(line.el);
+      while (this.toasts.children.length > 3) this.toasts.firstChild.remove();
+    }
+    line.n += sum;
+    line.text.textContent = typeof text === 'function' ? text(line.n) : text;
+    clearTimeout(line.timer);
+    line.el.classList.remove('going');
+    line.timer = setTimeout(() => {
+      line.el.classList.add('going');
+      line.timer = setTimeout(() => { line.el.remove(); if (this.lines.get(id) === line) this.lines.delete(id); }, 320);
+    }, time);
+  }
+}
