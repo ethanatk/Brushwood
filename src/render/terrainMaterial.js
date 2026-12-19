@@ -46,6 +46,7 @@ export const terrainUniforms = {
   uSnowLine: { value: 470 },
   uWet: { value: 0 },
   uSnowCover: { value: 0 },
+  uScorch: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) },   // campfires nearby (campfireView.js)
   uCanopy: { value: new THREE.Vector2(2200, 2700) },   // distance where far forest turns to canopy colour
 };
 
@@ -55,6 +56,7 @@ uniform highp sampler2DArray tAlb;
 uniform highp sampler2DArray tDat;
 uniform float uSnowLine, uWet, uSnowCover, uTime;
 uniform vec2 uCanopy;
+uniform vec4 uScorch[4];        // campfires: x, z, how sooty the ground is, how hot
 ${SHORE_GLSL}
 
 const float LSCALE[6] = float[6](9.0, 4.5, 5.0, 4.0, 3.2, 8.0);
@@ -261,6 +263,18 @@ Ground ground(vec3 p, vec3 N, vec4 surf, vec4 wetHint, float turf, float dist, f
     alb *= mix(1.0, 0.5, sp);
     alb = mix(alb, vec3(0.035, 0.07, 0.018) * (0.7 + 0.8 * hgt), moss * 0.7);
     rgh = mix(rgh, mix(0.42, 0.75, moss), sp);
+  }
+
+  // under and round a campfire: trodden bare earth, then soot and a dusting of ash, to a ragged edge
+  for (int i = 0; i < 4; i++) {
+    vec2 to = p.xz - uScorch[i].xy;
+    float r = length(to);
+    if (uScorch[i] == vec4(0.0) || r > 2.2) continue;
+    r += (macro2 - 0.5) * 0.3 + (hgt - 0.5) * 0.35 + (texture(tDat, vec3(p.xz / 1.7, 2.0)).b - 0.5) * 0.7;
+    float bare = smoothstep(1.75, 0.95, r), soot = smoothstep(1.35, 0.55, r) * (0.3 + 0.7 * uScorch[i].z);
+    alb = mix(alb, vec3(0.085, 0.062, 0.042) * (0.7 + 0.6 * hgt), bare * 0.8 * (1.0 - 0.7 * wS));
+    alb = mix(alb, vec3(0.034, 0.028, 0.024) * (0.6 + 0.9 * hgt), soot * 0.85);
+    snow *= 1.0 - bare; rgh = mix(rgh, 0.97, bare);
   }
 
   // rain: everything darker and glossier, more so the more porous

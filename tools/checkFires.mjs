@@ -1,0 +1,91 @@
+// Checks the campfire rules without the game: building, refusals and refunds, burning down, relighting,
+// two players at once, joining late.
+//   node tools/checkFires.mjs
+import assert from 'node:assert/strict';
+import { createIsland } from '../src/world/island.js';
+import { Pack } from '../src/game/pack.js';
+import { Fires, kindling, BUILD, MAX_FUEL, HOURS_EACH } from '../src/game/fires.js';
+
+const isl = createIsland(1701);
+isl.useWater(isl.planWater());
+
+const line = [], people = {};
+const flush = () => { while (line.length) line.shift()(); };
+function player(id) {
+  const me = { id, pack: new Pack(), why: [], spilt: 0 };
+  const deliver = (q, e) => (q.id === 'host' ? q.fires.apply(structuredClone(e)) : line.push(() => q.fires.apply(structuredClone(e))));
+  me.fires = new Fires({
+    island: isl, pack: me.pack, people: () => [me.at ?? { x: 1e6, z: 1e6 }], spill: (_, n) => { me.spilt += n; },
+    net: { request: (m) => line.push(() => people.host.fires.answer(id, structuredClone(m))), event: (e, to) => (to ? [people[to]] : Object.values(people)).forEach((q) => deliver(q, e)) },
+  });
+  me.fires.onBack = (why) => me.why.push(why);
+  return (people[id] = me);
+}
+const host = player('host'), a = player('p1'), b = player('p2');
+const first = (q) => q.fires.all.values().next().value;
+
+// places: how much of the land would take a fire
+const why = { ok: 0 }, good = [];
+for (let k = 0; k < 4000; k++) {
+  const x = (isl.hash(k, 1, 77) - 0.5) * 8000, z = (isl.hash(k, 2, 77) - 0.5) * 8000;
+  if (isl.height(x, z) < 0.5) continue;
+  const r = host.fires.refuse(x, z) ?? 'ok';
+  why[r] = (why[r] ?? 0) + 1;
+  if (r === 'ok') good.push([x, z]);
+}
+console.log('places on land:', why);
+assert(good.length > 300);
+const [X, Z] = good[0];
+
+// kindling: sticks before driftwood, never logs
+a.pack.add('log', 3);
+assert.equal(kindling(a.pack, BUILD), null);
+assert.equal(a.fires.build(X, Z, 0), false);
+a.pack.add('stick', 3); a.pack.add('driftwood', 2);
+assert.deepEqual(kindling(a.pack, BUILD), [{ item: 'stick', n: 3 }, { item: 'driftwood', n: 1 }]);
+
+// two people build on the same spot: one gets it, the other gets the wood back
+b.pack.add('stick', 5);
+assert(a.fires.build(X, Z, 0)); assert(b.fires.build(X + 1, Z, 0));
+assert.equal(b.pack.count('stick'), 0);
+flush();
+for (const q of [host, a, b]) assert.equal(q.fires.all.size, 1);
+assert.deepEqual(b.why, ['near']); assert.equal(b.pack.count('stick'), 5); assert.equal(a.pack.count('stick'), 0); assert.equal(a.pack.count('driftwood'), 1);
+
+// feeding, up to full; the piece too many comes back
+assert(a.fires.feed('f1', 'log')); flush();
+assert.equal(first(b).fuel, 13);
+a.fires.feed('f1', 'log'); a.fires.feed('f1', 'log'); flush();
+assert.equal(first(b).fuel, 21); assert.deepEqual(a.why, ['full']); assert.equal(a.pack.count('log'), 1);
+
+// burning down: 21 sticks' worth at 6 real minutes a day, host and guests alike
+const burn = (secs) => { for (let t = 0; t < secs; t += 0.5) for (const q of Object.values(people)) q.fires.update(0.5, 6, q === host); flush(); };
+const secs = (21 * HOURS_EACH * 6 * 60) / 24;
+burn(secs - 5);
+assert(first(a).lit && Math.abs(first(a).fuel - first(host).fuel) < 1e-6);
+burn(8);
+assert(!first(a).lit && !first(b).lit);
+
+// someone joins late and sees the cold ring; a log won't light it, kindling will
+const c = player('p3');
+c.fires.restore(structuredClone(host.fires.snapshot()));
+c.pack.add('log', 1);
+assert.equal(c.fires.feed('f1', 'log'), false);
+people.host.fires.answer('p3', { t: 'feed', id: 'f1', wood: [{ item: 'log', n: 1 }] }); flush();
+assert.deepEqual(c.why, ['kindling']);
+b.fires.feed('f1', 'stick'); flush();
+assert(first(c).lit && first(c).fuel === 3 && b.pack.count('stick') === 2);
+
+// nonsense from a guest is ignored
+for (const m of [null, {}, { t: 'build', wood: 'x' }, { t: 'build', x: NaN, z: 0, rot: 0, wood: [{ item: 'stick', n: 5 }] }, { t: 'feed', id: 'f1', wood: [{ item: '__proto__', n: 1 }] }, { t: 'feed', id: 'f1', wood: [{ item: 'stick', n: -3 }] }, { t: 'feed', id: 'f1', wood: [{ item: 'stick', n: 1e9 }] }]) host.fires.answer('p1', m);
+flush();
+assert.equal(first(host).fuel, 3);
+
+// gone once it is cold, old, and nobody is about
+burn(70); assert(!first(host).lit);
+host.at = { x: X + 10, z: Z }; burn(800); assert.equal(host.fires.all.size, 1);
+host.at = null; burn(6); for (const q of Object.values(people)) assert.equal(q.fires.all.size, 0);
+
+// leaving a game: your own fires come back
+c.fires.restore(null); assert.equal(c.fires.all.size, 0);
+console.log(`a log burns ${8 * HOURS_EACH} in-game hours, a full fire ${MAX_FUEL * HOURS_EACH}. PASS`);

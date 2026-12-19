@@ -47,7 +47,7 @@ export function button(text, onclick, { main, bare, wide, shortcut, label } = {}
 /** How much of something, as pips out of max. */
 export function meter({ label, value, max }) {
   return h('div', { class: 'ui-meter', role: 'img', 'aria-label': `${label}: ${value} of ${max}` },
-    h('span', { class: 'ui-dim' }, label), h('span', { class: 'pips' }, ...Array.from({ length: max }, (_, k) => h('i', { class: k < value ? 'on' : '' }))));
+    label && h('span', { class: 'ui-dim' }, label), h('span', { class: 'pips' }, ...Array.from({ length: max }, (_, k) => h('i', { class: k < value ? 'on' : '' }))));
 }
 
 /** Is this key press going into a text field? Then it isn't for the game. */
@@ -105,10 +105,11 @@ export class SlotGrid {
 /** What a key would do to the thing you're looking at, shown beside it. */
 class Prompt {
   constructor() { this.el = h('div', { class: 'ui-prompt', hidden: true }); this.said = ''; }
-  /** k: the key's name, or null for just the words; (x, y) on screen, in pixels */
-  show({ k, text, x, y }) {
-    const said = `${k}|${text}`;
-    if (said !== this.said) { this.said = said; this.el.replaceChildren(...[k && key(k), h('span', {}, text)].filter(Boolean)); this.el.style.paddingLeft = k ? '' : '10px'; }
+  /** k: the key's name, or null for just the words; (x, y) on screen, in pixels.
+   *  more: something to show after the words (a meter, say); note: quieter words after that */
+  show({ k, text, more, note, x, y }) {
+    const said = `${k}|${text}|${more?.outerHTML}|${note}`;
+    if (said !== this.said) { this.said = said; this.el.replaceChildren(...[k && key(k), h('span', {}, text), more, note && h('span', { class: 'ui-dim ui-small' }, note)].filter(Boolean)); this.el.style.paddingLeft = k ? '' : '10px'; }
     this.el.hidden = false;
     this.el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) translate(-50%, -100%)`;
   }

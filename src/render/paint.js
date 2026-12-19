@@ -22,8 +22,11 @@
 import * as THREE from 'three';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { atmos, haze, lighting } from './atmosphere.js';
+import { LIT, fireUniforms } from './fireLight.js';
 
 const INKS = 18;
+const FIRE_INKS = ['#8e1f10', '#d9481c', '#f5862a', '#ffc04a', '#fff0bd'];   // flames, whatever the hour
+const EMBER_INKS = ['#20130f', '#472313', '#7c3d1b', '#b5642c', '#dd9a52', '#f4cf93', '#a3200e', '#ee4a16'];   // and what they light, as far as the light goes
 /** '#rrggbb' → [r, g, b], sRGB 0..1 as written (THREE.Color would turn it linear). */
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
 // Inks and haze for four lights. Haze: [colour, how much] at the mid, far and horizon distances.
@@ -57,11 +60,12 @@ for (const L of Object.values(LOOKS)) { L.inks = L.inks.map(hex); L.haze = L.haz
 const mix3 = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
 export class PaintPass extends Pass {
-  /** depth: () => the scene's depth texture (log depth). */
-  constructor(camera, depth) {
+  /** depth: () => the scene's depth texture (log depth). fire: () => the flames on their own (firePass.js), or null. */
+  constructor(camera, depth, fire = () => null) {
     super();
-    this.camera = camera; this.depth = depth;
+    this.camera = camera; this.depth = depth; this.fire = fire;
     this.settings = { brush: 1.15, haze: 0.9, tones: 0.15, inks: 1.25, lines: 0.15, paper: 0.95 };
+    this.fireGain = 1;                  // how much to turn the flames' own light up by, to see them as shown
     this.material = new THREE.ShaderMaterial({
       uniforms: {
         tColor: { value: null }, tDepth: { value: null },
@@ -70,6 +74,8 @@ export class PaintPass extends Pass {
         uInk: { value: Array.from({ length: INKS }, () => new THREE.Vector3()) },
         uHazeCol: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
         uGain: { value: new THREE.Vector2(1, 1) },
+        tFire: { value: null }, uFireOn: { value: 0 }, uDark: { value: 0 }, uFireInk: { value: FIRE_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) },
+        uEmberInk: { value: EMBER_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uFireCount: fireUniforms.uFireCount, uFireAt: fireUniforms.uFireAt, uLens: { value: new THREE.Vector2(1, 1) },
       },
       vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
       fragmentShader: /* glsl */ `
@@ -79,6 +85,8 @@ export class PaintPass extends Pass {
         uniform vec3 uInk[INKS];            // in Oklab
         uniform vec4 uHazeCol[3];           // sRGB, how much
         uniform vec2 uGain;                 // lightness, colourfulness
+        uniform sampler2D tFire; uniform float uFireOn, uDark; uniform vec3 uFireInk[5];
+        uniform vec3 uEmberInk[8]; uniform int uFireCount; uniform vec4 uFireAt[${LIT}]; uniform vec2 uLens;   // lens: half the view's width and height, 1 m off
         varying vec2 vUv;
 
         float viewZ(vec2 uv) { float d = texture2D(tDepth, uv).x; return d >= 1.0 ? 1e6 : exp2(d * uLogFar) - 1.0; }
@@ -144,6 +152,10 @@ export class PaintPass extends Pass {
             col = acc / wsum;
           }
 
+          // flames: no haze of what's behind them, and inks of their own
+          float fire = 0.0;
+          if (uFireOn > 0.5) { vec3 f = texture2D(tFire, vUv).rgb; fire = smoothstep(0.12, 0.6, (f.r - f.b) * uFireOn); }
+
           // ---- haze: its colour from a gradient by distance (log scale: 150 m clear, ~700 m mid,
           // ~2.5 km far, 8 km the horizon)
           vec4 hz = vec4(0.0);                // the haze's ink (Oklab), how much
@@ -152,7 +164,7 @@ export class PaintPass extends Pass {
             vec4 h = t < 0.4 ? mix(vec4(uHazeCol[0].rgb, 0.0), uHazeCol[0], t / 0.4)
                    : t < 0.75 ? mix(uHazeCol[0], uHazeCol[1], (t - 0.4) / 0.35)
                    : mix(uHazeCol[1], uHazeCol[2], (t - 0.75) / 0.25);
-            hz = vec4(toOklab(toLinear(h.rgb)), min(h.a * uHaze, 1.0));
+            hz = vec4(toOklab(toLinear(h.rgb)), min(h.a * uHaze, 1.0) * (1.0 - fire));
           }
 
           vec3 lab = toOklab(toLinear(clamp(col, 0.0, 1.0)));
@@ -168,6 +180,14 @@ export class PaintPass extends Pass {
             lab.x = mix(lab.x, q, uTones * (sky ? 0.8 : 0.9));
           }
 
+          // by firelight, warm inks join in, so light falls away through umber rather than flipping to blue
+          float ember = 0.0, beside = 0.0;
+          if (uFireCount > 0 && zc < 60.0) {
+            vec3 at = vec3((vUv * 2.0 - 1.0) * uLens * zc, -zc);
+            for (int i = 0; i < ${LIT}; i++) if (i < uFireCount) { vec3 to = uFireAt[i].xyz - at; float d2 = dot(to, to); ember += uFireAt[i].w * pow(max(1.0 - d2 / 676.0, 0.0), 2.0) / (0.5 * d2 + 2.0); beside = max(beside, smoothstep(1.3, 0.7, d2)); }
+            ember = max(smoothstep(0.02, 0.6, ember * uDark), beside);       // the ring, its ash and soot, at any hour
+          }
+
           // ---- inks: pulled toward the nearest ink (hue and colourfulness mostly, lightness a little)
           if (uInkMix > 0.0) {
             float es[INKS], bd = 1e9;
@@ -181,10 +201,25 @@ export class PaintPass extends Pass {
             // rock) into speckles and blobs
             vec3 best = vec3(0.0); float bw = 0.0;
             for (int k = 0; k < INKS; k++) { float w = exp((bd - es[k]) / 0.0022); best += uInk[k] * w; bw += w; }
+            float turn = 0.0;                   // 1 where warm inks give way to cool: ease off there, or the light ends in a line
+            if (ember > 0.0) {                  // a warm color may take an ember ink; cool ones (in the fire's shadow) keep their own
+              vec3 eb = vec3(0.0); float ew = 0.0, ed = 1e9, en[8];
+              for (int k = 0; k < 8; k++) { vec3 d = uEmberInk[k] - lab; en[k] = d.x * d.x + dot(d.yz, d.yz); ed = min(ed, en[k]); }
+              for (int k = 0; k < 8; k++) { float w = exp((ed - en[k]) / 0.004); eb += uEmberInk[k] * w; ew += w; }
+              float warm = smoothstep(-0.03, 0.05, lab.z);
+              turn = 4.0 * warm * (1.0 - warm) * ember;
+              best = mix(best / bw, eb / ew, ember * warm) * bw;
+            }
             best /= bw;
             float k = uInkMix * (sky ? 0.35 : 0.6 * (1.0 - 0.75 * hz.w));   // eased off in the haze, or it breaks into stripes
+            k *= 1.0 - 0.75 * turn;
             lab.yz = mix(lab.yz, best.yz, k);
             lab.x = mix(lab.x, best.x, k * 0.3);
+          }
+          if (fire > 0.0) {
+            vec3 best = vec3(0.0), raw = toOklab(toLinear(clamp(col, 0.0, 1.0))); float bw = 0.0;
+            for (int k = 0; k < 5; k++) { vec3 d = uFireInk[k] - raw; float w = exp(-(d.x * d.x + dot(d.yz, d.yz)) / 0.006) + 1e-6; best += uFireInk[k] * w; bw += w; }
+            lab = mix(lab, mix(raw, best / bw, 0.6), fire);
           }
           col = toSRGB(fromOklab(lab));
 
@@ -201,7 +236,7 @@ export class PaintPass extends Pass {
             float t0 = mix(1.6, 0.6, smoothstep(60.0, 800.0, zc));
             float line = smoothstep(t0, t0 + 0.5, jump) * (1.0 - 0.7 * smoothstep(800.0, 6000.0, zc));
             vec3 dark = toSRGB(fromOklab(uInk[0]));
-            col = mix(col, mix(col, dark, 0.8), line * uLines);
+            col = mix(col, mix(col, dark, 0.8), line * uLines * (1.0 - fire));
           }
 
           // ---- paper: grain, and soft blotches of more and less ink (specks of bare paper read as snow)
@@ -246,6 +281,10 @@ export class PaintPass extends Pass {
     // and by day, when the land's own colors should carry
     const day = (1 - haze.uFarK.value) / 0.42;
     u.uHaze.value = s.haze * lighting.layers * (1 - 0.6 * atmos.uCloudCover.value ** 3) * (1 - 0.5 * day);
+    const fire = this.fire();
+    u.uDark.value = Math.min(1, 0.1 + atmos.uNight.value + 0.5 * (1 - Math.min(Math.max(atmos.uSunDir.value.y * 4, 0), 1)));   // by day the sun drowns a fire's light
+    u.uLens.value.set(this.camera.aspect, 1).multiplyScalar(Math.tan((this.camera.fov * Math.PI) / 360));
+    u.tFire.value = fire; u.uFireOn.value = fire ? this.fireGain : 0;
     u.uLines.value = s.lines; u.uPaper.value = s.paper;
     this.pickLook();
     renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);

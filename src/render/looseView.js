@@ -72,6 +72,9 @@ export class LooseView {
     }
   }
 
+  /** Show nothing lying on these spots, [{ x, z }]: where campfires stand. */
+  clear(spots) { this.spots = spots; this.dirty = true; }
+
   light(piece, k = 1) {
     if (piece) this.target.value.set(piece.x, piece.y, piece.z, k); else this.target.value.w = 0;
   }
@@ -103,7 +106,7 @@ export class LooseView {
     this.near = [];
     const see = (p) => {
       const d2 = (p.x - c.x) ** 2 + (p.z - c.z) ** 2;
-      if (d2 > FAR * FAR) return;
+      if (d2 > FAR * FAR || this.spots?.some((s) => (s.x - p.x) ** 2 + (s.z - p.z) ** 2 < 1)) return;
       if (d2 < NEAR * NEAR) this.near.push(p);
       shown.push(p);
     };

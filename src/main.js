@@ -24,9 +24,14 @@ import { findViewpoints } from './viewpoints.js';
 import { Net } from './net/net.js';
 import { Avatars } from './render/avatars.js';
 import { LooseView } from './render/looseView.js';
+import { CampfireView } from './render/campfireView.js';
+import { FireShadows, takeFirelight } from './render/fireLight.js';
+import { FirePass } from './render/firePass.js';
 import { Pack } from './game/pack.js';
 import { Loose } from './game/loose.js';
+import { Fires } from './game/fires.js';
 import { Interact } from './game/interact.js';
+import { FireHands } from './game/fireHands.js';
 import { UI, h, keys } from './ui/ui.js';
 import { packView } from './ui/packView.js';
 
@@ -60,11 +65,13 @@ const atmosPass = new AtmospherePass(camera, scenePass);
 composer.addPass(atmosPass);
 const taa = new TAAPass(camera, () => scenePass.depth, () => scenePass.motion);   // steadies leaf shimmer; before the glow, so the glow is steady too
 composer.addPass(taa);
+const firePass = new FirePass(camera, () => scenePass.depth, () => (taa.jittered ? taa.cleanProj : camera.projectionMatrix));
+composer.addPass(firePass);
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.22, 0.6, 1.6);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 // the painted look (paint.js), the one the game starts in; ?look=current, the menu or P for the plain one
-const paint = new PaintPass(camera, () => scenePass.depth);
+const paint = new PaintPass(camera, () => scenePass.depth, () => (firePass.any ? firePass.target.texture : null));
 paint.enabled = params.get('look') !== 'current';
 composer.addPass(paint);
 const look = { name: paint.enabled ? 'Painted' : 'Current' };
@@ -131,12 +138,12 @@ function updateShadows() {
     was.at.copy(camera.position); was.q.copy(camera.quaternion); was.sun.copy(csm.lightDirection);
   });
 }
-/** Give a material the cascaded shadows, keeping its own shader changes. */
+/** Give a material the cascaded shadows and the light of campfires, keeping its own shader changes. */
 function shadowed(mat) {
   const mine = mat.onBeforeCompile;
   csm.setupMaterial(mat);
   const theirs = mat.onBeforeCompile;
-  mat.onBeforeCompile = function (s, r) { theirs.call(this, s, r); mine.call(this, s, r); };
+  mat.onBeforeCompile = function (s, r) { theirs.call(this, s, r); mine.call(this, s, r); takeFirelight(s); };
 }
 
 // ---------------------------------------------------------------- the world
@@ -161,12 +168,16 @@ const ui = new UI({ canvas, onPause: (on) => controls.pause(on) });
 
 // what you carry, and what lies about to be picked up
 const pack = new Pack();
-const loose = new Loose({
-  island, pack,
-  net: { request: (m) => net.request(m), event: (m, to) => net.event(m, to) },
-  people: () => [camera.position, ...[...net.players.values()].filter((p) => !p.me && p.track.length).map((p) => p.track[p.track.length - 1])],
-});
+const people = () => [camera.position, ...[...net.players.values()].filter((p) => !p.me && p.track.length).map((p) => p.track[p.track.length - 1])];
+/** The line to the host for one part of the game: its messages go out marked with its name (see `parts`). */
+const lineFor = (part) => ({ request: (m) => net.request({ in: part, m }), event: (m, to) => net.event({ in: part, m }, to) });
+const loose = new Loose({ island, pack, people, net: lineFor('ground') });
+const fires = new Fires({ island, pack, people, net: lineFor('fires'), spill: (item, n) => loose.net.request({ t: 'drop', item, n, ...loose.spot() }) });
+const parts = { ground: loose, fires };     // everything the host decides about: answer, apply, snapshot, restore
 const looseView = new LooseView(scene, pool, loose);
+const fireView = new CampfireView(scene, fires, island);
+firePass.view = fireView;
+let fireShadows;
 let hands;
 
 async function start() {
@@ -212,7 +223,15 @@ async function start() {
 
   await looseView.load();
   shadowed(looseView.material);
-  hands = new Interact({ camera, canvas, controls, loose, view: looseView, pack, ui, island });
+  say('Laying the campfire made in Blender…');
+  await fireView.load();
+  shadowed(fireView.material);
+  shadowed(fireView.ghostMaterial);
+  fireShadows = new FireShadows(renderer, fireView.stones, flora, () => [...avatars.figures.values()].map((f) => f.root));
+  // plants and loose wood make way for a fire
+  fireView.onMoved = (all) => { flora.clear(all); looseView.clear(all); };
+  const fire = new FireHands({ camera, controls, fires, view: fireView, pack, ui, island, flora });
+  hands = new Interact({ camera, canvas, controls, loose, view: looseView, pack, ui, island, fire });
   packView({ ui, pack, drop: (slot, n) => hands.drop(slot, n) });
 
   say('Finding viewpoints…');
@@ -235,10 +254,10 @@ const net = new Net({
     if (w.weather !== state.weather) { state.weather = w.weather; weather.set(w.weather); }
     lightDirty = true;
   },
-  answer: (from, m) => loose.answer(from, m),
-  apply: (m) => loose.apply(m),
-  snapshot: () => loose.snapshot(),
-  restore: (s) => loose.restore(s),
+  answer: (from, m) => { if (Object.hasOwn(parts, m?.in)) parts[m.in].answer(from, m.m); },
+  apply: (m) => { if (Object.hasOwn(parts, m?.in)) parts[m.in].apply(m.m); },
+  snapshot: () => Object.fromEntries(Object.entries(parts).map(([k, p]) => [k, p.snapshot()])),
+  restore: (s) => { for (const [k, p] of Object.entries(parts)) p.restore(s && s[k]); },
 });
 
 // on its own timer, not the drawing loop: a tab in the background stops drawing, and a host
@@ -248,7 +267,7 @@ setInterval(() => {
   const t = performance.now(), dt = Math.min((t - netLast) / 1000, 1);
   netLast = t;
   net.update(dt);
-  if (started) loose.update(dt, state.dayMinutes, net.role !== 'client');
+  if (started) for (const p of Object.values(parts)) p.update(dt, state.dayMinutes, net.role !== 'client');
 }, 1000 / 30);
 
 /** Joined: build the host's island if it isn't this one, then stand a few steps from the host. */
@@ -388,7 +407,7 @@ function buildPanel() {
   q.close();
 }
 const help = document.getElementById('help');
-help.append(keys([[['E'], 'Pick up'], [['I'], 'Pack'], [['N'], 'Play together'], [['K'], 'All controls'], [['H'], 'Hide this']]));
+help.append(keys([[['E'], 'Pick up'], [['B'], 'Build a fire'], [['I'], 'Pack'], [['N'], 'Play together'], [['K'], 'All controls'], [['H'], 'Hide this']]));
 ui.menu({
   id: 'controls', title: 'Controls', key: 'KeyK',
   build: (body) => {
@@ -396,6 +415,7 @@ ui.menu({
     const part = (title, rows) => body.append(h('section', {}, h('h3', { class: 'ui-sub' }, title), keys(rows)));
     part('Getting about', [[['W', 'A', 'S', 'D'], 'Move'], [['Shift'], 'Walk'], [['Caps'], 'Swap run and walk'], [['R'], 'Keep running'], [['F'], 'Walk or fly'], [['Space', 'C'], 'Fly up or down'], [['Shift'], 'Fly faster']]);
     part('Gathering', [[['E'], 'Pick up; hold to keep going'], [['Q'], 'Drop one'], [['Shift', 'Q'], 'Drop the whole stack'], [['1–8'], 'Choose a slot'], [['Wheel'], 'Next slot'], [['I'], 'Open your pack']]);
+    part('Campfires', [[['B'], 'Choose a spot; again to stop'], [['E'], 'Build it there'], [['E'], 'At a fire: put wood on']]);
     part('The game', [[['N'], 'Play together'], [['P'], 'Painted look'], [['H'], 'Hide the keys and sliders'], [['K'], 'This list'], [['Esc'], 'Let go of the mouse']]);
   },
 });
@@ -403,13 +423,18 @@ ui.dock({ el: help, key: 'KeyH', onToggle: (on) => { if (gui) gui.domElement.sty
 
 // ---------------------------------------------------------------- the loop
 const clock = new THREE.Clock();
+let time = 0;
 let lightDirty = true, lastHour = -1, envTimer = 0, frames = 0, fpsTime = 0, started = false;
 const hud = { fps: document.getElementById('fps'), where: document.getElementById('where') };
 
 function loop() {
   requestAnimationFrame(loop);
-  const dt = Math.min(clock.getDelta(), 0.1);
-  const time = clock.elapsedTime;
+  frame(Math.min(clock.getDelta(), 0.1));
+}
+
+/** One frame, dt seconds after the last. */
+function frame(dt) {
+  time += dt;
   atmos.uTime.value = time;
 
   if (state.timeRuns) state.hour = (state.hour + (dt * 24) / (state.dayMinutes * 60)) % 24;
@@ -444,6 +469,10 @@ function loop() {
   terrain.update(camera);
   flora.update(camera);
   looseView.update(camera);
+  fireView.update(camera, time, dt, state.dayMinutes, w.rain, renderer.toneMappingExposure, atmos.uNight.value);
+  fireShadows.update(fireView.lit[0]?.size > 0.05 ? fireView.lit[0] : null, camera, time);
+  firePass.update(w.wind, renderer.toneMappingExposure, atmos.uNight.value);
+  paint.fireGain = renderer.toneMappingExposure;
   hands.update(time);
   ocean.update(camera);
   updateShadows();
@@ -485,5 +514,8 @@ function bench(n = 40) {
   return { ms: +times[Math.floor(n / 2)].toFixed(1), calls, tris };
 }
 
+/** Play s seconds at once, at 30 frames a second: for checking things when the page is in the background. */
+function play(s) { for (let i = 0; i < s * 30; i++) { if (started) for (const p of Object.values(parts)) p.update(1 / 30, state.dayMinutes, net.role !== 'client'); frame(1 / 30); } }
+
 // for checking from the console
-Object.assign(window, { app: { bench, shadowTurns, csm, lighting, renderer, scene, camera, composer, atmosPass, taa, controls, state, weather, island, net, ui, pack, loose, looseView, get hands() { return hands; }, get avatars() { return avatars; }, get terrain() { return terrain; }, get flora() { return flora; }, get waterfalls() { return waterfalls; }, paint, setLook, goTo, HALF } });
+Object.assign(window, { app: { bench, play, shadowTurns, csm, lighting, renderer, scene, camera, composer, atmosPass, taa, controls, state, weather, island, net, ui, pack, loose, fires, looseView, fireView, firePass, get fireShadows() { return fireShadows; }, get hands() { return hands; }, get avatars() { return avatars; }, get terrain() { return terrain; }, get flora() { return flora; }, get waterfalls() { return waterfalls; }, paint, setLook, goTo, HALF } });

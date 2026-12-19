@@ -407,6 +407,14 @@ export class Flora {
 
   key(i, j) { return `${i}:${j}`; }
 
+  /** Keep the grass and brush off these spots, [{ x, z }]: where campfires stand. */
+  clear(spots) { this.spots = spots; this.grassDirty = this.brushDirty = this.tallDirty = true; }
+  /** The spots within r of the camera, as a test for one plant: is (x, z) kept clear, `reach` m round each? */
+  kept(c, r, reach) {
+    const near = (this.spots ?? []).filter((s) => Math.hypot(s.x - c.x, s.z - c.z) < r + reach), r2 = reach * reach;
+    return near.length ? (x, z) => near.some((s) => (s.x - x) ** 2 + (s.z - z) ** 2 < r2) : () => false;
+  }
+
   /** Have the trees within r of (x, z) arrived? */
   scattered(x, z, r) {
     const at = (v) => Math.floor(v / SCATTER_TILE);
@@ -514,7 +522,7 @@ export class Flora {
       if (dx * dx + dz * dz > (GRASS_FAR + 2 * GRASS_TILE) ** 2) { this.grassTiles.delete(k); continue; }
       total += s.g.length / 6;
     }
-    const G = this.grass;
+    const G = this.grass, kept = this.kept(c, GRASS_FAR, 1.15);
     G.begin(Math.min(total, this.grassDry.count));
     const dry = this.grassDry.array;
     for (const s of this.grassTiles.values()) {
@@ -522,7 +530,7 @@ export class Flora {
       const A = s.g;
       for (let t = 0; t < A.length && G.n < this.grassDry.count; t += 6) {
         const ex = A[t] - c.x, ez = A[t + 2] - c.z;
-        if (ex * ex + ez * ez > far2) continue;
+        if (ex * ex + ez * ez > far2 || kept(A[t], A[t + 2])) continue;
         dry[G.n] = A[t + 5];
         G.push(matrix(A[t], A[t + 1] - 0.03, A[t + 2], A[t + 3], A[t + 4]));
       }
@@ -552,7 +560,7 @@ export class Flora {
     if (!this.brushDirty && this.lastBrush.distanceToSquared(c) < 9) return;
     this.brushDirty = false;
     this.lastBrush.copy(c);
-    const far2 = BRUSH_FAR * BRUSH_FAR;
+    const far2 = BRUSH_FAR * BRUSH_FAR, kept = this.kept(c, BRUSH_FAR, 1.7);
     const need = [0, 0, 0];
     for (const [k, s] of this.brushTiles) {
       if (s === 'asked') continue;
@@ -566,7 +574,7 @@ export class Flora {
       const B = s.b;
       for (let t = 0; t < B.length; t += 6) {
         const ex = B[t] - c.x, ez = B[t + 2] - c.z;
-        if (ex * ex + ez * ez > far2) continue;
+        if (ex * ex + ez * ez > far2 || kept(B[t], B[t + 2])) continue;
         const m = matrix(B[t], B[t + 1], B[t + 2], B[t + 3], B[t + 4]);
         for (const p of this.brush[B[t + 5]]) p.push(m);
       }
@@ -595,7 +603,7 @@ export class Flora {
     if (!this.tallDirty && this.lastTall.distanceToSquared(c) < 4) return;
     this.tallDirty = false;
     this.lastTall.copy(c);
-    const far2 = TALL_FAR * TALL_FAR, S = 7;
+    const far2 = TALL_FAR * TALL_FAR, S = 7, kept = this.kept(c, TALL_FAR, 1.5);
     const need = [0, 0];
     for (const [k, s] of this.tallTiles) {
       if (s === 'asked') continue;
@@ -609,7 +617,7 @@ export class Flora {
       const A = s.t;
       for (let t = 0; t < A.length; t += S) {
         const ex = A[t] - c.x, ez = A[t + 2] - c.z;
-        if (ex * ex + ez * ez > far2) continue;
+        if (ex * ex + ez * ez > far2 || kept(A[t], A[t + 2])) continue;
         const p = this.tall[A[t + 6]];
         if (p.n >= TALL_CAP) continue;
         p.dry.array[p.n] = A[t + 5];

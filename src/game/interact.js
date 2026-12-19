@@ -1,15 +1,18 @@
 // The player's hands: which thing they're looking at, and the keys that use it.
-//   E pick up (hold to keep gathering) · Q drop one (Shift: the whole stack) · 1–8 or the wheel choose a slot
+//   E pick up (hold to keep gathering), or feed the fire · B build a fire (fireHands.js)
+//   · Q drop one (Shift: the whole stack) · 1–8 or the wheel choose a slot
 import * as THREE from 'three';
 import { ITEMS, icon, label } from './items.js';
 import { typing } from '../ui/ui.js';
+import { BUILD } from './fires.js';
+import { WHY } from './fireHands.js';
 
 const REACH = 3.2;              // m from your feet
 const CONE = 0.72;              // how far off the middle of the view still counts (cosine: about 44°)
 
 export class Interact {
-  constructor({ camera, canvas, controls, loose, view, pack, ui, island }) {
-    Object.assign(this, { camera, controls, loose, view, pack, ui, island });
+  constructor({ camera, canvas, controls, loose, view, pack, ui, island, fire }) {
+    Object.assign(this, { camera, controls, loose, view, pack, ui, island, fire });
     this.target = null;
     this.look = new THREE.Vector3(); this.to = new THREE.Vector3();
     loose.spot = () => this.spot();
@@ -19,7 +22,8 @@ export class Interact {
       if (typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.code === 'KeyQ' && !e.repeat) this.drop(pack.selected, e.shiftKey ? Infinity : 1);
       if (ui.busy) return;
-      if (e.code === 'KeyE') this.take();
+      if (e.code === 'KeyE' && !(e.repeat ? fire.target || fire.placing : fire.use())) this.take();
+      if (e.code === 'KeyB' && !e.repeat) fire.toggle();
       const d = /^Digit([1-9])$/.exec(e.code);
       if (d && d[1] <= pack.slots.length) pack.select(d[1] - 1);
     });
@@ -55,17 +59,41 @@ export class Interact {
       const k = this.to.set(p.x - c.x, p.y + 0.1 - c.y, p.z - c.z).normalize().dot(this.look);
       if (k > most) { most = k; best = p; }
     }
-    return best;
+    const f = this.fire.find(this.look, this.to);
+    this.fire.target = f && f.off <= Math.acos(Math.min(1, best ? most : CONE)) ? f.fire : null;     // whichever is nearer the middle of the view
+    return this.fire.target ? null : best;
   }
 
   update(time) {
-    const t = (this.target = this.ui.busy ? null : this.find());
+    if (this.ui.busy) { this.target = this.fire.target = null; return; }
+    this.camera.getWorldDirection(this.look);
+    this.fire.update(this.look);
+    const p = this.fire.placing;
+    if (p) {
+      this.target = this.fire.target = null;
+      this.view.light(null);
+      this.say(p, this.island.height(p.x, p.z) + 1, p.no ? { text: `${WHY[p.no]}` } : { k: 'E', text: `Build a campfire · ${BUILD} sticks` });
+      return;
+    }
+    const t = (this.target = this.find());
+    if (this.fire.target) { this.view.light(null); this.sayFire(this.fire.target); return; }
     this.view.light(t, 0.75 + 0.25 * Math.sin(time * 4));
     if (!t) { this.ui.prompt.hide(); return; }
     const full = this.pack.room(t.item) === 0;
-    this.to.set(t.x, t.y + 0.45, t.z).project(this.camera);
+    this.say(t, t.y + 0.45, { k: full ? null : 'E', text: full ? `No room for ${ITEMS[t.item].plural.toLowerCase()}` : `Pick up ${label(t.item, t.n).toLowerCase()}` });
+  }
+
+  /** At a fire: on the ground this side of the ring, clear of the flames. */
+  sayFire(f) {
+    const c = this.camera.position, d = Math.max(Math.hypot(c.x - f.x, c.z - f.z), 0.01), k = Math.min(1.15, d * 0.6) / d;
+    this.say({ x: f.x + (c.x - f.x) * k, z: f.z + (c.z - f.z) * k }, f.y - 0.12, this.fire.says(f));
+  }
+
+  /** The prompt, beside something in the world. */
+  say({ x, z }, y, what) {
+    this.to.set(x, y, z).project(this.camera);
     this.ui.prompt.show({
-      k: full ? null : 'E', text: full ? `No room for ${ITEMS[t.item].plural.toLowerCase()}` : `Pick up ${label(t.item, t.n).toLowerCase()}`,
+      ...what,
       x: Math.min(Math.max(((this.to.x + 1) / 2) * innerWidth, 110), innerWidth - 110), y: Math.min(Math.max(((1 - this.to.y) / 2) * innerHeight, 60), innerHeight - 100),
     });
   }

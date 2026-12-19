@@ -1,0 +1,116 @@
+// The player's side of campfires: choosing where one goes, and what E does when looking at one.
+//   B choose a spot (E build it there, B again to stop) · E at a fire: put wood on, or light it again
+import { ITEMS, icon, label } from './items.js';
+import { BUILD, HOURS_EACH, MAX_FUEL, RELIGHT, kindling } from './fires.js';
+import { meter } from '../ui/ui.js';
+
+const FAR = 5, NEAR = 1.7;              // m: how far off a fire can be laid, and how close
+const REACH = 3.3;                      // m from your feet to the middle of a fire to feed it
+const WIDE = 0.3;                       // radians: how wide of it you may look
+const TRUNK = 1.5, BOULDER = 2.4;       // m to keep from the middle of these
+export const WHY = {
+  steep: 'Too steep here', wet: 'Too wet here', near: 'Too close to another fire', tree: 'Too close to a tree', rock: 'Too close to a boulder', high: 'Too high up',
+};
+const BACK = {                          // what the host says when it's no after all
+  ...WHY, full: 'That fire has all the wood it can take', gone: 'That fire is gone', kindling: 'It takes sticks or driftwood to light',
+};
+
+export class FireHands {
+  constructor({ camera, controls, fires, view, pack, ui, island, flora }) {
+    Object.assign(this, { camera, controls, fires, view, pack, ui, island, flora });
+    this.placing = null;                // { x, z, rot, no } while choosing a spot
+    this.target = null;                 // the fire being looked at
+    fires.onBack = (why) => ui.toast(`${BACK[why] ?? 'That didn’t work'}. You have your wood back.`);
+  }
+
+  /** Sticks' worth of kindling in the pack. */
+  get handy() { return this.pack.slots.reduce((n, s) => n + (s && ITEMS[s.item].kindling ? ITEMS[s.item].fuel * s.n : 0), 0); }
+
+  /** B: start or stop choosing. */
+  toggle() {
+    if (this.placing) { this.stop(); return; }
+    if (!kindling(this.pack, BUILD)) {
+      const n = this.handy;
+      this.ui.toast(`A campfire takes ${BUILD} sticks. You have ${n || 'none'}.`, { id: 'kindling', icon: icon('stick') });
+      return;
+    }
+    this.placing = {};
+  }
+
+  stop() { this.placing = null; this.view.propose(null); }
+
+  /** Where the player is looking on the ground, within reach; and what's wrong with it. */
+  aim(look) {
+    const c = this.camera.position, feet = c.y - this.controls.eye;
+    let d = FAR;
+    for (let t = 0.5; t < 12; t += 0.1) {
+      if (c.y + look.y * t < this.island.height(c.x + look.x * t, c.z + look.z * t)) { d = Math.hypot(look.x, look.z) * t; break; }
+    }
+    d = Math.min(Math.max(d, NEAR), FAR);
+    const yaw = this.controls.yaw, x = c.x - Math.sin(yaw) * d, z = c.z - Math.cos(yaw) * d;
+    const no = Math.abs(feet - this.island.height(x, z)) > 3 ? 'high' : (this.fires.refuse(x, z) ?? this.inTheWay(x, z));
+    return { x, z, rot: yaw, no };
+  }
+
+  inTheWay(x, z) {
+    for (const s of this.flora.scatter.values()) {
+      if (s === 'asked') continue;
+      for (let t = 0; t < s.trees.length; t += 6) if (Math.hypot(s.trees[t] - x, s.trees[t + 2] - z) < TRUNK) return 'tree';
+      for (let t = 0; t < s.rocks.length; t += 6) if (Math.hypot(s.rocks[t] - x, s.rocks[t + 2] - z) < 0.5 + (BOULDER - 0.5) * s.rocks[t + 3]) return 'rock';
+    }
+    return null;
+  }
+
+  /** E while choosing a spot or looking at a fire. True if it was ours to deal with. */
+  use() {
+    const p = this.placing;
+    if (p) {
+      if (p.no) this.ui.toast(`${WHY[p.no]}.`, { id: 'place' });
+      else if (p.x !== undefined) { this.fires.build(p.x, p.z, p.rot); this.stop(); }
+      return true;
+    }
+    const f = this.target;
+    if (!f) return false;
+    const item = this.offer(f);
+    if (item) this.fires.feed(f.id, item);
+    return true;
+  }
+
+  /** What would go on this fire: the chosen slot if it burns, else the least of what you have. Null: nothing, or no room. */
+  offer(f) {
+    if (!f.lit) return kindling(this.pack, RELIGHT) ? kindling(this.pack, RELIGHT)[0].item : null;
+    const fits = (item) => ITEMS[item]?.fuel && f.fuel + ITEMS[item].fuel <= MAX_FUEL + 1;
+    const held = this.pack.slots[this.pack.selected]?.item;
+    if (fits(held)) return held;
+    return this.pack.slots.filter((s) => s && fits(s.item)).map((s) => s.item).sort((a, b) => ITEMS[a].fuel - ITEMS[b].fuel)[0] ?? null;
+  }
+
+  /** The fire being looked at, and how far off the middle of the view (radians, less its own width), or null. */
+  find(look, to) {
+    const c = this.camera.position, feet = c.y - this.controls.eye;
+    let best = null;
+    for (const f of this.fires.all.values()) {
+      if (Math.hypot(f.x - c.x, f.z - c.z) > REACH || Math.abs(f.y - feet) > 2) continue;
+      const off = Math.max(0, Math.acos(Math.min(1, to.set(f.x - c.x, f.y + 0.3 - c.y, f.z - c.z).normalize().dot(look))) - WIDE);
+      if (off < 0.45 && (!best || off < best.off)) best = { fire: f, off };
+    }
+    return best;
+  }
+
+  /** What the prompt beside a fire says: { k, text, more }. */
+  says(f) {
+    const item = this.offer(f), fuel = meter({ label: 'Fuel', value: Math.ceil(f.fuel / 3), max: MAX_FUEL / 3 });
+    if (!f.lit) return item ? { k: 'E', text: `Light it again with ${RELIGHT} sticks` } : { text: `Burnt out. ${RELIGHT} sticks would light it again` };
+    const hours = Math.max(1, Math.round(f.fuel * HOURS_EACH));
+    const left = `about ${hours} ${hours === 1 ? 'hour' : 'hours'} left`;
+    if (item) return { k: 'E', text: `Put on a ${label(item).toLowerCase().replace(/^driftwood$/, 'piece of driftwood')}`, more: fuel, note: left };
+    return { text: f.fuel > MAX_FUEL - 1 ? 'Burning well' : 'Bring wood to keep it going', more: fuel, note: left };
+  }
+
+  update(look) {
+    if (!this.placing) return;
+    if (!kindling(this.pack, BUILD)) { this.stop(); return; }      // dropped it meanwhile
+    this.placing = this.aim(look);
+    this.view.propose(this.placing, !this.placing.no);
+  }
+}
