@@ -67,21 +67,43 @@ export function findViewpoints(isl) {
     const a = k * 2.399, rad = 700 + (k % 60) * 30;
     const x = Math.cos(a) * rad, z = Math.sin(a) * rad, s = S(x, z);
     if (s.forest > 0.85 && s.h > 20 && s.h < 180 && s.e > 250) {
-      const e = 3, gx = isl.height(x + e, z) - s.h, gz = isl.height(x, z + e) - s.h;
-      if (Math.abs(gx) + Math.abs(gz) < 0.9) wood = { x, z, h: s.h };
+      const e = 3, h = s.h, gx = isl.height(x + e, z) - h, gz = isl.height(x, z + e) - h;     // (sample reuses one object)
+      if (Math.abs(gx) + Math.abs(gz) < 0.9) wood = { x, z, h };
     }
   }
   if (wood) views['Forest'] = { pos: V(wood.x, wood.h + 1.7, wood.z), look: V(top.x, top.h * 0.8, top.z), mode: 'walk', clearing: true };
 
-  // valley: low ground among the mountains, 900–1600 m from the summit, looking at it
-  let vale = null;
-  for (let a = 0; a < 6.28; a += 0.1) for (let d = 900; d <= 1600; d += 100) {
+  // valley: a level meadow, low among the mountains, with nothing between it and the summit
+  const meadows = [];
+  for (let a = 0; a < 6.28; a += 0.05) for (let d = 800; d <= 2200; d += 70) {
     const x = top.x + Math.cos(a) * d, z = top.z + Math.sin(a) * d, s = S(x, z);
-    if (s.e < 200 || s.h < 8 || s.forest > 0.2 || s.cliffy > 0.3 || s.water.depth > -1) continue;   // open meadow, dry
-    const score = s.m * 200 - s.h;
-    if (!vale || score > vale.score) vale = { x, z, h: s.h, score };
+    if (s.e < 200 || s.h < 8 || s.forest > 0.2 || s.cliffy > 0.3 || s.water.depth > -1) continue;   // open, dry
+    const h = s.h, score = s.m * 200 - h;                                      // (sample reuses one object)
+    if (Math.abs(isl.height(x + 3, z) - h) + Math.abs(isl.height(x, z + 3) - h) > 1.5) continue;
+    meadows.push({ x, z, h, score });
   }
-  if (vale) views['Mountain valley'] = { pos: V(vale.x, vale.h + 1.7, vale.z), look: V(top.x, top.h, top.z), mode: 'walk', clearing: true };
+  meadows.sort((a, b) => b.score - a.score);
+  /** Does the land leave the line from eye height at (x, z) to the top of `peak` free? Near the eye it must
+   *  stay well under it, so that the view is not all foreground. */
+  const sees = (x, z, peak) => {
+    const y = isl.height(x, z) + 1.7, D = Math.hypot(peak.x - x, peak.z - z);
+    for (let d = 6; d < D * 0.96; d += d < 150 ? 12 : 30) {
+      const q = d / D;
+      if (isl.height(x + (peak.x - x) * q, z + (peak.z - z) * q) > y + (peak.h - y) * q * (d < 250 ? 0.5 : 1)) return false;
+    }
+    return true;
+  };
+  let vale = meadows.find((m) => sees(m.x, m.z, top)), peak = top;
+  if (!vale) {                                        // none: the mountain that stands highest over any of them
+    let best = 0;
+    for (const m of meadows.slice(0, 40)) for (let a = 0; a < 6.28; a += 0.2) for (let d = 500; d <= 1500; d += 100) {
+      const p = { x: m.x + Math.cos(a) * d, z: m.z + Math.sin(a) * d };
+      p.h = isl.height(p.x, p.z);
+      const rise = (p.h - m.h) / d;
+      if (rise > best && sees(m.x, m.z, p)) { best = rise; vale = m; peak = p; }
+    }
+  }
+  if (vale) views['Mountain valley'] = { pos: V(vale.x, vale.h + 1.7, vale.z), look: V(peak.x, peak.h, peak.z), mode: 'walk', clearing: true, tilt: 0.5, sees: (x, z) => sees(x, z, peak) };
 
   // summit: a few metres down from the very top, looking out over the island toward the sea
   {

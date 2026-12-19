@@ -1,7 +1,7 @@
 """Trees: foliage cards rendered from modelled twigs, trees built from those cards, and an
 impostor (a picture of the whole tree) for distant views.
 
-    blender -b --factory-startup -P blender/trees.py [-- cards] [-- trees]
+    blender -b --factory-startup -P blender/trees.py [-- cards] [-- trees [fir_a fir_b alder]]
 
 Writes
   assets/textures/<card>_card_albedo.png   RGBA, alpha = coverage       (fir, leaf)
@@ -324,7 +324,7 @@ def render_card(name, mb):
 
 # ---------------------------------------------------------------- trees
 
-def card(mb, base, d, L, W, roll, droop, crown_mid, phase, ao_base, hfrac):
+def card(mb, base, d, L, W, roll, droop, crown_mid, phase, ao_base, hfrac, taper=1.0):
     side = perp(d)
     side = (Matrix.Rotation(roll, 3, d) @ side).normalized()
     nrm = d.cross(side).normalized()
@@ -337,7 +337,7 @@ def card(mb, base, d, L, W, roll, droop, crown_mid, phase, ao_base, hfrac):
         c = base + d * (L * s) - Vector((0, 0, droop * L * s * s))
         row = []
         for j, sg in ((0, -1), (1, 1)):
-            p = c + side * (W * 0.5 * sg)
+            p = c + side * (W * 0.5 * sg * lerp(1.0, taper, s))
             out = Vector((p.x, p.y, (p.z - crown_mid) * 0.45))
             out = out.normalized() if out.length > 1e-4 else Vector((0, 0, 1))
             n = (nrm * 0.35 + out * 0.65 + Vector((0, 0, 0.3))).normalized()
@@ -383,27 +383,28 @@ def fir(seed, H, Lmax, r0, crown0):
         prev = (z, r)
     crown_mid = lerp(crown0, H, 0.4)
     z = crown0
-    while z < H - 0.7:
+    while z < H - 0.3:
         t = (z - crown0) / (H - crown0)
-        L = Lmax * (1 - t) ** 0.95 * rnd.uniform(0.85, 1.08) + 0.45
+        top = max(0.0, (t - 0.8) / 0.2)             # the young top: shorter branches, reaching up
+        L = Lmax * (1 - t) ** 0.95 * rnd.uniform(0.85, 1.08) + lerp(0.45, 0.1, top)
         n = rnd.randint(4, 6)                       # an airier crown: fewer branches, sky between whorls
         a0 = rnd.random() * TAU
         for k in range(n):
             a = a0 + k * TAU / n + rnd.uniform(-0.35, 0.35)
-            pitch = lerp(-0.38, 0.12, t) + rnd.uniform(-0.12, 0.1)
+            pitch = lerp(-0.38, 0.12, t) + 0.6 * top + rnd.uniform(-0.12, 0.1)
             d = Vector((math.cos(a) * math.cos(pitch), math.sin(a) * math.cos(pitch), math.sin(pitch)))
             rr = r0 * (1 - z / H) + 0.02
             base = Vector((0, 0, z)) + Vector((d.x, d.y, 0)).normalized() * rr * 0.6
             phase = rnd.random()
             occ = lerp(0.3, 0.7, t)
             card(fol, base, d, L, L * 0.95, rnd.uniform(-0.3, 0.3), lerp(0.22, 0.05, t), crown_mid, phase, occ, z / H)
-            if t < 0.85 and rnd.random() < 0.4:    # the crossing card on some branches only
+            if t >= 0.72 or rnd.random() < 0.4:    # the crossing card: on some branches, and all near the top, or it is bare from the side
                 card(fol, base, d, L * 0.85, L * 0.55, 1.25 + rnd.uniform(-0.2, 0.2), lerp(0.2, 0.05, t), crown_mid, phase, occ, z / H)
         z += rnd.uniform(0.4, 0.58) * (1 - 0.35 * t)
-    for k in range(3):   # the leader
-        a = rnd.random() * TAU
-        d = Vector((math.cos(a) * 0.35, math.sin(a) * 0.35, 1)).normalized()
-        card(fol, Vector((0, 0, H - 1.3)), d, 1.5, 0.7, rnd.uniform(0, 3), 0.0, crown_mid, rnd.random(), 0.8, 1.0)
+    # the leader: one upright shoot narrowing to a point, as two crossed cards
+    a, phase = rnd.random() * TAU, rnd.random()
+    for k in range(2):
+        card(fol, Vector((0, 0, H - 1.0)), Vector((0, 0, 1)), 1.25, 0.55, a + k * TAU / 4, 0.0, crown_mid, phase, 0.8, 1.0, taper=0.25)
     return bark, fol, Lmax + 0.6
 
 
@@ -547,7 +548,11 @@ if __name__ == "__main__":
         render_card("fir", fir_spray())
         render_card("leaf", leaf_spray())
     if not argv or "trees" in argv:
-        info = {name: build_tree(name) for name in TREES}
-        with open(os.path.join(C.MODEL_OUT, "trees.json"), "w") as fh:
+        path = os.path.join(C.MODEL_OUT, "trees.json")
+        only = [name for name in TREES if name in argv]
+        info = json.load(open(path)) if only else {}
+        for name in only or TREES:
+            info[name] = build_tree(name)
+        with open(path, "w") as fh:
             json.dump(info, fh, indent=2)
         print("wrote assets/models/trees.json")

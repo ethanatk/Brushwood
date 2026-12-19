@@ -294,26 +294,27 @@ function goTo(name) {
   if (v.clearing) standClear(v, 0);
 }
 
-/** Step away from tree trunks once the trees round a viewpoint have arrived. */
+/** Step away from tree trunks once the trees round a viewpoint have arrived, without losing its view. */
 function standClear(v, tries) {
+  // gone elsewhere meanwhile, or walked off
+  if (views[state.view] !== v || Math.hypot(camera.position.x - v.pos.x, camera.position.z - v.pos.z) > 1) return;
+  if (!flora.scattered(v.pos.x, v.pos.z, 100) && tries < 80) { setTimeout(() => standClear(v, tries + 1), 250); return; }
   const trees = [];
-  let waiting = false;
   for (const s of flora.scatter.values()) {
-    if (s === 'asked') { waiting = true; continue; }
+    if (s === 'asked') continue;
     for (let t = 0; t < s.trees.length; t += 6) {
       const dx = s.trees[t] - v.pos.x, dz = s.trees[t + 2] - v.pos.z;
       if (dx * dx + dz * dz < 100 * 100) trees.push(s.trees[t], s.trees[t + 2]);
     }
   }
-  if ((waiting || flora.scatter.size === 0) && tries < 80) { setTimeout(() => standClear(v, tries + 1), 250); return; }
   for (let k = 0; k < 600; k++) {
     const a = k * 2.399, r = k * 0.15;
     const x = v.pos.x + Math.cos(a) * r, z = v.pos.z + Math.sin(a) * r;
     let near = 1e9;
     for (let i = 0; i < trees.length; i += 2) near = Math.min(near, Math.hypot(trees[i] - x, trees[i + 1] - z));
-    if (near > 5.5) {
+    if (near > 5.5 && (!v.sees || v.sees(x, z))) {
       const p = new THREE.Vector3(x, island.height(x, z) + 1.7, z);
-      controls.place(p, v.look.clone().setY(p.y + (v.look.y - p.y) * 0.25), v.mode);
+      controls.place(p, v.look.clone().setY(p.y + (v.look.y - p.y) * (v.tilt ?? 0.25)), v.mode);
       return;
     }
   }

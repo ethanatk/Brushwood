@@ -407,6 +407,16 @@ export class Flora {
 
   key(i, j) { return `${i}:${j}`; }
 
+  /** Have the trees within r of (x, z) arrived? */
+  scattered(x, z, r) {
+    const at = (v) => Math.floor(v / SCATTER_TILE);
+    for (let j = at(z - r); j <= at(z + r); j++) for (let i = at(x - r); i <= at(x + r); i++) {
+      const s = this.scatter.get(this.key(i, j));
+      if (!s || s === 'asked') return false;
+    }
+    return true;
+  }
+
   /** Ask for what's near; rebuild the instance lists when the camera has moved enough. */
   update(camera) {
     if (!this.ready) return;

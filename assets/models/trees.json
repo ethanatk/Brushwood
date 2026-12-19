@@ -1,21 +1,21 @@
 {
   "fir_a": {
-    "height": 24.23,
+    "height": 24.25,
     "halfWidth": 5.2,
-    "triangles": 2354,
+    "triangles": 2786,
     "impostor": {
-      "width": 10.919,
-      "height": 24.958
+      "width": 10.928,
+      "height": 24.977
     },
     "card": "fir"
   },
   "fir_b": {
-    "height": 15.21,
+    "height": 15.25,
     "halfWidth": 4.0,
-    "triangles": 1598,
+    "triangles": 1826,
     "impostor": {
-      "width": 8.813,
-      "height": 15.668
+      "width": 8.835,
+      "height": 15.707
     },
     "card": "fir"
   },
