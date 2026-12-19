@@ -368,7 +368,11 @@ export class Flora {
         .replace('#include <map_fragment>', `
           ${CLAMP_NOTE}
           vec3 g = texture(tAlb, vec3(vGPos.xz / 4.5, 1.0)).rgb;
-          g *= mix(vec3(0.95, 1.05, 0.9), vec3(1.3, 1.12, 0.7), clamp(vDry, 0.0, 1.0)) * (0.85 + 0.3 * clamp(vTint, 0.0, 1.0));
+          g *= mix(vec3(0.95, 1.05, 0.9), vec3(1.3, 1.12, 0.7), fract(vDry)) * (0.85 + 0.3 * clamp(vTint, 0.0, 1.0));
+          // by the beach: blades bleached to straw, some more than others, from the tips down
+          float bleach = clamp(floor(vDry) * 0.1, 0.0, 1.0);
+          vec3 straw = mix(vec3(0.15, 0.155, 0.05), vec3(0.36, 0.29, 0.13), clamp(vH, 0.0, 1.0));
+          g = mix(g, straw, bleach * (0.35 + 0.55 * clamp(vTint, 0.0, 1.0)));
           g *= mix(0.9, 1.25, clamp(vH, 0.0, 1.0)) * 1.2;
           diffuseColor.rgb = g * (1.0 - uWet * 0.25);`);
     };

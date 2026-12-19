@@ -28,7 +28,7 @@ const WAVES = [
   [0.95, -0.31, 0.07, 11.3],
 ];
 
-// the ground under the water: the coarse map of the whole island; round the camera a sharper
+// the ground under the water (and the level of a river's water coming in over it): the coarse map of the whole island; round the camera a sharper
 // patch (6 m a pixel) so the shallows follow the real shore; and close by a fine one (1.5 m) so
 // the water's edge on a beach lands where the sand's own swash does
 const GROUND_AT = /* glsl */ `
@@ -36,19 +36,29 @@ const GROUND_AT = /* glsl */ `
   uniform float uMapHalf;
   uniform vec3 uNear, uClose;
   float patchW(vec2 uv) { vec2 e = min(uv, 1.0 - uv); return smoothstep(0.0, 0.08, min(e.x, e.y)); }
-  float groundAt(vec2 xz) {
-    float g = texture2D(tDepthMap, xz / (2.0 * uMapHalf) + 0.5).r;
+  vec2 groundAt(vec2 xz) {                      // x the ground's height, y the river's level (0: none)
+    vec2 g = texture2D(tDepthMap, xz / (2.0 * uMapHalf) + 0.5).rg;
     if (uNear.z > 0.0) {
       vec2 uv = (xz - uNear.xy) / uNear.z;
       float w = patchW(uv);
-      if (w > 0.0) g = mix(g, texture2D(tNearDepth, uv).r, w);
+      if (w > 0.0) g = mix(g, texture2D(tNearDepth, uv).rg, w);
     }
     if (uClose.z > 0.0) {
       vec2 uv = (xz - uClose.xy) / uClose.z;
       float w = patchW(uv);
-      if (w > 0.0) g = mix(g, texture2D(tCloseDepth, uv).r, w);
+      if (w > 0.0) g = mix(g, texture2D(tCloseDepth, uv).rg, w);
     }
     return g;
+  }`;
+// Where a river comes in there is one water, drawn by two meshes: the river's and the sea's. Both lie at
+// the higher of the two levels, and one fades out as the other fades in. Needs SHORE_GLSL and tNormal.
+export const MOUTH_GLSL = /* glsl */ `
+  // 0 sea water … 1 river water: by how far the river's level still stands above the sea's, the waves
+  // pushing it back as they come in; the line between them drawn out in wandering tongues
+  float mouthFresh(float river, float sea, vec2 xz, float t) {
+    float n = (texture2D(tNormal, xz / 17.0 + t * vec2(0.006, -0.004)).x + texture2D(tNormal, xz / 6.1 - t * vec2(0.011, 0.007)).y - 1.0);
+    float r = river + n * 0.5 * smoothstep(0.0, 0.3, river) * (1.0 - smoothstep(0.9, 1.4, river));
+    return smoothstep(0.03, 1.05, r) * smoothstep(-0.3, 0.1, river - sea);
   }`;
 // the two sharper patches: [texture uniform, rect uniform, grid size, span (m), recentre after (m), snap (m)]
 const PATCHES = [
@@ -100,7 +110,8 @@ export class Ocean {
           vec3 wp = (modelMatrix * vec4(position, 1.0)).xyz;
           vec3 p = wp, T = vec3(1, 0, 0), B = vec3(0, 0, 1);
           float crest = 0.0;
-          float ground = groundAt(wp.xz);
+          vec2 gr = groundAt(wp.xz);
+          float ground = gr.x;
           // the open sea's waves die away over the shallows; the swash takes over at the shore
           float shoal = smoothstep(1.4, 14.0, -ground);
           float fade = (1.0 - smoothstep(1500.0, 6000.0, length(wp.xz - cameraPosition.xz))) * shoal * 0.6;
@@ -117,6 +128,7 @@ export class Ocean {
           }
           // the surf: its own train of waves coming in across the shallows and up the beach
           p.y += shoreLevel(wp.xz, -ground, uTime);
+          if (gr.y > 0.0) p.y = mix(p.y, shoreMax(gr.y, p.y, 0.06), smoothstep(0.0, 0.05, gr.y));   // level with the river coming in
           vWPos = p;
           vWNorm = normalize(cross(B, T));
           vCrest = crest;
@@ -132,6 +144,7 @@ export class Ocean {
         uniform float uWaveK, uChop;
         ${GROUND_AT}
         ${SHORE_GLSL}
+        ${MOUTH_GLSL}
         varying vec3 vWPos; varying vec3 vWNorm; varying float vCrest;
 
         void main() {
@@ -139,7 +152,10 @@ export class Ocean {
           vec3 toCam = cameraPosition - vWPos;
           float dist = length(toCam);
           vec3 V = toCam / dist;
-          float ground = groundAt(vWPos.xz);
+          vec2 gr = groundAt(vWPos.xz);
+          float ground = gr.x;
+          float fresh = gr.y > 0.0 ? mouthFresh(gr.y, shoreLevel(vWPos.xz, -ground, uTime), vWPos.xz, uTime) : 0.0;   // river water here, not the sea's
+          if (fresh > 0.995) discard;
           float depth = max(vWPos.y - ground, 0.0);
           // far away the ripples are too small to see one by one, but they're still there: the surface
           // acts rough, blurring and dimming what it reflects instead of turning into a mirror
@@ -199,7 +215,7 @@ export class Ocean {
           // knows its own height exactly) draws the water's edge and the wet sheen under it
           float alpha = mix(0.22, 1.0, smoothstep(0.2, 6.0, depth));
           alpha = max(alpha, max(fres, foam));
-          alpha *= smoothstep(0.0, 0.06, depth);
+          alpha *= smoothstep(0.0, 0.06, depth) * (1.0 - smoothstep(0.3, 1.0, fresh));
           gl_FragColor = vec4(col, alpha);
           ${MOTION_NONE}   // the waves move, but too smoothly to need help from TAA
         }`,
@@ -246,7 +262,7 @@ export class Ocean {
 }
 
 function depthTexture(heights, size) {
-  const t = new THREE.DataTexture(heights, size, size, THREE.RedFormat, THREE.FloatType);
+  const t = new THREE.DataTexture(heights, size, size, THREE.RGFormat, THREE.FloatType);
   t.minFilter = t.magFilter = THREE.LinearFilter;
   t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
   t.needsUpdate = true;

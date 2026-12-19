@@ -101,7 +101,7 @@ export function createIsland(seed = 1701) {
     return best;
   }
 
-  const out = { h: 0, e: 0, m: 0, cliffy: 0, forest: 0, shingle: 0, dry: 0, meadow: 0, water: null };
+  const out = { h: 0, e: 0, m: 0, cliffy: 0, forest: 0, shingle: 0, dry: 0, meadow: 0, turf: 0, water: null };
 
   /** The land as it lies before the water shapes it. */
   function bare(x, z) {
@@ -120,18 +120,18 @@ export function createIsland(seed = 1701) {
 
   // streams, rivers and lakes (rivers.js): planned over the whole island once its plan is given
   let water = null, waterPlan = null;
-  const noWater = { h: 0, lake: NaN, river: NaN, near: 1e9, width: 0, depth: -1e9, bank: 0, fx: 0, fz: 0, fall: 0, pool: 0, lip: NaN, past: 0, spray: 0 };
+  const noWater = { h: 0, lake: NaN, river: NaN, near: 1e9, width: 0, depth: -1e9, bank: 0, fx: 0, fz: 0, fall: 0, pool: 0, lip: NaN, past: 0, spray: 0, under: NaN, poolUnder: NaN };
   /** Plan the water from the bare land (about half a second). */
   const planWater = () => planRivers((x, z) => bare(x, z), -HALF, -HALF, Math.round(2 * HALF / GRID) + 1);
   /** Use a plan (made here or in a worker: the same seed always gives the same one). */
   function useWater(plan) { water = plan ? riverQuery(plan) : null; waterPlan = plan; }
 
   /** Everything about a spot (reuses one object): height, inland distance, mountainness, surface hints
-   *  and the water (`out.water`: see rivers.js). */
-  function sample(x, z) {
+   *  and the water (`out.water`, and `margin`: see rivers.js). */
+  function sample(x, z, margin) {
     let h = bare(x, z);
     const { e, m, cliffy } = out;
-    if (water && e > -40) { out.water = water.at(x, z, h); h = out.water.h; }
+    if (water && e > -40) { out.water = water.at(x, z, h, margin); h = out.water.h; }
     else { noWater.h = h; out.water = noWater; }
     out.h = h;
     // surface hints, finished off with the slope by the worker
@@ -145,6 +145,10 @@ export function createIsland(seed = 1701) {
     // tall-grass meadows: open lowland away from the shore, in broad drifts with shorter turf between
     out.meadow = (1 - smooth(0.12, 0.4, out.forest)) * smooth(5, 10, h) * (1 - smooth(120, 190, h)) * smooth(40, 140, e) *
       (1 - smooth(0.3, 0.55, m)) * smooth(-0.3, 0.12, fbm(x / 170, z / 170, 2, 191)) * (1 - wet.bank);
+    // the beach's edge: 0 bare sand, 0.5 where the turf ends, 1 turf all over. It wanders in and out over
+    // some metres. The ground's colour (terrainMaterial.js) and the grass standing on it (tileWorker.js)
+    // both go by this, so they thin out together.
+    out.turf = h < 0.5 ? 0 : h > 6 ? 1 : Math.min(Math.max(0.5 + 0.34 * (h - 3.1 + 1.1 * noise(x / 19, z / 19, 301) + 0.55 * noise(x / 5.5, z / 5.5, 302)), 0), 1);
     return out;
   }
 

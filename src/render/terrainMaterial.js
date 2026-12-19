@@ -96,7 +96,7 @@ void rockLayer(vec3 p, vec3 N, float far, inout vec3 alb, inout vec3 nrm, inout 
 // the larger shape of a blend: heights of the two layers decide which shows through
 float hb(float t, float ha, float hb2) { return clamp((t - 0.5) * 3.0 + 0.5 + (hb2 - ha) * 0.9 * t * (1.0 - t) * 4.0, 0.0, 1.0); }
 
-Ground ground(vec3 p, vec3 N, vec4 surf, vec4 wetHint, float dist, float steep) {
+Ground ground(vec3 p, vec3 N, vec4 surf, vec4 wetHint, float turf, float dist, float steep) {
   float far = smoothstep(15.0, 220.0, dist);
   float macro = texture(tDat, vec3(p.xz / 330.0, 2.0)).b;                  // slow variation
   float macro2 = texture(tDat, vec3(p.xz / 97.0 + 0.5, 1.0)).b;
@@ -105,7 +105,16 @@ Ground ground(vec3 p, vec3 N, vec4 surf, vec4 wetHint, float dist, float steep) 
   float forest = surf.x, shingle = surf.y, dry = surf.z;
 
   // weights, layered: ground (grass / forest floor) → beach → rock → snow
-  float beach = 1.0 - smoothstep(2.2, 3.8, h + (macro2 - 0.5) * 2.5);
+  // the turf ends along a line as ragged as the tufts themselves (sharp up close, softer once they are too
+  // small to see); past it the sand is strewn with dead blades, and the last of the turf is bleached
+  float beach = 1.0 - turf, strewn = 0.0, bleach = 0.0;
+  if (turf > 0.002 && turf < 0.998) {
+    float tuft = texture(tDat, vec3(p.xz / 29.0, 1.0)).b, blade = texture(tDat, vec3(mat2(0.8, -0.6, 0.6, 0.8) * p.xz / 8.0, 1.0)).b;
+    float soft = mix(0.2, 0.34, smoothstep(10.0, 120.0, dist));
+    beach = 1.0 - smoothstep(0.5 - soft, 0.5 + soft, turf + ((tuft - 0.5) * 0.7 + (blade - 0.5) * 0.35) * smoothstep(0.0, 0.2, turf) * smoothstep(1.0, 0.8, turf));
+    strewn = smoothstep(0.08, 0.5, turf) * smoothstep(0.38, 0.72, tuft * 0.5 + blade * 0.5 + 0.12 * smoothstep(30.0, 60.0, dist));
+    bleach = 1.0 - smoothstep(0.5, 1.0, turf + (tuft - 0.5) * 0.3 * smoothstep(1.0, 0.8, turf));
+  }
   float rock = smoothstep(0.27, 0.42, slope + (macro - 0.5) * 0.16 + steep) ;
   // a cliff's face is rock all over, and a little way back from its brink and out from its foot, to a ragged edge
   float cliff = 0.0, face = 0.0;                    // face: 1 on the face itself, 0 a cell away on the level
@@ -142,6 +151,8 @@ Ground ground(vec3 p, vec3 N, vec4 surf, vec4 wetHint, float dist, float steep) 
   // grass greener or drier from place to place
   alb *= mix(vec3(1.0), mix(vec3(0.9, 1.05, 0.88), vec3(1.25, 1.08, 0.72), dry) * (0.85 + 0.3 * macro), wG);
   alb *= mix(vec3(1.0), vec3(1.24, 1.06, 0.78) * (0.92 + 0.16 * macro2), wS);   // warm sand, not grey
+  alb = mix(alb, vec3(0.3, 0.235, 0.12) * (0.85 + 0.3 * hgt), wS * strewn * 0.42);
+  alb = mix(alb, vec3(0.25, 0.21, 0.09) * (0.8 + 0.4 * hgt), (wG + wF) * bleach * 0.8);
   rgh = mix(rgh, 0.97, wS);                                 // dry sand is matte: it doesn't mirror the sky
   alb *= mix(vec3(1.0), vec3(1.2, 1.2, 1.15), wF);        // a little light on the forest floor
   // tall-grass meadows: under the clumps a little, and beyond where they're drawn, the meadow's colour
@@ -173,6 +184,10 @@ Ground ground(vec3 p, vec3 N, vec4 surf, vec4 wetHint, float dist, float steep) 
   alb = mix(alb, canopyCol, canopy);
   rgh = mix(rgh, 0.95, canopy);
 
+  // where a river comes in, how far the water over the bed is still the river's (as the two waters fade)
+  float wd = wetHint.y;
+  float fresh = wd > -0.6 ? smoothstep(0.03, 1.05, h + wd) : 0.0;
+
   // the sea's edge, from the same swash the water runs (shore.js), at this spot's exact height:
   // the thin sheet of water running up the sand, a frothy line at its edge, lace left in it as it
   // drains, sand still shining just after the water has gone, and a damp band the waves often reach
@@ -195,17 +210,16 @@ Ground ground(vec3 p, vec3 N, vec4 surf, vec4 wetHint, float dist, float steep) 
     float edge = exp(-(sub - 0.008) * (sub - 0.008) / 0.0005);              // the sheet's leading edge
     float froth = edge * mix(0.4, 1.0, rising) * (0.45 + 0.55 * lace)
                 + under * smoothstep(0.0, 0.06, sub) * lace * (1.0 - rising) * 0.5;   // lace in the backwash
-    froth = clamp(froth, 0.0, 1.0) * (1.0 - 0.6 * r) * step(-0.4, h);
+    froth = clamp(froth, 0.0, 1.0) * (1.0 - 0.6 * r) * smoothstep(-0.5, -0.08, h) * (1.0 - fresh);   // gone with depth
     alb = mix(alb, vec3(0.8, 0.82, 0.82), froth * 0.85);
     rgh = mix(rgh, 0.75, froth);
   }
   if (h < 0.0) alb *= mix(vec3(1.0), vec3(0.32, 0.62, 0.6), smoothstep(0.0, 4.0, -h)) * (1.0 - 0.6 * smoothstep(2.0, 20.0, -h));
   // under fresh water: wet, brown-green with algae, darker with depth; damp just above the edge
-  float wd = wetHint.y;
-  if (wd > -0.6) {
-    float under = smoothstep(-0.02, 0.08, wd);
-    alb *= mix(vec3(1.0), vec3(0.62, 0.58, 0.5), smoothstep(-0.6, 0.0, wd));
-    alb *= mix(vec3(1.0), vec3(0.55, 0.62, 0.42), under * smoothstep(0.0, 1.2, wd)) * (1.0 - 0.65 * smoothstep(0.5, 6.0, wd));
+  if (fresh > 0.0) {
+    float under = smoothstep(-0.02, 0.08, wd) * fresh;
+    alb *= mix(vec3(1.0), vec3(0.62, 0.58, 0.5), smoothstep(-0.6, 0.0, wd) * fresh);
+    alb *= mix(vec3(1.0), vec3(0.55, 0.62, 0.42), under * smoothstep(0.0, 1.2, wd)) * (1.0 - 0.65 * smoothstep(0.5, 6.0, wd) * fresh);
     rgh = mix(rgh, 0.25, under);
     nrm *= 1.0 - 0.6 * under;
   }
@@ -241,8 +255,8 @@ export function patchGround(shader, terrain) {
   Object.assign(shader.uniforms, terrainUniforms, shoreUniforms, { uTime: atmos.uTime });
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', `#include <common>
-      ${terrain ? 'attribute vec4 aSurf; attribute vec4 aWet;' : ''}
-      varying vec4 vSurf; varying vec4 vWet; varying vec3 vWPos; varying vec3 vWNorm;`)
+      ${terrain ? 'attribute vec4 aSurf; attribute vec4 aWet; attribute float aTurf;' : ''}
+      varying vec4 vSurf; varying vec4 vWet; varying vec3 vWPos; varying vec3 vWNorm; varying float vTurf;`)
     .replace('#include <fog_vertex>', `#include <fog_vertex>
       vec4 wp4 = vec4(transformed, 1.0);
       #ifdef USE_INSTANCING
@@ -255,13 +269,14 @@ export function patchGround(shader, terrain) {
       #endif
       vWNorm = normalize(mat3(modelMatrix) * wn);
       vSurf = ${terrain ? 'aSurf' : 'vec4(0.0, 0.0, 0.5, 0.0)'};
-      vWet = ${terrain ? 'aWet' : 'vec4(0.0, -10.0, 0.0, 0.0)'};`);
+      vWet = ${terrain ? 'aWet' : 'vec4(0.0, -10.0, 0.0, 0.0)'};
+      vTurf = ${terrain ? 'aTurf' : 'clamp(0.5 + 0.34 * (vWPos.y - 3.1), 0.0, 1.0)'};`);
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', `#include <common>
-      varying vec4 vSurf; varying vec4 vWet; varying vec3 vWPos; varying vec3 vWNorm;
+      varying vec4 vSurf; varying vec4 vWet; varying vec3 vWPos; varying vec3 vWNorm; varying float vTurf;
       ${GROUND_GLSL}`)
     .replace('#include <map_fragment>', `
-      Ground gr = ground(vWPos, normalize(vWNorm), vSurf, vWet, length(vWPos - cameraPosition), ${terrain ? '0.0' : '0.25'});
+      Ground gr = ground(vWPos, normalize(vWNorm), vSurf, vWet, vTurf, length(vWPos - cameraPosition), ${terrain ? '0.0' : '0.25'});
       diffuseColor.rgb = gr.albedo;`)
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gr.rough;')
     .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(gr.normal, 0.0)).xyz);');

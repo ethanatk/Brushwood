@@ -5,9 +5,12 @@
 // from the sea's baked normal map pushed along with the current (two copies half a cycle apart, faded
 // in turn, so the pattern moves without ever stretching out). Still water gets only a light breeze on
 // it and mirrors the sky; fast water is rougher and turns white where it runs steep and shallow.
+// At a river's mouth the sea's waves run in over it and it fades into the sea (ocean.js, MOUTH_GLSL).
 import * as THREE from 'three';
 import { atmos } from './atmosphere.js';
-import { oceanUniforms } from './ocean.js';
+import { oceanUniforms, MOUTH_GLSL } from './ocean.js';
+import { SHORE_GLSL, shoreUniforms } from './shore.js';
+import { waterTriangles } from './waterGrid.js';
 
 let MATERIAL = null;
 
@@ -17,22 +20,42 @@ export function riverMaterial() {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = atmos.uTime;
     shader.uniforms.tNormal = oceanUniforms.tNormal;
+    shader.uniforms.uSurf = shoreUniforms.uSurf;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
         attribute vec4 aFlow; attribute float aDepth, aLip;
-        varying vec2 vFlow; varying float vDepth, vTrees, vChurn, vLip; varying vec3 vWPos;`)
+        uniform float uTime;
+        ${SHORE_GLSL}
+        varying vec2 vFlow; varying float vDepth, vTrees, vChurn, vLip, vRiver; varying vec3 vWPos;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        // near the sea its waves run in over the river
+        vRiver = position.y;
+        if (vRiver < 1.5) {
+          float seaY = shoreLevel((modelMatrix * vec4(position, 1.0)).xz, aDepth - position.y, uTime);
+          transformed.y = shoreMax(position.y, seaY, 0.06);
+        }`)
+      .replace('#include <logdepthbuf_vertex>', `#include <logdepthbuf_vertex>
+        // there it lies on the sea's own surface: a touch nearer, so the sea doesn't show through in patches
+        if (vRiver < 1.5) vFragDepth -= 0.06 + 0.012 * gl_Position.w;`)
       .replace('#include <fog_vertex>', `#include <fog_vertex>
-        vFlow = aFlow.xy; vTrees = aFlow.z; vChurn = aFlow.w; vDepth = aDepth; vLip = aLip;
+        vFlow = aFlow.xy; vTrees = aFlow.z; vChurn = aFlow.w; vDepth = aDepth + transformed.y - position.y; vLip = aLip;
         vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform float uTime; uniform sampler2D tNormal;
-        varying vec2 vFlow; varying float vDepth, vTrees, vChurn, vLip; varying vec3 vWPos;
+        ${SHORE_GLSL}
+        ${MOUTH_GLSL}
+        varying vec2 vFlow; varying float vDepth, vTrees, vChurn, vLip, vRiver; varying vec3 vWPos;
+        float wFresh = 1.0;
         float wFoam = 0.0, wFres = 0.0; vec3 wR;
         vec2 ripple(vec2 uv) { return texture2D(tNormal, uv).xy * 2.0 - 1.0; }`)
       .replace('#include <map_fragment>', `
         // at a waterfall's lip the rock drops away from under the water: the river ends on that very line
         if (vDepth > vLip) discard;
+        if (vRiver < 1.5) {
+          wFresh = smoothstep(0.0, 0.7, mouthFresh(vRiver, shoreLevel(vWPos.xz, vDepth - vWPos.y, uTime), vWPos.xz, uTime));
+          if (wFresh < 0.004) discard;
+        }
         float dist = length(vWPos - cameraPosition);
         float speed = length(vFlow);
         // the current: two copies of the ripples carried along, each faded out before it stretches too far
@@ -54,14 +77,18 @@ export function riverMaterial() {
         float fn2 = texture2D(tNormal, (vWPos.xz - drift * t0 * 1.3) / 4.3 + 0.2).b * w0 + texture2D(tNormal, (vWPos.xz - drift * t1 * 1.3) / 4.3 + 0.8).b * (1.0 - w0);
         // how much of the surface is white, by speed; up close the ripple noise decides where, further off
         // (where that noise blurs to grey) just that much white, evenly
-        float cover = smoothstep(1.4, 2.4, speed) * 0.5 * (1.0 - smoothstep(1.5, 4.0, vDepth));
+        // (the bed's unevenness makes it break a little sooner here and later there, so rapids begin and
+        // peter out in ragged tongues)
+        float uneven = ripple(vWPos.xz / 11.0).x + ripple(vWPos.zx / 4.7 + 0.3).x * 0.6;
+        float cover = smoothstep(1.15, 2.4, speed + uneven * 0.7 * run) * 0.5 * (1.0 - smoothstep(1.5, 4.0, vDepth));
         cover = max(cover, smoothstep(0.0, 0.95, vChurn) * 0.92);   // a plunge pool: churned white where the fall lands, spreading out
         // the map's blue is its ripples' upward part (0.85-1): one minus it is high on their crests, and
         // over the map half of it is above 0.055, a quarter above 0.1, a tenth above 0.15
         float crest = 1.0 - (fn * 0.7 + fn2 * 0.3);
-        float q = 0.02 + 0.15 * pow(1.0 - cover, 1.6);
+        // (and as the cover runs out even the highest crests drop below it, so the white thins to nothing)
+        float q = 0.02 + 0.15 * pow(1.0 - cover, 1.6) + 0.2 * (1.0 - smoothstep(0.0, 0.16, cover));
         float broken = smoothstep(q - 0.012, q + 0.012, crest);
-        wFoam = mix(broken * step(0.01, cover), cover * 0.7, smoothstep(8.0, 45.0, dist));
+        wFoam = mix(broken * smoothstep(0.0, 0.03, cover), cover * 0.7, smoothstep(8.0, 45.0, dist));
         // in a plunge pool the foam is boiled up in clots and trails, carried out and coming apart on the way
         if (vChurn > 0.01) {
           float clots = ripple((vWPos.xz - drift * t0 * 1.6) / 7.0).x * w0 + ripple((vWPos.xz - drift * t1 * 1.6) / 7.0 + 0.5).x * (1.0 - w0);
@@ -99,7 +126,7 @@ export function riverMaterial() {
         #endif`)
       .replace('#include <opaque_fragment>', `#include <opaque_fragment>
         // what the surface reflects stays, however clear the water under it
-        gl_FragColor.a = max(gl_FragColor.a, wFres * smoothstep(0.0, 0.06, vDepth));`);
+        gl_FragColor.a = max(gl_FragColor.a, wFres * smoothstep(0.0, 0.06, vDepth)) * wFresh;`);
   };
   mat.customProgramCacheKey = () => 'river';
   MATERIAL = mat;
@@ -108,39 +135,33 @@ export function riverMaterial() {
 
 /** The water over one ground tile: grid (n + 1)², `step` apart, from the worker's level and flow. */
 export function riverMesh(n, step, water, heights) {
-  const V = n + 1, { level, flow, lip } = water;
-  const pos = new Float32Array(V * V * 3), depth = new Float32Array(V * V);
-  for (let j = 0; j < V; j++) for (let i = 0; i < V; i++) {
-    const k = j * V + i, L = level[k];
-    pos[k * 3] = i * step; pos[k * 3 + 1] = Number.isNaN(L) ? 0 : L; pos[k * 3 + 2] = j * step;
-    depth[k] = Number.isNaN(L) ? 0 : L - heights[k];
-  }
-  const idx = [];
-  const wet = (k) => !Number.isNaN(level[k]);
-  // nothing near upright: falls are drawn as falls (waterfalls.js), and a steep sheet of river surface
-  // between a high and a low level only shows as a white blade
-  const steep = step * 0.6 + 0.5;
-  const flat = (a, b, c) => Math.max(level[a], level[b], level[c]) - Math.min(level[a], level[b], level[c]) < steep;
-  let lo = 1e9, hi = -1e9;
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const a = j * V + i, b = a + 1, c = a + V, d = c + 1;
-    // only where the water is over the ground somewhere: elsewhere the banks would hide it anyway
-    if (wet(a) && wet(c) && wet(b) && (depth[a] > 0 || depth[b] > 0 || depth[c] > 0) && flat(a, b, c)) idx.push(a, c, b);
-    if (wet(b) && wet(c) && wet(d) && (depth[b] > 0 || depth[c] > 0 || depth[d] > 0) && flat(b, c, d)) idx.push(b, c, d);
-  }
+  const V = n + 1, { level, low, flow, lip } = water;
+  const { idx, extra, feet } = waterTriangles(n, step, water, heights);
   if (!idx.length) return null;
+  const E = V * V + extra.length, count = E + feet.length;
+  const pos = new Float32Array(count * 3), depth = new Float32Array(count), flows = new Float32Array(count * 4), lips = new Float32Array(count);
+  const put = (v, k, L) => {
+    if (Number.isNaN(L)) return;
+    pos[v * 3] = (k % V) * step; pos[v * 3 + 1] = L; pos[v * 3 + 2] = ((k / V) | 0) * step;
+    depth[v] = L - heights[k];
+    for (let q = 0; q < 4; q++) flows[v * 4 + q] = flow[k * 4 + q];
+  };
+  for (let k = 0; k < V * V; k++) { put(k, k, level[k]); lips[k] = lip[k]; }
+  extra.forEach((k, e) => { put(V * V + e, k, low[k]); lips[V * V + e] = 50; });      // the water below a fall isn't cut off at its lip
+  feet.forEach(([k, y], e) => { put(E + e, k, y); depth[E + e] = 0; lips[E + e] = 50; });      // (fading out where it meets the ground)
+  let lo = 1e9, hi = -1e9;
   for (const k of idx) { const y = pos[k * 3 + 1]; if (y < lo) lo = y; if (y > hi) hi = y; }
   const g = new THREE.BufferGeometry();
   g.setIndex(idx);
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.computeVertexNormals();
-  g.setAttribute('aFlow', new THREE.BufferAttribute(flow, 4));
-  g.setAttribute('aLip', new THREE.BufferAttribute(lip, 1));
+  g.setAttribute('aFlow', new THREE.BufferAttribute(flows, 4));
+  g.setAttribute('aLip', new THREE.BufferAttribute(lips, 1));
   g.setAttribute('aDepth', new THREE.BufferAttribute(depth, 1));
-  g.boundingBox = new THREE.Box3(new THREE.Vector3(0, lo - 0.1, 0), new THREE.Vector3(n * step, hi + 0.1, n * step));
+  g.boundingBox = new THREE.Box3(new THREE.Vector3(0, lo - 0.1, 0), new THREE.Vector3(n * step, hi + 0.6, n * step));   // (the sea's waves may lift it)
   g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
   const m = new THREE.Mesh(g, riverMaterial());
-  m.renderOrder = 1;
+  m.renderOrder = 1.5;            // after the sea, to fade into it
   m.receiveShadow = true;
   m.name = 'water';
   return m;

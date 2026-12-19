@@ -19,11 +19,10 @@
 import * as THREE from 'three';
 import { atmos } from './atmosphere.js';
 import { MOTION_OUT, MOTION_NONE } from './motion.js';
-import { FALL } from '../world/rivers.js';
+import { FALL, SEG } from '../world/rivers.js';
 import { HALF } from '../world/island.js';
 
 const G = 9.81;
-const SEG = 12;
 const CELL = 0.75;             // m: the ground's finest grid (terrain.js), round the falls
 const PATH = 64;               // steps along a fall's path kept for the spray
 let NOISE = null;

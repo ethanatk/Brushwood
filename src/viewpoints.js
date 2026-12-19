@@ -1,6 +1,6 @@
 // Places worth starting from, found on the generated island (so they suit any seed).
 import * as THREE from 'three';
-import { FALL } from './world/rivers.js';
+import { FALL, SEG } from './world/rivers.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -110,7 +110,7 @@ export function findViewpoints(isl) {
   let river = null;
   const plan = isl.waterPlan;
   if (plan) {
-    const G = plan.segs, SEG = 12, cands = [];
+    const G = plan.segs, cands = [];
     for (let o = 0; o < G.length; o += SEG) {
       const len = Math.hypot(G[o + 4] - G[o], G[o + 5] - G[o + 1]);
       if (G[o + 2] < 8 || G[o + 2] > 120 || G[o + 9] > 1.1 || len < 0.5) continue;

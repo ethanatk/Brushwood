@@ -26,30 +26,68 @@ function tile({ id, x0, z0, size, n }) {
   const hb = new Float32Array(B * B);
   const surf = new Float32Array(N * N * 4);            // forest, shingle, dry, meadow
   const wet = new Float32Array(N * N * 4);             // the wet gravel at the water's edge; the water's depth here; a fall's spray; cliff (see below)
+  const turf = new Float32Array(N * N);                // 0 bare sand .. 1 turf (island.js)
   const level = new Float32Array(N * N).fill(NaN);     // the water's surface (NaN: none)
+  const low = new Float32Array(N * N).fill(NaN);       // a lower water's level, where two meet: over a fall's lip, or under a bank
   const flow = new Float32Array(N * N * 4);            // its current, m/s; how high the trees about stand in its sky; churn (plunge pools)
   const lip = new Float32Array(N * N).fill(50);        // near a fall's lip: the water stops where it lies deeper than this over the ground (the rock has dropped away)
+  const edgeL = new Float32Array(B * B).fill(NaN);      // the level of the water standing at each height in hb (at a brink, of that below it)
   let anyWater = false;
   // a channel's water is drawn a little past its edge (under the banks, out of sight), and further on
   // coarse tiles so a stream still shows when its width is less than a cell
   const band = 1.2 + 1.1 * step;
   for (let j = 0; j < B; j++) for (let i = 0; i < B; i++) {
-    const s = isl.sample(x0 + (i - 2) * step, z0 + (j - 2) * step);
+    const s = isl.sample(x0 + (i - 2) * step, z0 + (j - 2) * step, 1.5 * step);
     hb[j * B + i] = s.h;
-    if (i > 1 && j > 1 && i <= N + 1 && j <= N + 1) {
-      const v = (j - 2) * N + (i - 2), k = v * 4, w = s.water;
-      surf[k] = s.forest; surf[k + 1] = s.shingle; surf[k + 2] = s.dry; surf[k + 3] = s.meadow;
-      // at the mouth the sea takes over; over a waterfall its own falling water does (waterfalls.js)
-      let L = w.near < band && w.river > 0.35 && s.h > -0.7 && !w.fall ? w.river : NaN;
+    if (i > 0 && j > 0 && i <= N + 2 && j <= N + 2) {
+      const w = s.water;
+      // at the mouth it comes down to the sea and fades into it (riverWater.js); over a waterfall its own
+      // falling water takes over (waterfalls.js)
+      let lower = NaN;                               // (the level of a second water, under that)
+      let L = w.near < band && w.river >= 0 && !w.fall ? w.river : NaN;
+      // (and where the sea stands over its banks, down to it at the sides as well)
+      if (L < 1.5 && w.near > 0.3) L *= 1 - smooth(0.3, band, w.near) * (1 - smooth(1, 1.5, L));
       if (!Number.isNaN(w.lake)) L = Number.isNaN(L) ? w.lake : Math.max(L, w.lake);
+      // two waters meeting under the ground here: both levels, so each runs on into the bank between them
+      const P = w.poolUnder, U = w.under;
+      if (L > s.h) { if (P < L - 0.4) lower = P; else if (U < L - 0.4) lower = U; } else {
+        let hi = L, lo = L;
+        for (const q of [P, U]) { if (!(q <= hi)) hi = Number.isNaN(q) ? hi : q; if (!(q >= lo)) lo = Number.isNaN(q) ? lo : q; }
+        L = hi;
+        if (lo < hi - 0.4) lower = lo;
+      }
       // coming up to a fall: level right up to the lip and one cell over it; the water shader cuts it off
       // where the rock falls away, and there waterfalls.js takes over
       const brink = !Number.isNaN(w.lip) && w.near < band && w.past < 1.3 * step;
-      if (brink) { L = w.lip; lip[v] = 0.5; }
-      const under = Number.isNaN(L) || (brink && L - s.h > 0.8) ? -10 : L - s.h;
+      if (brink) { const below = Number.isNaN(w.poolUnder) ? (L < w.lip - 0.4 ? L : w.under) : w.poolUnder; lower = below < w.lip - 0.4 ? below : NaN; L = w.lip; }
+      edgeL[j * B + i] = brink ? lower : L;
+      if (i < 2 || j < 2 || i > N + 1 || j > N + 1) continue;
+      const v = (j - 2) * N + (i - 2), k = v * 4;
+      surf[k] = s.forest; surf[k + 1] = s.shingle; surf[k + 2] = s.dry; surf[k + 3] = s.meadow; turf[v] = s.turf;
+      low[v] = lower;
+      if (brink) lip[v] = 0.5;
+      const under = Number.isNaN(L) || (brink && L - s.h > 0.8) ? (Number.isNaN(lower) ? -10 : lower - s.h) : L - s.h;
       wet[k] = w.bank; wet[k + 1] = under; wet[k + 2] = w.spray;
       if (!Number.isNaN(L)) { level[v] = L; flow[v * 4] = w.fx; flow[v * 4 + 1] = w.fz; flow[v * 4 + 3] = w.pool; anyWater = true; }
     }
+  }
+  // no water ends in the air: on the finest tiles, where its edge still stands over lower ground (a corner of a
+  // bank too sharp for the grid), the surface is brought down to that ground; where the ground is above it, it
+  // runs on into it out of sight
+  if (anyWater && step <= 1.5) for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const v = j * N + i, c = (j + 2) * B + i + 2, h = hb[c];
+    const has = level[v];
+    if (has > h || lip[v] < 10 || !Number.isNaN(low[v])) continue;
+    let on = NaN, down = false;
+    for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+      const q = c + b * B + a, L = edgeL[q];
+      if (!(L - hb[q] > 0.1) || Math.abs(L - has) < 0.6 * step + 0.5) continue;       // (one it runs on into already: waterGrid.js, `steep`)
+      if (L <= h) { if (!(L <= on)) on = L; } else if (L - h < 2.6 * step + 0.4) down = true;
+    }
+    const to = down ? Math.max(h - 0.05, 0) : on;
+    if (Number.isNaN(to)) continue;
+    if (!Number.isNaN(has)) low[v] = Math.min(has, to);
+    level[v] = Number.isNaN(has) ? to : Math.max(has, to);
   }
   // what the water mirrors: the sky sees only open sky, so in the woods the trees on the banks have to
   // be put in: from the forest 8-16 m about, how far up the sky they reach (sine of the angle)
@@ -101,9 +139,9 @@ function tile({ id, x0, z0, size, n }) {
     surf[k4] *= 1 - smooth(0.32, 0.55, 1 - ny);         // no forest on steep ground
     surf[k4 + 3] *= 1 - smooth(0.2, 0.34, 1 - ny);      // nor tall grass
   }
-  const water = anyWater ? { level, flow, lip } : null;
-  postMessage({ type: 'tile', id, heights, normals, surf, wet, water, lo, hi },
-    [heights.buffer, normals.buffer, surf.buffer, wet.buffer, ...(water ? [level.buffer, flow.buffer, lip.buffer] : [])]);
+  const water = anyWater ? { level, low, flow, lip } : null;
+  postMessage({ type: 'tile', id, heights, normals, surf, wet, turf, water, lo, hi },
+    [heights.buffer, normals.buffer, surf.buffer, wet.buffer, turf.buffer, ...(water ? [level.buffer, low.buffer, flow.buffer, lip.buffer] : [])]);
 }
 
 function slopeAt(x, z, h) {
@@ -188,7 +226,9 @@ function fallRocks(x0, z0, size, rocks) {
   }
 }
 
-/** Grass clumps on a small square: where it is not sand, rock, snow or deep forest. */
+/** Grass clumps on a small square: where it is not sand, rock, snow or deep forest.
+ *  [x, y, z, scale, rot, look]: look is how dry (the fraction) and how bleached by the beach (tenths). */
+const grassLook = (dry, bleach) => Math.floor(Math.min(bleach, 1) * 10) + Math.min(Math.max(dry, 0.02), 0.98);
 function grass({ id, x0, z0, size, spacing }) {
   const { hash } = isl;
   const out = [];
@@ -198,12 +238,19 @@ function grass({ id, x0, z0, size, spacing }) {
     const I = gi + i, J = gj + j;
     const x = (I + hash(I, J, 221)) * spacing, z = (J + hash(I, J, 222)) * spacing;
     const s = isl.sample(x, z);
-    if (s.h < 3.2 || s.h > 430 || s.water.depth > -0.12) continue;
-    const { h, forest, dry } = s;
+    if (s.turf < 0.28 || s.h > 430 || s.water.depth > -0.12) continue;
+    const { h, forest, dry, turf } = s;
     const slope = slopeAt(x, z, h);
-    const keep = (1 - smooth(0.24, 0.36, slope)) * (1 - 0.8 * smooth(0.3, 0.7, forest)) * smooth(3.2, 5, h) * (1 - 0.6 * smooth(0.2, 0.7, s.meadow)) * (1 - 0.85 * s.water.bank);
+    const keep = (1 - smooth(0.24, 0.36, slope)) * (1 - 0.8 * smooth(0.3, 0.7, forest)) * smooth(0.28, 0.6, turf) * (1 - 0.6 * smooth(0.2, 0.7, s.meadow)) * (1 - 0.85 * s.water.bank);
     if (hash(I, J, 223) > keep) continue;
-    out.push(x, h, z, 0.75 + 0.6 * hash(I, J, 224), hash(I, J, 225) * 6.2832, dry);
+    const edge = 1 - smooth(0.45, 0.95, turf);                  // toward the sand: smaller, and bleached
+    out.push(x, h, z, (0.75 + 0.6 * hash(I, J, 224)) * (1 - 0.3 * edge), hash(I, J, 225) * 6.2832, grassLook(dry, edge));
+    // along the edge small tufts crowd in between, so it is blades that meet the sand, not a colour
+    if (edge > 0.02) for (let k = 0; k < 4; k++) {
+      if (hash(I, J, 226 + k) > edge * 1.6) continue;
+      const tx = x + (hash(I, J, 311 + k) - 0.5) * 1.1, tz = z + (hash(I, J, 315 + k) - 0.5) * 1.1;
+      out.push(tx, isl.height(tx, tz), tz, 0.3 + 0.35 * hash(I, J, 319 + k), hash(I, J, 323 + k) * 6.2832, grassLook(dry, edge * (0.6 + 0.6 * hash(I, J, 327 + k))));
+    }
   }
   const a = new Float32Array(out);
   postMessage({ type: 'grass', id, grass: a }, [a.buffer]);
@@ -241,7 +288,8 @@ function brush({ id, x0, z0, size }) {
   postMessage({ type: 'brush', id, brush: a }, [a.buffer]);
 }
 
-/** Tall grass on a square: clumps across the meadows, thick in their hearts, thinning at the edges.
+/** Tall grass on a square: clumps across the meadows, thick in their hearts, thinning at the edges;
+ *  and shorter, paler dune grass along the top of the beach, in colonies reaching out over the sand.
  *  [x, y, z, scale, rot, dry, variant] with variant 0 leafy, 1 going to seed. */
 const TALL_CELL = 0.7;
 function tallgrass({ id, x0, z0, size }) {
@@ -252,7 +300,17 @@ function tallgrass({ id, x0, z0, size }) {
   for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) {
     const x = (i + 0.05 + 0.9 * hash(i, j, 251)) * TALL_CELL, z = (j + 0.05 + 0.9 * hash(i, j, 252)) * TALL_CELL;
     const s = isl.sample(x, z);
-    if (s.meadow < 0.05 || s.water.depth > -0.2) continue;
+    if (s.water.depth > -0.2) continue;
+    if (s.turf > 0.1 && s.turf < 0.95) {
+      const { h, turf, dry } = s;
+      const colony = 0.12 + 0.88 * smooth(-0.15, 0.45, noise(x / 4.5, z / 4.5, 258));
+      const q = smooth(0.1, 0.5, turf) * (1 - smooth(0.6, 0.95, turf)) * colony * (1 - 0.7 * s.forest) * (1 - 0.8 * s.shingle) * (1 - s.water.bank);
+      if (hash(i, j, 254) < 0.75 * q && slopeAt(x, z, h) < 0.3) {
+        out.push(x, h - 0.04, z, (0.34 + 0.32 * hash(i, j, 256)) * (0.7 + 0.3 * colony), hash(i, j, 257) * 6.2832, Math.min(0.5 + 0.4 * hash(i, j, 259) + 0.25 * dry, 1), hash(i, j, 255) < 0.3 ? 1 : 0);
+        continue;
+      }
+    }
+    if (s.meadow < 0.05) continue;
     const slope = slopeAt(x, z, s.h);
     const patchy = 0.6 + 0.4 * smooth(-0.4, 0.3, noise(x / 11, z / 11, 253));
     const p = smooth(0.05, 0.6, s.meadow) * (1 - smooth(0.2, 0.34, slope)) * patchy;
@@ -264,10 +322,14 @@ function tallgrass({ id, x0, z0, size }) {
   postMessage({ type: 'tallgrass', id, tall: a }, [a.buffer]);
 }
 
-/** Heights on a size² grid over a square (x0, z0, span), by default the whole island at a coarse
+/** Heights, and the level of any river's water near its mouth (0: none, up to 2 m), on a size² grid over a square (x0, z0, span), by default the whole island at a coarse
  *  grid: for the sea's depth, the overview, and a sharper patch round the camera. */
 function map({ id, size, x0 = -HALF, z0 = -HALF, span = 2 * HALF }) {
-  const H = new Float32Array(size * size), step = span / size;
-  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) H[j * size + i] = isl.height(x0 + (i + 0.5) * step, z0 + (j + 0.5) * step);
+  const H = new Float32Array(size * size * 2), step = span / size;
+  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+    const s = isl.sample(x0 + (i + 0.5) * step, z0 + (j + 0.5) * step), w = s.water, k = (j * size + i) * 2;
+    H[k] = s.h;
+    if (w.river > 0 && w.near < 4 && !w.fall) H[k + 1] = Math.min(w.river, 2) * (1 - smooth(0.5, 4, w.near));
+  }
   postMessage({ type: 'map', id, heights: H, size }, [H.buffer]);
 }

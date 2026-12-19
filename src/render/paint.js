@@ -60,7 +60,7 @@ export class PaintPass extends Pass {
   constructor(camera, depth) {
     super();
     this.camera = camera; this.depth = depth;
-    this.settings = { brush: 1.15, haze: 0.9, tones: 0.15, inks: 1.25, lines: 0.55, paper: 0.95 };
+    this.settings = { brush: 1.15, haze: 0.9, tones: 0.15, inks: 1.25, lines: 0.15, paper: 0.95 };
     this.material = new THREE.ShaderMaterial({
       uniforms: {
         tColor: { value: null }, tDepth: { value: null },
