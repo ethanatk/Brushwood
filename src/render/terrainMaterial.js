@@ -93,6 +93,33 @@ void rockLayer(vec3 p, vec3 N, float far, inout vec3 alb, inout vec3 nrm, inout 
   alb += a * w; nrm += n * LNORM[0] * w; hgt += h * w; rgh += LROUGH[0] * w;
 }
 
+// What stone looks like from afar: tilted beds of different rock, dark streaks where water runs down the
+// faces, moss on the ledges low down, paler and barer toward the tops. hgt: the rock's own relief (its
+// cracks are darker); boulder: 1 for loose stones, which have no beds of their own.
+float bed(float x) { float i = floor(x), f = fract(x); return mix(fract(sin(i * 127.1) * 43758.5), fract(sin((i + 1.0) * 127.1) * 43758.5), smoothstep(0.32, 0.68, f)); }
+vec3 rockColor(vec3 alb, vec3 p, vec3 N, float upness, float hgt, float macro, float macro2, float dist, float boulder, out float moss) {
+  float steepK = smoothstep(0.12, 0.45, 1.0 - upness) * (1.0 - boulder);
+  // beds, gently tilted and warped (by blurred noise: the sharp kind would scramble them); the thin
+  // ones fade out before they are too small to draw
+  float warp = textureLod(tDat, vec3(p.xz / 700.0, 2.0), 5.0).b - 0.5, warp2 = textureLod(tDat, vec3(p.xz / 160.0 + 0.3, 1.0), 4.0).b - 0.5;
+  float s = p.y + dot(p.xz, vec2(0.085, -0.052)) + warp * 60.0 + warp2 * 16.0 + (macro2 - 0.5) * 2.5;
+  float thick = bed(s / 31.0), mid = bed(s / 9.5 + 17.0), thin = bed(s / 2.3 + 41.0);
+  vec3 stone = mix(vec3(0.62, 0.56, 0.55), vec3(1.25, 1.1, 0.92), thick);
+  stone = mix(stone, vec3(1.28, 0.8, 0.56), smoothstep(0.6, 0.9, mid) * 0.65);                     // rust
+  stone = mix(stone, vec3(1.42, 1.34, 1.2), smoothstep(0.78, 0.95, bed(s / 14.0 + 5.0)) * 0.55);   // pale limestone
+  stone *= 1.0 + (thin - 0.5) * 0.3 * (1.0 - smoothstep(250.0, 900.0, dist));
+  alb *= mix(vec3(1.0), stone, steepK);
+  // streaks, seen from the two sides, long down the face; in patches, or they read as pinstripes
+  vec2 sw = N.xz * N.xz; sw /= max(sw.x + sw.y, 1e-4);
+  float st = textureLod(tDat, vec3(p.z / 190.0, p.y / 2600.0, 1.0), 4.0).b * sw.x + textureLod(tDat, vec3(p.x / 190.0, p.y / 2600.0, 1.0), 4.0).b * sw.y;
+  float streak = smoothstep(0.5, 0.64, st + warp2 * 0.9 + (macro2 - 0.5) * 0.12) * steepK * smoothstep(0.35, 0.75, 1.0 - upness);
+  alb *= mix(vec3(1.0), vec3(0.5, 0.5, 0.54), streak * 0.55);
+  alb *= 0.72 + 0.5 * hgt;
+  alb = mix(alb, vec3(dot(alb, vec3(0.333))) * vec3(1.3, 1.27, 1.22), smoothstep(260.0, 620.0, p.y + (macro - 0.5) * 120.0) * 0.5);
+  moss = smoothstep(0.42, 0.72, upness + (hgt - 0.5) * 0.55 + (macro2 - 0.5) * 0.4) * (1.0 - smoothstep(230.0, 420.0, p.y)) * smoothstep(3.0, 9.0, p.y) * (1.0 - 0.45 * boulder);
+  return mix(alb, vec3(0.05, 0.078, 0.022) * (0.6 + 0.9 * hgt), moss * 0.75);
+}
+
 // the larger shape of a blend: heights of the two layers decide which shows through
 float hb(float t, float ha, float hb2) { return clamp((t - 0.5) * 3.0 + 0.5 + (hb2 - ha) * 0.9 * t * (1.0 - t) * 4.0, 0.0, 1.0); }
 
@@ -168,6 +195,9 @@ Ground ground(vec3 p, vec3 N, vec4 surf, vec4 wetHint, float turf, float dist, f
   if (r > 0.002) {
     rockLayer(p, N, far, alb2, nrm2, hgt2, rgh2, 1.0);
     alb2 *= mix(vec3(0.95, 0.91, 0.85), vec3(1.0, 0.9, 0.78), macro);   // warm grey-brown stone
+    float mossy;
+    alb2 = rockColor(alb2, p, N, min(N.y, 1.0 - 0.7 * face), hgt2, macro, macro2, dist, step(0.01, steep), mossy);
+    rgh2 = mix(rgh2, 0.95, mossy);
     alb = mix(alb, alb2, r); nrm = mix(nrm, nrm2, r); hgt = mix(hgt, hgt2, r); rgh = mix(rgh, rgh2, r);
   }
   if (snow > 0.002) {

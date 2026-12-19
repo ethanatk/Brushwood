@@ -10,7 +10,7 @@ import { createIsland, HALF } from './world/island.js';
 import { WorkerPool } from './world/workers.js';
 import { riverMaterial } from './render/riverWater.js';
 import { Waterfalls } from './render/waterfalls.js';
-import { atmos, updateAtmosphere, AtmospherePass, SkyEnvironment, lighting } from './render/atmosphere.js';
+import { atmos, updateAtmosphere, AtmospherePass, SkyEnvironment, lighting, setValleyMap } from './render/atmosphere.js';
 import { TAAPass } from './render/taa.js';
 import { PaintPass } from './render/paint.js';
 import { ScenePass } from './render/scenePass.js';
@@ -57,9 +57,9 @@ composer.addPass(taa);
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.22, 0.6, 1.6);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
-// the painted look (paint.js): on with ?look=painted, the menu, or P
+// the painted look (paint.js), the one the game starts in; ?look=current, the menu or P for the plain one
 const paint = new PaintPass(camera, () => scenePass.depth);
-paint.enabled = params.get('look') === 'painted';
+paint.enabled = params.get('look') !== 'current';
 composer.addPass(paint);
 const look = { name: paint.enabled ? 'Painted' : 'Current' };
 // the light: natural or painterly (atmosphere.js, "Painterly light"); ?light=natural for the old light
@@ -69,7 +69,7 @@ function setLook(name) {
   look.name = name;
   paint.enabled = name === 'Painted';
   const q = new URLSearchParams(location.search);
-  if (paint.enabled) q.set('look', 'painted'); else q.delete('look');
+  if (paint.enabled) q.delete('look'); else q.set('look', 'current');
   history.replaceState(null, '', location.pathname + (q.size ? '?' + q : ''));
 }
 addEventListener('keydown', (e) => {
@@ -98,11 +98,33 @@ addEventListener('resize', resize);
 resize();
 
 // ---------------------------------------------------------------- shadows: three cascades from the sun
+// the sky's own light at dusk and by night, on the land but not in the water's reflections
+const skylight = new THREE.HemisphereLight(0xffffff, 0x000000, 0);
+scene.add(skylight);
 const csm = new CSM({
   maxFar: 1400, cascades: 3, mode: 'practical', parent: scene, shadowMapSize: 2048,
   lightDirection: new THREE.Vector3(-1, -1, -1).normalize(), camera, lightNear: 1, lightFar: 6000, lightMargin: 500,
 });
 csm.fade = true;
+
+// The far shadow maps hold most of the scenery yet barely change from frame to frame, so they are
+// redrawn in turns: the near one every frame, the middle every 2nd, the far every 4th (never both
+// at once). A map not redrawn keeps the matrix it was drawn with, so its shadows stay put. Turning or
+// moving far enough to see past a map's edge redraws it at once.
+const shadowTurns = { on: true, every: [1, 2, 4], phase: [0, 0, 1], slack: [0, 4, 25], frame: 0 };
+const shadowSeen = csm.lights.map((l) => { l.shadow.autoUpdate = false; return { at: new THREE.Vector3(1e9, 0, 0), q: new THREE.Quaternion(), sun: new THREE.Vector3() }; });
+function updateShadows() {
+  csm.update();
+  const T = shadowTurns, f = T.frame++;
+  csm.lights.forEach((l, i) => {
+    const was = shadowSeen[i];
+    const due = !T.on || f % T.every[i] === T.phase[i]
+      || was.at.distanceTo(camera.position) > T.slack[i] || was.q.angleTo(camera.quaternion) > 0.06 || was.sun.angleTo(csm.lightDirection) > 0.004;
+    if (!due) return;
+    l.shadow.needsUpdate = true;
+    was.at.copy(camera.position); was.q.copy(camera.quaternion); was.sun.copy(csm.lightDirection);
+  });
+}
 /** Give a material the cascaded shadows, keeping its own shader changes. */
 function shadowed(mat) {
   const mine = mat.onBeforeCompile;
@@ -146,7 +168,7 @@ async function start() {
   say('Starting the island workers…');
   await pool.ready;
   island.useWater(pool.waterPlan);
-  pool.run({ type: 'map', size: 256 }, -100).then((r) => ocean.setDepthMap(r.heights, r.size));
+  pool.run({ type: 'map', size: 256 }, -100).then((r) => { ocean.setDepthMap(r.heights, r.size); setValleyMap(r.heights, r.size, HALF); });
   ocean.pool = pool;      // for the sharper depth patch it keeps round the camera
 
   const mat = makeTerrainMaterial();
@@ -313,8 +335,9 @@ function buildPanel() {
   const lk = gui.addFolder('Look');
   lk.add(look, 'name', ['Current', 'Painted']).name('Style (P)').listen().onChange(setLook);
   lk.add(lighting, 'drama', 0, 1.5, 0.05).name('Dramatic light').onChange(() => { lightDirty = true; envTimer = 0; });
+  lk.add(lighting, 'layers', 0, 1.5, 0.05).name('Distance haze');
   lk.add(paint.settings, 'brush', 0, 2, 0.05).name('Shapes (brush)');
-  lk.add(paint.settings, 'haze', 0, 1.5, 0.05).name('Layered haze');
+  lk.add(paint.settings, 'haze', 0, 1.5, 0.05).name('Haze ink');
   lk.add(paint.settings, 'tones', 0, 1, 0.05).name('Flat tones');
   lk.add(paint.settings, 'inks', 0, 1.5, 0.05).name('Ink palette');
   lk.add(paint.settings, 'lines', 0, 1, 0.05).name('Keylines');
@@ -375,7 +398,10 @@ function loop() {
     csm.lightDirection.copy(L.dir).negate();
     csm.lights.forEach((l) => { l.color.copy(L.color); l.intensity = 1; });
     scene.environmentIntensity = L.envIntensity;
-    renderer.toneMappingExposure = 1.05 + 2.2 * L.night * L.night;   // eyes adjust to the dark
+    skylight.color.copy(atmos.uZenith.value).lerp(atmos.uHorizon.value, 0.5);
+    skylight.groundColor.copy(atmos.uGround.value);
+    skylight.intensity = L.skylight;
+    renderer.toneMappingExposure = 1.05 + 2.2 * L.night * L.night + 0.35 * L.twilight;   // eyes adjust to the dark
     envTimer -= dt;
     if (envTimer <= 0) { scene.environment = env.update(); envTimer = 0.25; lightDirty = false; }
   }
@@ -384,7 +410,7 @@ function loop() {
   terrain.update(camera);
   flora.update(camera);
   ocean.update(camera);
-  csm.update();
+  updateShadows();
   taa.begin(time);
   composer.render(dt);
   taa.end();
@@ -412,7 +438,7 @@ function bench(n = 40) {
   for (let i = 0; i < n; i++) {
     renderer.info.reset();
     const t0 = performance.now();
-    csm.update();
+    updateShadows();
     composer.render(1 / 60);
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
     times.push(performance.now() - t0);
@@ -424,4 +450,4 @@ function bench(n = 40) {
 }
 
 // for checking from the console
-Object.assign(window, { app: { bench, renderer, scene, camera, composer, atmosPass, taa, controls, state, weather, island, net, get avatars() { return avatars; }, get terrain() { return terrain; }, get flora() { return flora; }, get waterfalls() { return waterfalls; }, paint, setLook, goTo, HALF } });
+Object.assign(window, { app: { bench, shadowTurns, csm, lighting, renderer, scene, camera, composer, atmosPass, taa, controls, state, weather, island, net, get avatars() { return avatars; }, get terrain() { return terrain; }, get flora() { return flora; }, get waterfalls() { return waterfalls; }, paint, setLook, goTo, HALF } });

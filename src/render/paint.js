@@ -4,9 +4,10 @@
 //
 //   shapes    a Kuwahara filter (eight overlapping wedges of a disc) flattens texture into dabs of one
 //             colour with crisp edges; the dabs grow with distance, so far land simplifies into shapes
-//   haze      Firewatch-style coloured fog: the colour, not only the amount, comes from a gradient by
-//             distance, so near, mid and far ridges each take their own tone and the land reads as
-//             stacked layers
+//   haze      Firewatch-style coloured fog: near, mid and far ridges each take their own tone, so the
+//             land reads as stacked layers. The fading itself, and the mist in the valleys, are in the
+//             picture already (atmosphere.js, "layered haze"); here it only takes the poster's inks,
+//             from a gradient by distance
 //   tones     lightness falls in a few flat steps (fewer far off: the far layers are near-flat)
 //   inks      every colour is pulled toward the nearest of a small set of inks, as a screen print has
 //             one ink per screen; the inks (and the haze) change with the sun: day, golden hour, dusk,
@@ -20,7 +21,7 @@
 // Switch: `enabled`. Settings: `settings` (read every frame).
 import * as THREE from 'three';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
-import { atmos } from './atmosphere.js';
+import { atmos, haze, lighting } from './atmosphere.js';
 
 const INKS = 18;
 /** '#rrggbb' → [r, g, b], sRGB 0..1 as written (THREE.Color would turn it linear). */
@@ -145,15 +146,18 @@ export class PaintPass extends Pass {
 
           // ---- haze: its colour from a gradient by distance (log scale: 150 m clear, ~700 m mid,
           // ~2.5 km far, 8 km the horizon)
+          vec4 hz = vec4(0.0);                // the haze's ink (Oklab), how much
           if (!sky && uHaze > 0.0) {
             float t = clamp(log2(zc / 150.0) / log2(8000.0 / 150.0), 0.0, 1.0);
             vec4 h = t < 0.4 ? mix(vec4(uHazeCol[0].rgb, 0.0), uHazeCol[0], t / 0.4)
                    : t < 0.75 ? mix(uHazeCol[0], uHazeCol[1], (t - 0.4) / 0.35)
                    : mix(uHazeCol[1], uHazeCol[2], (t - 0.75) / 0.25);
-            col = mix(col, h.rgb, h.a * uHaze);
+            hz = vec4(toOklab(toLinear(h.rgb)), min(h.a * uHaze, 1.0));
           }
 
           vec3 lab = toOklab(toLinear(clamp(col, 0.0, 1.0)));
+          lab.yz = mix(lab.yz, hz.yz, hz.w);
+          lab.x = mix(lab.x, hz.x, hz.w * 0.3);
           lab.x = min(pow(lab.x, 0.85) * uGain.x, 1.0); lab.yz *= uGain.y;
 
           // ---- tones: flat lightness steps; fewer far off; the sky in finer bands
@@ -166,14 +170,19 @@ export class PaintPass extends Pass {
 
           // ---- inks: pulled toward the nearest ink (hue and colourfulness mostly, lightness a little)
           if (uInkMix > 0.0) {
-            vec3 best = uInk[0]; float bd = 1e9;
+            float es[INKS], bd = 1e9;
             for (int k = 0; k < INKS; k++) {
               vec3 d = uInk[k] - lab;
               float e = d.x * d.x * 0.6 + dot(d.yz, d.yz) * 2.0;
               e += 10.0 * max(-dot(lab.yz, uInk[k].yz), 0.0);   // an ink of the opposite hue (warm for cool) is never near
-              if (e < bd) { bd = e; best = uInk[k]; }
+              es[k] = e; bd = min(bd, e);
             }
-            float k = uInkMix * (sky ? 0.35 : 0.6);
+            // halfway between two inks, a blend of both: a hard choice broke gentle changes (mist, lit
+            // rock) into speckles and blobs
+            vec3 best = vec3(0.0); float bw = 0.0;
+            for (int k = 0; k < INKS; k++) { float w = exp((bd - es[k]) / 0.0022); best += uInk[k] * w; bw += w; }
+            best /= bw;
+            float k = uInkMix * (sky ? 0.35 : 0.6 * (1.0 - 0.75 * hz.w));   // eased off in the haze, or it breaks into stripes
             lab.yz = mix(lab.yz, best.yz, k);
             lab.x = mix(lab.x, best.x, k * 0.3);
           }
@@ -232,7 +241,11 @@ export class PaintPass extends Pass {
     u.tColor.value = readBuffer.texture;
     u.tDepth.value = this.depth();
     u.uLogFar.value = Math.log2(this.camera.far + 1);
-    u.uBrush.value = s.brush; u.uHaze.value = s.haze; u.uTones.value = s.tones; u.uInkMix.value = s.inks;
+    u.uBrush.value = s.brush; u.uTones.value = s.tones; u.uInkMix.value = s.inks;
+    // as strong as the haze it colors (the Distance haze slider), and less in gray weather, which keeps its gray
+    // and by day, when the land's own colors should carry
+    const day = (1 - haze.uFarK.value) / 0.42;
+    u.uHaze.value = s.haze * lighting.layers * (1 - 0.6 * atmos.uCloudCover.value ** 3) * (1 - 0.5 * day);
     u.uLines.value = s.lines; u.uPaper.value = s.paper;
     this.pickLook();
     renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
