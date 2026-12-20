@@ -1,5 +1,6 @@
 // Island look test: the generated island in stylized realism, with time of day and weather.
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
@@ -24,12 +25,16 @@ import { findViewpoints } from './viewpoints.js';
 import { Net } from './net/net.js';
 import { Avatars } from './render/avatars.js';
 import { LooseView } from './render/looseView.js';
+import { SnagView } from './render/snagView.js';
 import { CampfireView } from './render/campfireView.js';
 import { FireShadows, takeFirelight } from './render/fireLight.js';
 import { FirePass } from './render/firePass.js';
 import { Pack } from './game/pack.js';
 import { Loose } from './game/loose.js';
 import { Fires } from './game/fires.js';
+import { Felling } from './game/felling.js';
+import { Solids, outline } from './game/solids.js';
+import { Axe } from './game/axe.js';
 import { Interact } from './game/interact.js';
 import { FireHands } from './game/fireHands.js';
 import { UI, h, keys } from './ui/ui.js';
@@ -173,12 +178,13 @@ const people = () => [camera.position, ...[...net.players.values()].filter((p) =
 const lineFor = (part) => ({ request: (m) => net.request({ in: part, m }), event: (m, to) => net.event({ in: part, m }, to) });
 const loose = new Loose({ island, pack, people, net: lineFor('ground') });
 const fires = new Fires({ island, pack, people, net: lineFor('fires'), spill: (item, n) => loose.net.request({ t: 'drop', item, n, ...loose.spot() }) });
-const parts = { ground: loose, fires };     // everything the host decides about: answer, apply, snapshot, restore
+const felling = new Felling({ island, people, net: lineFor('trees'), fires: () => fires.all.values(), lay: (item, x, z, rot) => loose.answer('host', { t: 'drop', item, n: 1, x, z, rot }) });
+const parts = { ground: loose, fires, trees: felling };     // everything the host decides about: answer, apply, snapshot, restore
 const looseView = new LooseView(scene, pool, loose);
 const fireView = new CampfireView(scene, fires, island);
 firePass.view = fireView;
 let fireShadows;
-let hands;
+let hands, axe, snagView;
 
 async function start() {
   say('Loading textures made in Blender…');
@@ -215,11 +221,23 @@ async function start() {
   shadowed(flora.rocks[0].material);
   shadowed(flora.grass.material);
   flora.brushMaterials.forEach(shadowed);
+  snagView = new SnagView(scene, flora, felling, island);
+  await snagView.load();
+  snagView.materials.forEach(shadowed);
   shadowed(flora.tallMaterial);
 
   say('Loading the hiker made in Blender…');
   avatars = new Avatars(scene, camera, shadowed);
   await avatars.load();
+  axe = new Axe({ camera, controls, felling, view: snagView });
+  const tool = (await new GLTFLoader().loadAsync('assets/models/axe.glb')).scene;
+  const steel = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 });
+  shadowed(steel);
+  tool.traverse((o) => { if (o.isMesh) { o.material = steel; o.receiveShadow = true; o.frustumCulled = false; } });
+  avatars.axe = tool.getObjectByName('axe').clone();
+  avatars.axe.castShadow = true;
+  axe.give(tool);
+  snagView.onStroke = (t, e) => { if (net.players.get(e.by) && !net.players.get(e.by).me) avatars.chop(e.by); };
 
   await looseView.load();
   shadowed(looseView.material);
@@ -227,11 +245,12 @@ async function start() {
   await fireView.load();
   shadowed(fireView.material);
   shadowed(fireView.ghostMaterial);
-  fireShadows = new FireShadows(renderer, fireView.stones, flora, () => [...avatars.figures.values()].map((f) => f.root));
+  fireShadows = new FireShadows(renderer, fireView.stones, flora, () => [...avatars.figures.values()].map((f) => f.root), snagView);
   // plants and loose wood make way for a fire
-  fireView.onMoved = (all) => { flora.clear(all); looseView.clear(all); };
-  const fire = new FireHands({ camera, controls, fires, view: fireView, pack, ui, island, flora });
-  hands = new Interact({ camera, canvas, controls, loose, view: looseView, pack, ui, island, fire });
+  fireView.onMoved = (all) => { flora.clear('fires', all); looseView.clear(all); };
+  const fire = new FireHands({ camera, controls, fires, view: fireView, pack, ui, island, flora, snags: snagView });
+  hands = new Interact({ camera, canvas, controls, loose, view: looseView, pack, ui, island, fire, axe });
+  controls.solids = new Solids({ flora, snags: snagView, felling, fires, island, boulders: flora.rocks.map((r) => outline(r.geometry)) });
   packView({ ui, pack, drop: (slot, n) => hands.drop(slot, n) });
 
   say('Finding viewpoints…');
@@ -352,6 +371,7 @@ function standClear(v, tries) {
       const dx = s.trees[t] - v.pos.x, dz = s.trees[t + 2] - v.pos.z;
       if (dx * dx + dz * dz < 100 * 100) trees.push(s.trees[t], s.trees[t + 2]);
     }
+    for (let t = 0; t < s.dead.length; t += 8) trees.push(s.dead[t], s.dead[t + 2]);
   }
   for (let k = 0; k < 600; k++) {
     const a = k * 2.399, r = k * 0.15;
@@ -407,7 +427,7 @@ function buildPanel() {
   q.close();
 }
 const help = document.getElementById('help');
-help.append(keys([[['E'], 'Pick up'], [['B'], 'Build a fire'], [['I'], 'Pack'], [['N'], 'Play together'], [['K'], 'All controls'], [['H'], 'Hide this']]));
+help.append(keys([[['E'], 'Pick up, or chop'], [['B'], 'Build a fire'], [['I'], 'Pack'], [['N'], 'Play together'], [['K'], 'All controls'], [['H'], 'Hide this']]));
 ui.menu({
   id: 'controls', title: 'Controls', key: 'KeyK',
   build: (body) => {
@@ -415,6 +435,7 @@ ui.menu({
     const part = (title, rows) => body.append(h('section', {}, h('h3', { class: 'ui-sub' }, title), keys(rows)));
     part('Getting about', [[['W', 'A', 'S', 'D'], 'Move'], [['Shift'], 'Walk'], [['Caps'], 'Swap run and walk'], [['R'], 'Keep running'], [['F'], 'Walk or fly'], [['Space', 'C'], 'Fly up or down'], [['Shift'], 'Fly faster']]);
     part('Gathering', [[['E'], 'Pick up; hold to keep going'], [['Q'], 'Drop one'], [['Shift', 'Q'], 'Drop the whole stack'], [['1–8'], 'Choose a slot'], [['Wheel'], 'Next slot'], [['I'], 'Open your pack']]);
+    part('Dead trees', [[['E'], 'Chop; hold to keep going']]);
     part('Campfires', [[['B'], 'Choose a spot; again to stop'], [['E'], 'Build it there'], [['E'], 'At a fire: put wood on']]);
     part('The game', [[['N'], 'Play together'], [['P'], 'Painted look'], [['H'], 'Hide the keys and sliders'], [['K'], 'This list'], [['Esc'], 'Let go of the mouse']]);
   },
@@ -469,11 +490,14 @@ function frame(dt) {
   terrain.update(camera);
   flora.update(camera);
   looseView.update(camera);
+  snagView.update(camera, time, dt);
+  if (snagView.thump > 0.02) controls.nudge((Math.random() - 0.5) * 0.012 * snagView.thump, (Math.random() - 0.5) * 0.008 * snagView.thump);
   fireView.update(camera, time, dt, state.dayMinutes, w.rain, renderer.toneMappingExposure, atmos.uNight.value);
   fireShadows.update(fireView.lit[0]?.size > 0.05 ? fireView.lit[0] : null, camera, time);
   firePass.update(w.wind, renderer.toneMappingExposure, atmos.uNight.value);
   paint.fireGain = renderer.toneMappingExposure;
   hands.update(time);
+  axe.update(dt);
   ocean.update(camera);
   updateShadows();
   taa.begin(time);
@@ -518,4 +542,4 @@ function bench(n = 40) {
 function play(s) { for (let i = 0; i < s * 30; i++) { if (started) for (const p of Object.values(parts)) p.update(1 / 30, state.dayMinutes, net.role !== 'client'); frame(1 / 30); } }
 
 // for checking from the console
-Object.assign(window, { app: { bench, play, shadowTurns, csm, lighting, renderer, scene, camera, composer, atmosPass, taa, controls, state, weather, island, net, ui, pack, loose, fires, looseView, fireView, firePass, get fireShadows() { return fireShadows; }, get hands() { return hands; }, get avatars() { return avatars; }, get terrain() { return terrain; }, get flora() { return flora; }, get waterfalls() { return waterfalls; }, paint, setLook, goTo, HALF } });
+Object.assign(window, { app: { bench, play, shadowTurns, csm, lighting, renderer, scene, camera, composer, atmosPass, taa, controls, state, weather, island, net, ui, pack, loose, fires, felling, looseView, get snagView() { return snagView; }, get axe() { return axe; }, fireView, firePass, get fireShadows() { return fireShadows; }, get hands() { return hands; }, get avatars() { return avatars; }, get terrain() { return terrain; }, get flora() { return flora; }, get waterfalls() { return waterfalls; }, paint, setLook, goTo, HALF } });

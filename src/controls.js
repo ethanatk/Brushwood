@@ -16,6 +16,8 @@ export class Controls {
     this.eye = 1.7;
     this.paused = false;       // a menu is open: the keys are its, not ours
     this.onChange = () => {};
+    this.solids = null;        // what can't be walked through (game/solids.js)
+    this.jolt = { pitch: 0, yaw: 0 };   // a knock to the view, which settles by itself
 
     canvas.addEventListener('click', () => { if (document.pointerLockElement !== canvas) canvas.requestPointerLock(); });
     document.addEventListener('mousemove', (e) => {
@@ -55,8 +57,21 @@ export class Controls {
     this.apply();
   }
 
+  nudge(pitch, yaw = 0) { this.jolt.pitch += pitch; this.jolt.yaw += yaw; }
+
   apply() {
-    this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
+    this.camera.rotation.set(this.pitch + this.jolt.pitch, this.yaw + this.jolt.yaw, 0, 'YXZ');
+  }
+
+  /** On foot, in steps short enough not to pass through a trunk at a run. Brushing past one slides round it. */
+  walk(p, dt) {
+    this.solids.update(p, dt);
+    const n = Math.max(1, Math.ceil((this.vel.length() * dt) / 0.15)), x = p.x, z = p.z;
+    let hit = false;
+    for (let i = 0; i < n; i++) { p.addScaledVector(this.vel, dt / n); hit = this.solids.push(p) || hit; }
+    if (!hit || dt <= 0) return;
+    const vx = (p.x - x) / dt, vz = (p.z - z) / dt, was = this.vel.length(), now = Math.hypot(vx, vz);
+    this.vel.set(vx, 0, vz).multiplyScalar(now > was ? was / now : 1);       // being pushed out never speeds you up
   }
 
   update(dt) {
@@ -78,7 +93,10 @@ export class Controls {
     const speed = fly ? (shift ? 260 : 45) : (running ? TEST_RUN : WALK);
     this.vel.lerp(want.multiplyScalar(speed), 1 - Math.exp(-dt * (fly ? 3 : 10)));
     const p = this.camera.position;
-    p.addScaledVector(this.vel, dt);
+    if (fly || !this.solids) p.addScaledVector(this.vel, dt);
+    else this.walk(p, dt);
+    const settle = Math.exp(-dt * 11);
+    this.jolt.pitch *= settle; this.jolt.yaw *= settle;
     const ground = this.heightAt(p.x, p.z);
     if (fly) p.y = Math.max(p.y, Math.max(ground, 0) + 1.5);
     else p.y = Math.max(ground, -0.9) + this.eye;      // wade, but don't sink

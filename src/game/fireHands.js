@@ -9,15 +9,15 @@ const REACH = 3.3;                      // m from your feet to the middle of a f
 const WIDE = 0.3;                       // radians: how wide of it you may look
 const TRUNK = 1.5, BOULDER = 2.4;       // m to keep from the middle of these
 export const WHY = {
-  steep: 'Too steep here', wet: 'Too wet here', near: 'Too close to another fire', tree: 'Too close to a tree', rock: 'Too close to a boulder', high: 'Too high up',
+  steep: 'Too steep here', wet: 'Too wet here', near: 'Too close to another fire', tree: 'Too close to a tree', stump: 'Too close to a stump', rock: 'Too close to a boulder', high: 'Too high up',
 };
 const BACK = {                          // what the host says when it's no after all
   ...WHY, full: 'That fire has all the wood it can take', gone: 'That fire is gone', kindling: 'It takes sticks or driftwood to light',
 };
 
 export class FireHands {
-  constructor({ camera, controls, fires, view, pack, ui, island, flora }) {
-    Object.assign(this, { camera, controls, fires, view, pack, ui, island, flora });
+  constructor({ camera, controls, fires, view, pack, ui, island, flora, snags }) {
+    Object.assign(this, { camera, controls, fires, view, pack, ui, island, flora, snags });
     this.placing = null;                // { x, z, rot, no } while choosing a spot
     this.target = null;                 // the fire being looked at
     fires.onBack = (why) => ui.toast(`${BACK[why] ?? 'That didn’t work'}. You have your wood back.`);
@@ -58,7 +58,8 @@ export class FireHands {
       for (let t = 0; t < s.trees.length; t += 6) if (Math.hypot(s.trees[t] - x, s.trees[t + 2] - z) < TRUNK) return 'tree';
       for (let t = 0; t < s.rocks.length; t += 6) if (Math.hypot(s.rocks[t] - x, s.rocks[t + 2] - z) < 0.5 + (BOULDER - 0.5) * s.rocks[t + 3]) return 'rock';
     }
-    return null;
+    const near = this.snags.around(x, z, TRUNK)[0];
+    return near ? (this.snags.felling.down.has(near.id) ? 'stump' : 'tree') : null;
   }
 
   /** E while choosing a spot or looking at a fire. True if it was ours to deal with. */

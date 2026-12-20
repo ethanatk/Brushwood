@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Net } from '../net/net.js';
 
+const CHOP = 0.62, AXE_OUT = 1.6;   // s: what's left of a swing once its stroke is heard of; how long the axe stays in hand
 const TAG_FAR = 220;            // m: names further away than this are hidden
 
 export class Avatars {
@@ -43,6 +44,18 @@ export class Avatars {
     return { root, shirt, legs: [part('legL'), part('legR')], arms: [part('armL'), part('armR')], tag, phase: 0, last: null, speed: 0 };
   }
 
+  /** Player id has struck a tree: show the stroke, with the axe in hand. axe: its model. */
+  chop(id) {
+    const f = this.figures.get(id);
+    if (!f || !this.axe) return;
+    if (!f.axe) {
+      f.axe = this.axe.clone();
+      f.axe.position.set(0, -0.58, 0); f.axe.rotation.set(-1.75, 0, 0);      // in the fist, head forward
+      f.arms[1].add(f.axe);
+    }
+    f.chop = 0; f.axe.visible = true;
+  }
+
   remove(id) {
     const f = this.figures.get(id);
     if (!f) return;
@@ -76,6 +89,12 @@ export class Avatars {
       const k = 1 - Math.exp(-dt * 10);
       f.legs.forEach((l, i) => { l.rotation.x += ((i ? 1 : -1) * Math.sin(f.phase) * swing - l.rotation.x) * k; });
       f.arms.forEach((a, i) => { a.rotation.x += ((i ? -1 : 1) * Math.sin(f.phase) * swing * 0.8 + (walking ? 0 : -0.25) - a.rotation.x) * k; });
+      if (f.chop !== undefined) {               // down with the stroke, then back up over the shoulder
+        f.chop += dt;
+        const u = Math.min(f.chop / CHOP, 1), lift = u < 0.12 ? 2.3 - (1.35 * u) / 0.12 : 0.95 + 1.35 * Math.min(1, (u - 0.12) / 0.6), k2 = f.chop > AXE_OUT - 0.4 ? Math.max(0, (AXE_OUT - f.chop) / 0.4) : 1;
+        f.arms.forEach((a, i) => { a.rotation.x += (lift - a.rotation.x) * k2; a.rotation.z = (i ? -0.22 : 0.3) * k2; });
+        if (f.chop > AXE_OUT) { f.chop = undefined; f.axe.visible = false; f.arms.forEach((a) => { a.rotation.z = 0; }); }
+      }
       // the name, over their head
       v.set(s.x, s.y + 2.05, s.z);
       const d = v.distanceTo(this.camera.position);

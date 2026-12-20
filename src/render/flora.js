@@ -7,9 +7,9 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { atmos } from './atmosphere.js';
 import { patchGround, terrainUniforms } from './terrainMaterial.js';
+import { SPECIES } from '../world/trees.js';
 import { motion, MOTION_VERTEX_PARS, MOTION_FRAGMENT_PARS, MOTION_WRITE, motionVertex } from './motion.js';
 
-const SPECIES = ['fir_a', 'fir_b', 'alder'];
 const SCATTER_TILE = 128, GRASS_TILE = 24;
 const NEAR = 125;                  // full trees within this distance (m)
 const IMP_FAR = 2600;              // impostors out to here
@@ -289,7 +289,8 @@ function matrix(x, y, z, scale, rot) {
 export class Flora {
   constructor(scene, pool) {
     this.scene = scene; this.pool = pool;
-    this.scatter = new Map();       // key → { trees, rocks } | 'asked'
+    this.scatter = new Map();       // key → { trees, dead, rocks } | 'asked' (dead ones: snagView.js)
+    this.version = 0;               // goes up whenever more of it arrives
     this.grassTiles = new Map();
     this.last = new THREE.Vector3(1e9, 0, 0);
     this.lastGrass = new THREE.Vector3(1e9, 0, 0);
@@ -407,12 +408,17 @@ export class Flora {
 
   key(i, j) { return `${i}:${j}`; }
 
-  /** Keep the grass and brush off these spots, [{ x, z }]: where campfires stand. */
-  clear(spots) { this.spots = spots; this.grassDirty = this.brushDirty = this.tallDirty = true; }
+  /** Keep the grass and brush off these spots, [{ x, z, k }]: where campfires stand, and dead trees and
+   *  what they fell on. k: how wide, next to a campfire's. who: whose spots. now: redraw the plants at once. */
+  clear(who, spots, now = true) {
+    (this.spotsOf ??= {})[who] = spots;
+    this.spots = Object.values(this.spotsOf).flat();
+    if (now) this.grassDirty = this.brushDirty = this.tallDirty = true;
+  }
   /** The spots within r of the camera, as a test for one plant: is (x, z) kept clear, `reach` m round each? */
   kept(c, r, reach) {
-    const near = (this.spots ?? []).filter((s) => Math.hypot(s.x - c.x, s.z - c.z) < r + reach), r2 = reach * reach;
-    return near.length ? (x, z) => near.some((s) => (s.x - x) ** 2 + (s.z - z) ** 2 < r2) : () => false;
+    const near = (this.spots ?? []).filter((s) => Math.hypot(s.x - c.x, s.z - c.z) < r + reach);
+    return near.length ? (x, z) => near.some((s) => (s.x - x) ** 2 + (s.z - z) ** 2 < (reach * (s.k ?? 1)) ** 2) : () => false;
   }
 
   /** Have the trees within r of (x, z) arrived? */
@@ -443,7 +449,8 @@ export class Flora {
       this.scatter.set(k, 'asked');
       this.pool.run({ type: 'scatter', x0: i * SCATTER_TILE, z0: j * SCATTER_TILE, size: SCATTER_TILE }, 5 + d / 400).then((r) => {
         if (!r) { this.scatter.delete(k); return; }
-        this.scatter.set(k, { trees: r.trees, rocks: r.rocks, i, j });
+        this.scatter.set(k, { trees: r.trees, dead: r.dead, rocks: r.rocks, i, j });
+        this.version++;
         this.dirty = true;
       });
     }

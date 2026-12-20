@@ -64,9 +64,9 @@ export function takeFirelight(shader) {
 
 /** What stands in the way of the nearest fire's light, drawn all round it into a cube. */
 export class FireShadows {
-  /** stones: the ring's geometry; flora, people(): trunks and boulders, and the other players' figures */
-  constructor(renderer, stones, flora, people) {
-    Object.assign(this, { renderer, flora, people });
+  /** stones: the ring's geometry; flora, snags, people(): trunks and boulders, dead trees, and the other players' figures */
+  constructor(renderer, stones, flora, people, snags) {
+    Object.assign(this, { renderer, flora, people, snags });
     this.target = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType, format: THREE.RedFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false });
     this.eye = new THREE.CubeCamera(0.12, REACH, this.target);
     this.scene = new THREE.Scene();
@@ -100,7 +100,8 @@ export class FireShadows {
     this.near = [];
     const within = (set, geometry, stride, far, most, kind) => {
       const found = [];
-      for (const s of this.flora.scatter.values()) {
+      if (set === 'snags') this.snags.around(x, z, far).forEach((t) => { if (t.look === kind.look && this.snags.felling.down.has(t.id) <= kind.stump) found.push([Math.hypot(t.x - x, t.z - z), t.x, t.y, t.z, t.scale, t.rot]); });
+      else      for (const s of this.flora.scatter.values()) {
         if (s === 'asked') continue;
         const A = s[set];
         for (let t = 0; t < A.length; t += stride) {
@@ -117,6 +118,10 @@ export class FireShadows {
     };
     this.flora.species.forEach((sp, k) => within('trees', sp.bark.geometry, 6, 18, 14, k));
     this.flora.rocks.forEach((r, k) => within('rocks', r.geometry, 6, 14, 10, k));
+    for (let look = 0; look < 3; look++) {
+      within('snags', this.snags.geo[`stump_${look}`], 0, 18, 8, { look, stump: true });
+      within('snags', this.snags.geo[`top_${look}`], 0, 18, 8, { look, stump: false });
+    }
   }
 
   /** fire: the nearest lit one, { light (where its light is), matrix (the ring's), x, z }, or null. */

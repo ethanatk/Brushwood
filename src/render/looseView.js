@@ -11,12 +11,14 @@ const TILE = 32, FAR = 90;      // m
 const NEAR = 10;                // pieces this close are listed for picking up
 const PILE = 3;                 // a dropped stack shows this many at most
 
-function woodMaterial(target) {
+/** Bark and bare wood, coloured by the vertex colours of blender/wood.py and blender/snags.py.
+ *  target: the spot to light up, and how much. more(shader): further changes; key: their name. */
+export function woodMaterial(target, far, key = 'wood', more = () => {}) {
   const m = new THREE.MeshStandardMaterial({ map: tex('bark_albedo', true, true), normalMap: tex('bark_data', false, true), roughness: 0.92 });
   m.onBeforeCompile = (s) => {
     s.uniforms.uTarget = target;
     rgNormals(s);
-    fadeOut(s, FAR);
+    fadeOut(s, far);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 color; uniform vec4 uTarget; varying vec3 vWood; varying float vGlow;')
       .replace('#include <fog_vertex>', `#include <fog_vertex>
@@ -39,8 +41,9 @@ function woodMaterial(target) {
         diffuseColor.rgb = mix(barkC, bareC, smoothstep(0.3, 0.7, wd.g)) * wd.r;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         totalEmissiveRadiance += vGlow * (diffuseColor.rgb * 0.45 + vec3(0.085, 0.058, 0.026));`);
+    more(s);
   };
-  m.customProgramCacheKey = () => 'wood';
+  m.customProgramCacheKey = () => key;
   return m;
 }
 
@@ -63,7 +66,7 @@ export class LooseView {
 
   async load() {
     const glb = await new GLTFLoader().loadAsync('assets/models/wood.glb');
-    this.material = woodMaterial(this.target);
+    this.material = woodMaterial(this.target, FAR);
     this.models = {};                                           // item → its looks, each drawn as instances
     const geo = {};
     glb.scene.traverse((o) => { if (o.isMesh) geo[o.name] = o.geometry; });

@@ -4,6 +4,7 @@ import { createIsland, HALF, TREELINE } from './island.js';
 import { smooth } from './noise.js';
 import { FALL } from './rivers.js';
 import { WOOD_CELL, woodAt } from './wood.js';
+import { DEAD, ROCK_CELL, TREE_CELL, rockAt, slopeAt as slope, treeAt } from './trees.js';
 
 let isl = null;
 
@@ -145,53 +146,29 @@ function tile({ id, x0, z0, size, n }) {
     [heights.buffer, normals.buffer, surf.buffer, wet.buffer, turf.buffer, ...(water ? [level.buffer, low.buffer, flow.buffer, lip.buffer] : [])]);
 }
 
-function slopeAt(x, z, h) {
-  const e = 1.5;
-  const dx = isl.height(x + e, z) - h, dz = isl.height(x, z + e) - h;
-  return 1 - e / Math.sqrt(dx * dx + dz * dz + e * e);   // 1 - normal.y
-}
+const slopeAt = (x, z, h) => slope(isl, x, z, h);
 
-export const SPECIES = ['fir_a', 'fir_b', 'alder'];
-const TREE_CELL = 8, ROCK_CELL = 22;
 
-/** Trees and boulders on a square (the grid of cells is the world's, so squares join seamlessly). */
+/** Trees and boulders on a square (the grid of cells is the world's, so squares join seamlessly).
+ *  trees, rocks: [x, y, z, scale, rot, kind or look]; dead trees, on their own: the same and then [i, j], their name. */
 function scatter({ id, x0, z0, size }) {
-  const { hash } = isl;
-  const trees = [], rocks = [];
-  const i0 = Math.ceil(x0 / TREE_CELL), i1 = Math.ceil((x0 + size) / TREE_CELL);
-  const j0 = Math.ceil(z0 / TREE_CELL), j1 = Math.ceil((z0 + size) / TREE_CELL);
-  for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) {
-    const r = hash(i, j, 201);
-    if (r > 0.92) continue;
-    const x = (i + 0.1 + 0.8 * hash(i, j, 202)) * TREE_CELL, z = (j + 0.1 + 0.8 * hash(i, j, 203)) * TREE_CELL;
-    const s = isl.sample(x, z);
-    if (s.h < 2.5 || s.h > TREELINE + 40 || s.water.depth > -1 || s.water.near < 2 || s.water.spray > 0.1) continue;   // not in the water nor on its brink
-    const { h, forest, m, dry, e } = s;
-    const slope = slopeAt(x, z, h);
-    if (slope > 0.5) continue;
-    const dens = forest * (1 - smooth(0.3, 0.48, slope)) * 0.95 + 0.025 * smooth(8, 60, e) * (1 - smooth(0.2, 0.4, slope));
-    if (r > dens) continue;
-    const kind = h < 170 && m < 0.35 && hash(i, j, 204) < 0.45 * (1.2 - dry) ? 2 : hash(i, j, 205) < 0.55 ? 0 : 1;
-    const high = smooth(TREELINE - 120, TREELINE + 20, h);    // smaller, stunted toward the tree line
-    const scale = (0.7 + 0.55 * hash(i, j, 206)) * (1 - 0.45 * high);
-    trees.push(x, h - 0.15, z, scale, hash(i, j, 207) * 6.2832, kind);
-  }
-  const k0 = Math.ceil(x0 / ROCK_CELL), k1 = Math.ceil((x0 + size) / ROCK_CELL);
-  const l0 = Math.ceil(z0 / ROCK_CELL), l1 = Math.ceil((z0 + size) / ROCK_CELL);
-  for (let j = l0; j < l1; j++) for (let i = k0; i < k1; i++) {
-    const x = (i + hash(i, j, 211)) * ROCK_CELL, z = (j + hash(i, j, 212)) * ROCK_CELL;
-    const s = isl.sample(x, z), h = s.h, bank = s.water.bank;
-    if (h < -1.5) continue;
-    const slope = slopeAt(x, z, h);
-    if (slope > 0.55) continue;                                  // nothing would stay on rock that sheer
-    const p = 0.3 * bank + 0.07 + 0.55 * smooth(0.25, 0.55, slope) + 0.25 * smooth(-1, 3, h) * (1 - smooth(3, 8, h));
-    if (hash(i, j, 213) > p) continue;
-    const scale = 0.35 + 1.4 * hash(i, j, 214) ** 2.2;
-    rocks.push(x, h - 0.25 * scale, z, scale, hash(i, j, 215) * 6.2832, Math.floor(hash(i, j, 216) * 3));
-  }
+  const trees = [], dead = [], rocks = [];
+  const cells = (c, fn) => {
+    for (let j = Math.ceil(z0 / c); j < Math.ceil((z0 + size) / c); j++) for (let i = Math.ceil(x0 / c); i < Math.ceil((x0 + size) / c); i++) fn(i, j);
+  };
+  cells(TREE_CELL, (i, j) => {
+    const t = treeAt(isl, i, j);
+    if (!t) return;
+    if (t.kind === DEAD) dead.push(t.x, t.y, t.z, t.scale, t.rot, t.look, i, j);
+    else trees.push(t.x, t.y, t.z, t.scale, t.rot, t.kind);
+  });
+  cells(ROCK_CELL, (i, j) => {
+    const r = rockAt(isl, i, j);
+    if (r) rocks.push(r.x, r.y, r.z, r.scale, r.rot, r.look);
+  });
   fallRocks(x0, z0, size, rocks);
-  const t = new Float32Array(trees), b = new Float32Array(rocks);
-  postMessage({ type: 'scatter', id, trees: t, rocks: b }, [t.buffer, b.buffer]);
+  const t = new Float32Array(trees), d = new Float32Array(dead), b = new Float32Array(rocks);
+  postMessage({ type: 'scatter', id, trees: t, dead: d, rocks: b }, [t.buffer, d.buffer, b.buffer]);
 }
 
 /** Boulders a waterfall has brought down: round its pool (leaving the outlet open), beside where it
