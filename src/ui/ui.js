@@ -17,7 +17,10 @@
 //   ui.dock({ el, key, … })   a side panel that leaves the game running
 //   ui.toast(text, { icon })  a line that comes and goes
 //   ui.prompt.show({ … })     what a key would do to the thing you're looking at
-//   h, button, key, keys, meter, SlotGrid   the parts
+//   h, button, key, keys, meter, swatches, SlotGrid   the parts
+//
+// A menu may also have   aside: true   to stand at the side and leave the view clear, for things you
+// want to watch change; and   gate: () => bool   asked before its key opens it.
 
 /** Make an element: h('p', { class: 'ui-dim' }, 'text', otherElement). on* are listeners. */
 export function h(tag, props = {}, ...kids) {
@@ -50,8 +53,28 @@ export function meter({ label, value, max }) {
     label && h('span', { class: 'ui-dim' }, label), h('span', { class: 'pips' }, ...Array.from({ length: max }, (_, k) => h('i', { class: k < value ? 'on' : '' }))));
 }
 
+/** A choice of colors: options [{ id: '#rrggbb', name }], and (other: its name) one of the player's own.
+ *  Returns { el, show(color), focus() }. Arrow keys move between them, as in any set of radio buttons. */
+export function swatches({ label, options, other, onPick }) {
+  const name = `sw-${label.replace(/\W/g, '')}`, said = h('span', { class: 'ui-dim', 'aria-hidden': 'true' });
+  const dots = options.map((o) => {
+    const input = h('input', { type: 'radio', name, value: o.id, 'aria-label': o.name, onchange: () => { onPick(o.id); show(o.id); } });
+    return { o, input, el: h('label', { class: 'ui-swatch', title: o.name, style: `--swatch: ${o.id}` }, input) };
+  });
+  const free = other && h('input', { type: 'color', class: 'ui-swatch-any', 'aria-label': other, title: other, oninput: (e) => show(e.target.value), onchange: (e) => onPick(e.target.value) });
+  const el = h('div', {}, h('div', { class: 'ui-swatches', role: 'radiogroup', 'aria-label': label }, ...dots.map((d) => d.el)),
+    h('div', { class: 'ui-row ui-swatch-row' }, said, free && h('label', { class: 'ui-row ui-swatch-other' }, h('span', { class: 'ui-dim' }, other), free)));
+  function show(color) {
+    const is = dots.find((d) => d.o.id === color);
+    dots.forEach((d) => { d.input.checked = d === is; });
+    if (free) free.value = color;
+    said.textContent = is ? is.o.name : 'Your own';
+  }
+  return { el, show, focus: () => (dots.find((d) => d.input.checked) ?? dots[0]).input };
+}
+
 /** Is this key press going into a text field? Then it isn't for the game. */
-export const typing = (e) => e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement;
+export const typing = (e) => (e.target instanceof HTMLInputElement && e.target.type !== 'radio') || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement;
 
 /** Squares holding things, one of them chosen. Click or arrow keys to choose; drag, or Shift and an
  *  arrow, to move. show() takes [{ icon, name, n } | null] and which one is chosen. */
@@ -137,9 +160,9 @@ export class UI {
 
   get busy() { return this.open !== null; }
 
-  menu({ id, title, key: code, build, refresh = () => {}, focus = () => null }) {
+  menu({ id, title, key: code, build, refresh = () => {}, focus = () => null, aside = false, gate = () => true }) {
     const body = h('div', { class: 'ui-body' });
-    const el = h('dialog', { id: `menu-${id}`, class: 'ui-panel ui-menu', 'aria-labelledby': `menu-${id}-title` },
+    const el = h('dialog', { id: `menu-${id}`, class: `ui-panel ui-menu${aside ? ' ui-aside' : ''}`, 'aria-labelledby': `menu-${id}-title` },
       h('header', { class: 'ui-head' }, h('h2', { id: `menu-${id}-title`, class: 'ui-title' }, title),
         button('Close', () => menu.close(), { bare: true, shortcut: 'Esc' })), body);
     const menu = {
@@ -156,7 +179,7 @@ export class UI {
         focus()?.focus();
       },
       close: () => el.close(),
-      toggle: () => (this.open === menu ? menu.close() : menu.show()),
+      toggle: () => { if (this.open === menu) menu.close(); else if (gate()) menu.show(); },
     };
     el.addEventListener('close', () => {                  // however it was closed
       if (this.open !== menu) return;

@@ -36,6 +36,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d141a; fon
 .pack-side .ui-title { font-size: var(--ui-l); }
 .ui-panel .pack-hint { margin-top: var(--ui-3); }
 
+/* the tent */
+.tent-acts { margin-top: var(--ui-2); }
+.tent-acts .ui-button { flex: 1; }
+
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.7); flex: none; }
 
 #tags { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }

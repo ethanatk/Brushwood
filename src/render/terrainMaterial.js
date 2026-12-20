@@ -40,6 +40,8 @@ export async function loadLayerArray(names, suffix, srgb) {
   return t;
 }
 
+export const FLOORS = 4;        // groundsheets the ground makes way for, at most
+export const FLOOR = new THREE.Vector2(0.72, 1.07);      // m, half: a little less than one, so its edge is tucked under
 export const terrainUniforms = {
   tAlb: { value: null },
   tDat: { value: null },
@@ -47,6 +49,8 @@ export const terrainUniforms = {
   uWet: { value: 0 },
   uSnowCover: { value: 0 },
   uScorch: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) },   // campfires nearby (campfireView.js)
+  uFloor: { value: Array.from({ length: FLOORS }, () => new THREE.Matrix4()) },      // into the frames of the tents nearby (tentView.js),
+  uFloors: { value: 0 },                                                            // whose groundsheets lie in place of the ground
   uCanopy: { value: new THREE.Vector2(2200, 2700) },   // distance where far forest turns to canopy colour
 };
 
@@ -318,8 +322,14 @@ export function patchGround(shader, terrain) {
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', `#include <common>
       varying vec4 vSurf; varying vec4 vWet; varying vec3 vWPos; varying vec3 vWNorm; varying float vTurf;
+      ${terrain ? `uniform mat4 uFloor[${FLOORS}]; uniform int uFloors;` : ''}
       ${GROUND_GLSL}`)
     .replace('#include <map_fragment>', `
+      ${terrain ? `for (int i = 0; i < ${FLOORS}; i++) {
+        if (i >= uFloors) break;
+        vec3 q = abs((uFloor[i] * vec4(vWPos, 1.0)).xyz);
+        if (q.x < ${FLOOR.x.toFixed(2)} && q.z < ${FLOOR.y.toFixed(2)} && q.y < 0.5) discard;
+      }` : ''}
       Ground gr = ground(vWPos, normalize(vWNorm), vSurf, vWet, vTurf, length(vWPos - cameraPosition), ${terrain ? '0.0' : '0.25'});
       diffuseColor.rgb = gr.albedo;`)
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gr.rough;')

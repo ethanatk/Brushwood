@@ -9,7 +9,7 @@ const REACH = 3.3;                      // m from your feet to the middle of a f
 const WIDE = 0.3;                       // radians: how wide of it you may look
 const TRUNK = 1.5, BOULDER = 2.4;       // m to keep from the middle of these
 export const WHY = {
-  steep: 'Too steep here', wet: 'Too wet here', near: 'Too close to another fire', tree: 'Too close to a tree', stump: 'Too close to a stump', rock: 'Too close to a boulder', high: 'Too high up',
+  steep: 'Too steep here', wet: 'Too wet here', near: 'Too close to another fire', tent: 'Too close to a tent', tree: 'Too close to a tree', stump: 'Too close to a stump', rock: 'Too close to a boulder', high: 'Too high up',
 };
 const BACK = {                          // what the host says when it's no after all
   ...WHY, full: 'That fire has all the wood it can take', gone: 'That fire is gone', kindling: 'It takes sticks or driftwood to light',

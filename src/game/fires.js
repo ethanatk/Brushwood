@@ -39,9 +39,9 @@ export function kindling(pack, need) {
 
 export class Fires {
   /** net: as for Loose (loose.js). people(): where everyone is (asked of the host only).
-   *  spill(item, n): put down wood that has no room in the pack. */
-  constructor({ island, pack, net, people, spill }) {
-    Object.assign(this, { island, pack, net, people, spill });
+   *  spill(item, n): put down wood that has no room in the pack. nearTent(x, z): would sparks reach one? */
+  constructor({ island, pack, net, people, spill, nearTent = () => false }) {
+    Object.assign(this, { island, pack, net, people, spill, nearTent });
     this.all = new Map();       // 'f3' → { id, x, y, z, rot, fuel, lit, cold (days since it went out), flare }
     this.next = 1;
     this.checkIn = 0;
@@ -63,6 +63,7 @@ export class Fires {
     }
     if (hi - lo > LEVEL) return 'steep';
     for (const f of this.all.values()) if (Math.hypot(f.x - x, f.z - z) < APART) return 'near';
+    if (this.nearTent(x, z)) return 'tent';
     return null;
   }
 

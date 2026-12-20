@@ -14,6 +14,8 @@ export class Controls {
     this.keys = new Set();
     this.vel = new THREE.Vector3();
     this.eye = 1.7;
+    this.kneel = false;        // down on one knee, to drive a peg
+    this.held = null;          // { move(p, want, dt, controls) }: something else has hold of us (a tent, from inside)
     this.paused = false;       // a menu is open: the keys are its, not ours
     this.onChange = () => {};
     this.solids = null;        // what can't be walked through (game/solids.js)
@@ -45,10 +47,11 @@ export class Controls {
   /** Stop where we are while a menu is open. */
   pause(on) { this.paused = on; this.keys.clear(); this.autoRun = false; }
 
-  setMode(m) { this.mode = m; this.vel.set(0, 0, 0); this.onChange(m); }
+  setMode(m) { if (this.held) return; this.mode = m; this.vel.set(0, 0, 0); this.onChange(m); }
 
   /** Put the camera at p, looking toward `at`. */
   place(p, at, mode = this.mode) {
+    this.held = null; this.eye = 1.7;
     this.camera.position.copy(p);
     const d = new THREE.Vector3().subVectors(at, p).normalize();
     this.yaw = Math.atan2(-d.x, -d.z);
@@ -93,13 +96,24 @@ export class Controls {
     const speed = fly ? (shift ? 260 : 45) : (running ? TEST_RUN : WALK);
     this.vel.lerp(want.multiplyScalar(speed), 1 - Math.exp(-dt * (fly ? 3 : 10)));
     const p = this.camera.position;
+    if (this.held) {
+      this.vel.set(0, 0, 0);
+      this.held.move(p, want.clampLength(0, 1), dt, this);
+      this.settle(dt);
+      return;
+    }
+    this.eye += ((this.kneel && !fly ? 1.05 : 1.7) - this.eye) * (1 - Math.exp(-dt * 8));
     if (fly || !this.solids) p.addScaledVector(this.vel, dt);
     else this.walk(p, dt);
-    const settle = Math.exp(-dt * 11);
-    this.jolt.pitch *= settle; this.jolt.yaw *= settle;
     const ground = this.heightAt(p.x, p.z);
     if (fly) p.y = Math.max(p.y, Math.max(ground, 0) + 1.5);
     else p.y = Math.max(ground, -0.9) + this.eye;      // wade, but don't sink
+    this.settle(dt);
+  }
+
+  settle(dt) {
+    const k = Math.exp(-dt * 11);
+    this.jolt.pitch *= k; this.jolt.yaw *= k;
     this.apply();
   }
 }

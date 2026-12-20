@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { atmos } from './atmosphere.js';
 import { MOTION_OUT, MOTION_NONE } from './motion.js';
+import { SHELTER, SHELTER_PARS, shelter } from './tentView.js';
 
 export const PRESETS = {
   'Clear':          { cloud: 0.1,  sunK: 1.0, dark: 1.0,  fog: 0.0001,  fogFalloff: 0.012, haze: 0.000022, wet: 0, wave: 0.8, chop: 0.1, wind: 0.6, rain: 0, snow: 0, snowCover: 0, storm: 0 },
@@ -60,13 +61,13 @@ function makePrecip(scene, count, flakes) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('aSeed', new THREE.BufferAttribute(seed, 4));
-  const u = { uCam: { value: new THREE.Vector3() }, uT: { value: 0 }, uWindK: { value: 1 }, uBox: { value: BOX }, uAmbient: atmos.uAmbient, uSunColor: atmos.uSunColor, uFlash: atmos.uFlash };
+  const u = { uCam: { value: new THREE.Vector3() }, uT: { value: 0 }, uWindK: { value: 1 }, uBox: { value: BOX }, uAmbient: atmos.uAmbient, uSunColor: atmos.uSunColor, uFlash: atmos.uFlash, ...shelter };
   const mat = new THREE.ShaderMaterial({
     uniforms: u, transparent: true, depthWrite: false,
     vertexShader: /* glsl */ `
       #include <common>
       #include <logdepthbuf_pars_vertex>
-      attribute vec4 aSeed; uniform vec3 uCam; uniform float uT, uWindK, uBox; varying float vA;
+      attribute vec4 aSeed; uniform vec3 uCam; uniform float uT, uWindK, uBox; varying float vA; ${SHELTER_PARS}
       void main() {
         float speed = ${flakes ? '1.3 + aSeed.w * 0.8' : '9.0 + aSeed.w * 3.0'};
         vec3 wind = vec3(1.0, 0.0, 0.45) * uWindK * ${flakes ? '0.9' : '1.6'};
@@ -81,6 +82,7 @@ function makePrecip(scene, count, flakes) {
         gl_Position = projectionMatrix * mv;
         ${flakes ? 'gl_PointSize = clamp(38.0 / -mv.z, 1.0, 4.5);' : ''}
         vA = smoothstep(uBox * 0.5, uBox * 0.2, length(p - uCam));
+        ${SHELTER}
         #include <logdepthbuf_vertex>
       }`,
     fragmentShader: /* glsl */ `

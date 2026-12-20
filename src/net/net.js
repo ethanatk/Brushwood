@@ -11,6 +11,7 @@
 // networks need a TURN relay as well; that needs an account somewhere, so it isn't set up yet.
 const ICE = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }];
 const SEND_HZ = 15;
+const MODES = { walk: 0, fly: 1, tent: 2 };      // how someone is getting about
 const DELAY = 0.15;             // s: others are drawn this far in the past, so there's always a next snapshot
 const COLORS = ['#c0392b', '#2e86c1', '#d68910', '#239b56', '#8e44ad', '#16a085', '#cb4335', '#2c3e50', '#b7950b', '#a04000'];
 
@@ -119,6 +120,8 @@ export class Net {
     this.onChange = () => {};
     this.onWelcome = () => {};
     this.onEnded = () => {};
+    this.onJoined = () => {};   // host: (id, key) someone is in; key: how they're known again another time
+    this.onLeft = () => {};     // host: (id)
   }
 
   now() { return performance.now() / 1000; }
@@ -156,13 +159,14 @@ export class Net {
       const used = new Set([...this.players.values()].map((p) => p.color));
       const color = COLORS.find((c) => !used.has(c)) ?? COLORS[this.players.size % COLORS.length];
       const name = String(msg.name || 'Hiker').slice(0, 16);
-      const p = { id, name, color, track: [] };
+      const p = { id, name, color, track: [], key: typeof msg.key === 'string' ? msg.key.slice(0, 64) : null };     // the key stays here: nobody else is told it
       this.players.set(id, p);
       const me = this.game.self();
       link.send({ t: 'welcome', id, color, seed: this.game.seed, time: this.now(), world: this.game.world(), near: me,
         players: [...this.players.values()].map(({ id, name, color }) => ({ id, name, color })), state: this.game.snapshot() });
       this.broadcast({ t: 'joined', id, name, color }, id);
       this.say(`${name} joined.`);
+      this.onJoined(id, p.key);
     } else if (msg.t === 'g' && this.players.has(id)) {
       this.game.answer(id, msg.m);
     } else if (msg.t === 'p' && ch === 'pos') {
@@ -177,6 +181,7 @@ export class Net {
     if (!p) return;
     this.players.delete(id);
     this.broadcast({ t: 'left', id });
+    this.onLeft(id);
     this.say(`${p.name} left.`);
   }
 
@@ -211,7 +216,7 @@ export class Net {
       if (m.type === 'closed') { if (!this.hostLink?.open) this.end('That game has closed.'); }
       else if (m.type === 'signal' && m.from === 'host') {
         if (!this.hostLink) this.hostLink = new Link(this.signal, 'host', false, {
-          open: () => { this.hostLink.send({ t: 'hello', name }); this.say('Connected. Saying hello…'); },
+          open: () => { this.hostLink.send({ t: 'hello', name, key: this.game.key }); this.say('Connected. Saying hello…'); },
           message: (msg) => this.clientMessage(msg),
           close: () => { if (!this.leaving) this.end(this.welcomed ? 'The host has left the game.' : 'Couldn\u2019t connect to that game.'); },
         });
@@ -289,9 +294,9 @@ export class Net {
     const s = this.game.self();
     const r = (v) => Math.round(v * 100) / 100;
     if (this.role === 'client' && this.welcomed) {
-      this.hostLink.send({ t: 'p', x: r(s.x), y: r(s.y), z: r(s.z), yaw: r(s.yaw), m: s.mode === 'fly' ? 1 : 0 }, 'pos');
+      this.hostLink.send({ t: 'p', x: r(s.x), y: r(s.y), z: r(s.z), yaw: r(s.yaw), m: MODES[s.mode] ?? 0 }, 'pos');
     } else if (this.role === 'host' && this.links.size) {
-      const p = [['host', r(s.x), r(s.y), r(s.z), r(s.yaw), s.mode === 'fly' ? 1 : 0]];
+      const p = [['host', r(s.x), r(s.y), r(s.z), r(s.yaw), MODES[s.mode] ?? 0]];
       for (const pl of this.players.values()) {
         const last = pl.track[pl.track.length - 1];
         if (!pl.me && last) p.push([pl.id, last.x, last.y, last.z, last.yaw, last.mode]);

@@ -22,6 +22,9 @@ export const fireUniforms = {
 };
 
 const PARS = /* glsl */ `
+  #ifndef FIRE_SKIN
+    #define FIRE_SKIN 0.05      // m: how close behind its own surface a thing doesn't shade itself
+  #endif
   uniform int uFireCount; uniform vec4 uFireAt[${LIT}]; uniform vec3 uFireColor;
   uniform highp samplerCube uFireShade; uniform float uFireShadeOn, uFireTurn; uniform mat3 uFireToWorld;
   // how much of fire 0's light gets here. The flames are wide, so shadows soften as they lengthen.
@@ -31,12 +34,15 @@ const PARS = /* glsl */ `
     for (int i = 0; i < 6; i++) {
       float r = 0.045 * sqrt((float(i) + 0.5) / 6.0), t = a + float(i) * 2.39996;
       float block = textureCube(uFireShade, dir + (u * cos(t) + v * sin(t)) * r).r;
-      lit += step(d - 0.05 - 0.02 * d, block);
+      lit += step(d - FIRE_SKIN - 0.02 * d, block);
     }
     return lit / 6.0;
   }`;
 
 const LIGHT = /* glsl */ `
+  #ifdef AFTER_SUN              // a material's own say about the sun's light, before the fires add theirs
+    AFTER_SUN
+  #endif
   for (int i = 0; i < ${LIT}; i++) {
     if (i >= uFireCount) break;
     vec3 toFire = uFireAt[i].xyz - geometryPosition;
@@ -64,7 +70,8 @@ export function takeFirelight(shader) {
 
 /** What stands in the way of the nearest fire's light, drawn all round it into a cube. */
 export class FireShadows {
-  /** stones: the ring's geometry; flora, snags, people(): trunks and boulders, dead trees, and the other players' figures */
+  /** stones: the ring's geometry; flora, snags, people(): trunks and boulders, dead trees, and whatever moves (the other
+   *  players' figures, the canvas of tents) */
   constructor(renderer, stones, flora, people, snags) {
     Object.assign(this, { renderer, flora, people, snags });
     this.target = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType, format: THREE.RedFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false });

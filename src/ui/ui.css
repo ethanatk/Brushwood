@@ -56,6 +56,10 @@ dialog.ui-menu::backdrop { background: rgb(12 20 18 / 0.5); }
   @keyframes ui-rise { from { opacity: 0; transform: translateY(10px); } }
 }
 
+/* a menu about something you'll want to watch while it's open: at the side, with the view left clear */
+dialog.ui-menu.ui-aside { margin: auto var(--ui-edge) auto auto; width: 330px; }
+dialog.ui-menu.ui-aside::backdrop { background: none; }
+
 /* ---------------------------------------------------------------- buttons, keys, fields */
 .ui-button {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--ui-2); min-height: 32px; padding: 4px 12px;
@@ -85,6 +89,17 @@ dialog.ui-menu::backdrop { background: rgb(12 20 18 / 0.5); }
 }
 .ui-code { font-size: var(--ui-l); letter-spacing: 0.14em; font-variant-numeric: tabular-nums; }
 .ui-button:focus-visible, .ui-field:focus-visible, .ui-slot:focus-visible { outline: 2px solid var(--ui-sun); outline-offset: 2px; }
+
+/* a choice of colors */
+.ui-swatches { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--ui-2); }
+.ui-swatch { position: relative; display: block; height: 40px; background: var(--swatch); border: 1px solid var(--ui-ink); border-radius: 3px; cursor: pointer; }
+.ui-swatch input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.ui-swatch:has(:checked) { box-shadow: 0 0 0 2px var(--ui-ground), 0 0 0 4px var(--ui-sun); }
+.ui-swatch:has(:focus-visible) { outline: 2px solid var(--ui-paper); outline-offset: 5px; }
+.ui-swatch-row { justify-content: space-between; margin-top: var(--ui-3); min-height: 32px; }
+.ui-swatch-other { cursor: pointer; }
+.ui-swatch-any { width: 44px; height: 30px; padding: 2px; background: var(--ui-ink); border: 1px solid var(--ui-line); border-radius: 3px; cursor: pointer; }
+.ui-swatch-any:focus-visible { outline: 2px solid var(--ui-sun); outline-offset: 2px; }
 
 /* ---------------------------------------------------------------- slots: a grid of things */
 .ui-slots { display: grid; grid-template-columns: repeat(var(--cols, 4), var(--ui-slot)); gap: 6px; }

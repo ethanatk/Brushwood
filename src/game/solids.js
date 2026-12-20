@@ -1,5 +1,6 @@
-// What you can't walk through: trunks (the living and the dead), stumps, boulders and campfires.
-// Everything is round, seen from above; a boulder is as wide in each direction as its model is.
+// What you can't walk through: trunks (the living and the dead), stumps, boulders, campfires and tents.
+// Everything is round, seen from above, but for tents, which are oblong; a boulder is as wide in each
+// direction as its model is.
 import { CUT, SNAGS, trunk } from '../world/trees.js';
 import { RING } from './fires.js';
 
@@ -23,9 +24,10 @@ export function outline(geometry) {
 }
 
 export class Solids {
-  /** flora: trees and boulders as they arrive; snags: the dead trees' view; boulders: outline() of each */
-  constructor({ flora, snags, felling, fires, island, boulders }) {
-    Object.assign(this, { flora, snags, felling, fires, island, boulders });
+  /** flora: trees and boulders as they arrive; snags: the dead trees' view; boulders: outline() of each;
+   *  walls(): oblong things, [{ x, z, r, rot, hw, hl }] (half width, half length along rot) */
+  constructor({ flora, snags, felling, fires, island, boulders, walls }) {
+    Object.assign(this, { flora, snags, felling, fires, island, boulders, walls });
     this.near = []; this.at = { x: 1e9, z: 0 }; this.age = 0;
   }
 
@@ -44,6 +46,7 @@ export class Solids {
       }
     }
     for (const t of this.snags.around(x, z, AROUND)) if (!this.felling.down.has(t.id) || CUT * t.scale > STEP) out.push({ x: t.x, z: t.z, r: SNAGS[t.look].radius * 1.05 * t.scale });
+    for (const w of this.walls()) if (close(w.x, w.z)) out.push(w);
     for (const f of this.fires.all.values()) if (close(f.x, f.z)) out.push({ x: f.x, z: f.z, r: RING - 0.12 });
   }
 
@@ -60,12 +63,29 @@ export class Solids {
     if (this.age > 0.5 || Math.hypot(p.x - this.at.x, p.z - this.at.z) > 5) { this.age = 0; this.gather(p.x, p.z); }
   }
 
+  /** Out of an oblong by its nearest side, or round its corner. */
+  wall(p, o) {
+    const s = Math.sin(o.rot), c = Math.cos(o.rot), dx = p.x - o.x, dz = p.z - o.z;
+    let a = dx * c - dz * s, b = dx * s + dz * c;
+    const ea = Math.abs(a) - o.hw, eb = Math.abs(b) - o.hl;
+    if (ea > 0 && eb > 0) {
+      const d = Math.hypot(ea, eb);
+      if (d >= BODY) return false;
+      a = Math.sign(a) * (o.hw + (ea / d) * BODY); b = Math.sign(b) * (o.hl + (eb / d) * BODY);
+    } else if (ea >= BODY || eb >= BODY) return false;
+    else if (ea > eb) a = (Math.sign(a) || 1) * (o.hw + BODY);
+    else b = (Math.sign(b) || 1) * (o.hl + BODY);
+    p.x = o.x + a * c + b * s; p.z = o.z - a * s + b * c;
+    return true;
+  }
+
   /** Move p out of anything it is inside. True if it was. */
   push(p) {
     let hit = false;
     for (let pass = 0; pass < 2; pass++) for (const o of this.near) {
       const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz);
       if (d > o.r + BODY) continue;
+      if (o.hl) { hit = this.wall(p, o) || hit; continue; }
       const r = this.wide(o, dx, dz) + BODY;
       if (d >= r) continue;
       hit = true;

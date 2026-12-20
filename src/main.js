@@ -26,6 +26,7 @@ import { Net } from './net/net.js';
 import { Avatars } from './render/avatars.js';
 import { LooseView } from './render/looseView.js';
 import { SnagView } from './render/snagView.js';
+import { TentView } from './render/tentView.js';
 import { CampfireView } from './render/campfireView.js';
 import { FireShadows, takeFirelight } from './render/fireLight.js';
 import { FirePass } from './render/firePass.js';
@@ -34,6 +35,8 @@ import { Loose } from './game/loose.js';
 import { Fires } from './game/fires.js';
 import { Felling } from './game/felling.js';
 import { Solids, outline } from './game/solids.js';
+import { STEPS, Tents } from './game/tents.js';
+import { TentHands } from './game/tentHands.js';
 import { Axe } from './game/axe.js';
 import { Interact } from './game/interact.js';
 import { FireHands } from './game/fireHands.js';
@@ -177,14 +180,22 @@ const people = () => [camera.position, ...[...net.players.values()].filter((p) =
 /** The line to the host for one part of the game: its messages go out marked with its name (see `parts`). */
 const lineFor = (part) => ({ request: (m) => net.request({ in: part, m }), event: (m, to) => net.event({ in: part, m }, to) });
 const loose = new Loose({ island, pack, people, net: lineFor('ground') });
-const fires = new Fires({ island, pack, people, net: lineFor('fires'), spill: (item, n) => loose.net.request({ t: 'drop', item, n, ...loose.spot() }) });
-const felling = new Felling({ island, people, net: lineFor('trees'), fires: () => fires.all.values(), lay: (item, x, z, rot) => loose.answer('host', { t: 'drop', item, n: 1, x, z, rot }) });
-const parts = { ground: loose, fires, trees: felling };     // everything the host decides about: answer, apply, snapshot, restore
+/** A long random name this browser goes by, so a host knows whose tent is whose when someone comes back. */
+const playerKey = localStorage.getItem('camping.key') ?? crypto.randomUUID();
+localStorage.setItem('camping.key', playerKey);
+const tents = new Tents({
+  island, net: lineFor('tents'), me: () => net.myId ?? 'host', fires: () => fires.all.values(),
+  nameOf: (id) => net.players.get(id)?.name, keyOf: (id) => (id === 'host' ? playerKey : net.players.get(id)?.key ?? null),
+});
+const fires = new Fires({ island, pack, people, net: lineFor('fires'), nearTent: (x, z) => tents.nearFire(x, z), spill: (item, n) => loose.net.request({ t: 'drop', item, n, ...loose.spot() }) });
+const felling = new Felling({ island, people, net: lineFor('trees'), fires: () => [...fires.all.values(), ...tents.spots()], lay: (item, x, z, rot) => loose.answer('host', { t: 'drop', item, n: 1, x, z, rot }) });
+const parts = { ground: loose, fires, trees: felling, tents };     // everything the host decides about: answer, apply, snapshot, restore
 const looseView = new LooseView(scene, pool, loose);
 const fireView = new CampfireView(scene, fires, island);
+const tentView = new TentView(scene, tents, island, shadowed);
 firePass.view = fireView;
 let fireShadows;
-let hands, axe, snagView;
+let hands, axe, snagView, tentHands;
 
 async function start() {
   say('Loading textures made in Blender…');
@@ -245,12 +256,21 @@ async function start() {
   await fireView.load();
   shadowed(fireView.material);
   shadowed(fireView.ghostMaterial);
-  fireShadows = new FireShadows(renderer, fireView.stones, flora, () => [...avatars.figures.values()].map((f) => f.root), snagView);
-  // plants and loose wood make way for a fire
-  fireView.onMoved = (all) => { flora.clear('fires', all); looseView.clear(all); };
+  say('Packing the tent made in Blender…');
+  await tentView.load();
+  fireShadows = new FireShadows(renderer, fireView.stones, flora, () => [...[...avatars.figures.values()].map((f) => f.root), ...tentView.casters()], snagView);
+  // plants and loose wood make way for a fire, and for a tent
+  let pitched = [];
+  const bare = () => looseView.clear([...fires.all.values(), ...pitched]);
+  fireView.onMoved = (all) => { flora.clear('fires', all); bare(); };
+  tentView.onMoved = (all) => { pitched = tents.spots(all); flora.clear('tents', pitched); bare(); };
+  tentView.bodies = () => [...(tentHands.inside ? [camera.position] : []), ...[...avatars.figures.values()].map((f) => f.root.position)];
   const fire = new FireHands({ camera, controls, fires, view: fireView, pack, ui, island, flora, snags: snagView });
-  hands = new Interact({ camera, canvas, controls, loose, view: looseView, pack, ui, island, fire, axe });
-  controls.solids = new Solids({ flora, snags: snagView, felling, fires, island, boulders: flora.rocks.map((r) => outline(r.geometry)) });
+  tentHands = new TentHands({ camera, controls, tents, view: tentView, ui, island, axe });
+  tentView.onEvent = (e, t) => { tentHands.heard(e, t); if (e.t === 'hit' && STEPS[e.step].kind !== 'pole' && net.players.get(e.by) && !net.players.get(e.by).me) avatars.chop(e.by); };
+  tentView.onSync = () => { if (ui.open === tentHands.menu) tentHands.menu.refresh(); };
+  hands = new Interact({ camera, canvas, controls, loose, view: looseView, pack, ui, island, fire, axe, tent: tentHands });
+  controls.solids = new Solids({ flora, snags: snagView, felling, fires, island, boulders: flora.rocks.map((r) => outline(r.geometry)), walls: () => TentHands.walls(tents) });
   packView({ ui, pack, drop: (slot, n) => hands.drop(slot, n) });
 
   say('Finding viewpoints…');
@@ -265,8 +285,8 @@ async function start() {
 // ---------------------------------------------------------------- playing together
 let avatars;
 const net = new Net({
-  seed: SEED,
-  self: () => { const p = camera.position; return { x: p.x, y: p.y - controls.eye, z: p.z, yaw: controls.yaw, mode: controls.mode }; },
+  seed: SEED, key: playerKey,
+  self: () => { const p = camera.position; return { x: p.x, y: p.y - controls.eye, z: p.z, yaw: controls.yaw, mode: controls.held ? 'tent' : controls.mode }; },
   world: () => ({ hour: state.hour, timeRuns: state.timeRuns, dayMinutes: state.dayMinutes, weather: state.weather }),
   setWorld: (w) => {
     state.hour = w.hour; state.timeRuns = w.timeRuns; state.dayMinutes = w.dayMinutes;
@@ -278,6 +298,9 @@ const net = new Net({
   snapshot: () => Object.fromEntries(Object.entries(parts).map(([k, p]) => [k, p.snapshot()])),
   restore: (s) => { for (const [k, p] of Object.entries(parts)) p.restore(s && s[k]); },
 });
+
+net.onJoined = (id, key) => tents.arrived(id, key);
+net.onLeft = (id) => tents.departed(id);
 
 // on its own timer, not the drawing loop: a tab in the background stops drawing, and a host
 // there would stop passing everyone's positions on
@@ -427,7 +450,7 @@ function buildPanel() {
   q.close();
 }
 const help = document.getElementById('help');
-help.append(keys([[['E'], 'Pick up, or chop'], [['B'], 'Build a fire'], [['I'], 'Pack'], [['N'], 'Play together'], [['K'], 'All controls'], [['H'], 'Hide this']]));
+help.append(keys([[['E'], 'Pick up, or chop'], [['B'], 'Build a fire'], [['T'], 'Tent'], [['I'], 'Pack'], [['N'], 'Play together'], [['K'], 'All controls'], [['H'], 'Hide this']]));
 ui.menu({
   id: 'controls', title: 'Controls', key: 'KeyK',
   build: (body) => {
@@ -437,6 +460,7 @@ ui.menu({
     part('Gathering', [[['E'], 'Pick up; hold to keep going'], [['Q'], 'Drop one'], [['Shift', 'Q'], 'Drop the whole stack'], [['1–8'], 'Choose a slot'], [['Wheel'], 'Next slot'], [['I'], 'Open your pack']]);
     part('Dead trees', [[['E'], 'Chop; hold to keep going']]);
     part('Campfires', [[['B'], 'Choose a spot; again to stop'], [['E'], 'Build it there'], [['E'], 'At a fire: put wood on']]);
+    part('Your tent', [[['T'], 'Choose a spot; again to stop'], [['E'], 'Lay it out, then do each job; hold to hammer'], [['E'], 'At the door: crawl in or out'], [['T'], 'Once it’s laid out: color, door, pack up']]);
     part('The game', [[['N'], 'Play together'], [['P'], 'Painted look'], [['H'], 'Hide the keys and sliders'], [['K'], 'This list'], [['Esc'], 'Let go of the mouse']]);
   },
 });
@@ -492,6 +516,7 @@ function frame(dt) {
   looseView.update(camera);
   snagView.update(camera, time, dt);
   if (snagView.thump > 0.02) controls.nudge((Math.random() - 0.5) * 0.012 * snagView.thump, (Math.random() - 0.5) * 0.008 * snagView.thump);
+  tentView.update(camera, time, dt, w.wind, renderer.toneMappingExposure);
   fireView.update(camera, time, dt, state.dayMinutes, w.rain, renderer.toneMappingExposure, atmos.uNight.value);
   fireShadows.update(fireView.lit[0]?.size > 0.05 ? fireView.lit[0] : null, camera, time);
   firePass.update(w.wind, renderer.toneMappingExposure, atmos.uNight.value);
@@ -542,4 +567,4 @@ function bench(n = 40) {
 function play(s) { for (let i = 0; i < s * 30; i++) { if (started) for (const p of Object.values(parts)) p.update(1 / 30, state.dayMinutes, net.role !== 'client'); frame(1 / 30); } }
 
 // for checking from the console
-Object.assign(window, { app: { bench, play, shadowTurns, csm, lighting, renderer, scene, camera, composer, atmosPass, taa, controls, state, weather, island, net, ui, pack, loose, fires, felling, looseView, get snagView() { return snagView; }, get axe() { return axe; }, fireView, firePass, get fireShadows() { return fireShadows; }, get hands() { return hands; }, get avatars() { return avatars; }, get terrain() { return terrain; }, get flora() { return flora; }, get waterfalls() { return waterfalls; }, paint, setLook, goTo, HALF } });
+Object.assign(window, { app: { bench, play, shadowTurns, csm, lighting, renderer, scene, camera, composer, atmosPass, taa, controls, state, weather, island, net, ui, pack, loose, fires, felling, tents, tentView, get tentHands() { return tentHands; }, looseView, get snagView() { return snagView; }, get axe() { return axe; }, fireView, firePass, get fireShadows() { return fireShadows; }, get hands() { return hands; }, get avatars() { return avatars; }, get terrain() { return terrain; }, get flora() { return flora; }, get waterfalls() { return waterfalls; }, paint, setLook, goTo, HALF } });

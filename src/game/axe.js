@@ -1,6 +1,7 @@
 // The player's axe: which dead tree they're facing, the swing, and the axe as they see it in their hands.
 // Everyone carries one; it takes no room in the pack. E swings (hold to keep going). The stroke reaches
-// the tree partway through the swing, and that is when the host is asked (felling.js).
+// the tree partway through the swing, and that is when the host is asked (felling.js). Its blunt back also
+// drives tent pegs, kneeling (tentHands.js): hammer().
 import * as THREE from 'three';
 import { CUT, SNAGS } from '../world/trees.js';
 import { meter } from '../ui/ui.js';
@@ -23,6 +24,14 @@ const POSE = {
   back: pose([0.36, -0.2, -0.56], [0.72, 0.66, 0.05], [-0.45, 0.2, -0.9]),
   hit: pose([0.24, -0.43, -0.62], HIT, [-0.9, -0.3, 0.2]),         // the hand moves so that the edge meets the cut
 };
+/** Driving a peg: how far the handle is tipped up from level, and how far the hand is (m up, m back) from where it is as the blow lands. */
+const DRIVE = { poised: [0.75, 0.10, 0.03], raised: [1.65, 0.34, 0.06], tap: [-0.06, 0, 0] };
+for (const k in DRIVE) POSE[k] = [V(0, 0, 0), new THREE.Quaternion()];
+/** The sleeves as modeled (blender/snags.py): where each wrist is, and which way the arm runs back from it; and the shoulders they should run to. */
+const ARMS = [
+  { wrist: V(-0.014, -0.085, 0.046), back: V(-0.34, -0.42, 0.8).normalize(), shoulder: V(-0.19, -0.34, 0.12) },
+  { wrist: V(0.014, 0.13, 0.013), back: V(0.3, -0.36, 0.85).normalize(), shoulder: V(0.21, -0.34, 0.12) },
+];
 const HEAD = 0.49;              // m from the hand to the head
 const ease = (t) => t * t * (3 - 2 * t);
 
@@ -38,7 +47,34 @@ export class Axe {
   }
 
   /** model: the axe and the hands on it. */
-  give(model) { this.model = model; this.model.visible = false; this.camera.add(model); }
+  give(model) {
+    this.model = model; model.visible = false; this.camera.add(model);
+    // the points of each sleeve, to be turned toward the shoulder: [index, how far along it, the rest of the way from its axis, its normal]
+    const hands = model.getObjectByName('hands'), P = hands.geometry.attributes.position, N = hands.geometry.attributes.normal, p = V(0, 0, 0);
+    hands.frustumCulled = false;
+    this.sleeves = ARMS.map((a) => {
+      const own = [];
+      for (let i = 0; i < P.count; i++) {
+        const along = p.fromBufferAttribute(P, i).sub(a.wrist).dot(a.back), off = p.clone().addScaledVector(a.back, -along);
+        if (along > 0.04 && off.length() < 0.065) own.push([i, along, off, V(0, 0, 0).fromBufferAttribute(N, i)]);
+      }
+      return { ...a, own, P, N };
+    });
+  }
+
+  /** Run the sleeves back from the wrists to the shoulders, however the axe is held. */
+  reach() {
+    const m = this.model, inv = m.quaternion.clone().invert(), q = new THREE.Quaternion(), v = V(0, 0, 0);
+    for (const { wrist, back, shoulder, own, P, N } of this.sleeves) {
+      const way = shoulder.clone().sub(m.position).applyQuaternion(inv).sub(wrist), far = way.length();
+      q.setFromUnitVectors(back, way.normalize());
+      for (const [i, along, off, n] of own) {
+        v.copy(off).applyQuaternion(q).add(wrist).addScaledVector(way, along > 0.3 ? Math.max(along, far) : along); P.setXYZ(i, v.x, v.y, v.z);
+        v.copy(n).applyQuaternion(q); N.setXYZ(i, v.x, v.y, v.z);
+      }
+      P.needsUpdate = N.needsUpdate = true;
+    }
+  }
 
   /** The dead tree in front of the player, within reach: { tree, off } (off: radians from the middle of the view), or null. */
   find(look) {
@@ -59,7 +95,13 @@ export class Axe {
   /** E at a dead tree. */
   swing() {
     if (this.t < SWING || !this.target) return;
-    this.t = 0; this.aim = this.target; this.landed = false;
+    this.t = 0; this.aim = this.target; this.peg = null; this.landed = false;
+  }
+
+  /** Strike down on a peg whose head is at `at`, in the world; strike() when the blow lands. */
+  hammer(at, strike) {
+    if (this.t < SWING) return;
+    this.t = 0; this.aim = null; this.peg = { at, strike }; this.landed = false;
   }
 
   says(t) {
@@ -82,13 +124,31 @@ export class Axe {
     POSE.hit[0].x += 0.06;                                  // the edge, not the eye, is what touches
   }
 
+  /** The same, onto a peg: the handle level and the blunt back of the head straight down on it, whichever way we're looking.
+   *  One too far off is struck nearer, along the way to it. */
+  aimTap(at) {
+    const c = this.camera.position, inv = this.camera.quaternion.clone().invert(), up = V(0, 1, 0);
+    const head = this.look.copy(at).sub(c); head.multiplyScalar(Math.min(1, 1.55 / head.length())).add(c); head.y += 0.05;
+    const fore = V(head.x - c.x, 0, head.z - c.z).normalize(), side = V(-fore.z, 0, fore.x);
+    fore.addScaledVector(side, -0.35).normalize();          // from the right hand
+    const hand = head.addScaledVector(fore, -HEAD);
+    for (const k in DRIVE) {
+      const [tip, lift, pull] = DRIVE[k], co = Math.cos(tip), si = Math.sin(tip);
+      const y = fore.clone().multiplyScalar(co).addScaledVector(up, si), z = fore.clone().multiplyScalar(si).addScaledVector(up, -co);
+      POSE[k][0].copy(hand).addScaledVector(up, lift).addScaledVector(fore, -pull).sub(c).applyQuaternion(inv);
+      POSE[k][1].setFromRotationMatrix(new THREE.Matrix4().makeBasis(y.clone().cross(z), y, z)).premultiply(inv);
+    }
+  }
+
   update(dt) {
+    this.controls.kneel = this.peg !== null && this.hold > 0.35;
     if (this.t < SWING) {
-      this.t += dt; this.hold = 1.2;
+      this.t += dt * (this.peg ? 1.25 : 1); this.hold = 1.2;
       if (!this.landed && this.t >= LANDS) {
         this.landed = true;
+        if (this.peg) { this.peg.strike(); this.controls.nudge(-0.01); }
         const c = this.camera.position, t = this.aim;
-        if (this.felling.find(t.id) && Math.hypot(t.x - c.x, t.z - c.z) < REACH + 1) { this.felling.chop(t.id, c.x, c.z); this.controls.nudge(-0.012, 0.006); }
+        if (t && this.felling.find(t.id) && Math.hypot(t.x - c.x, t.z - c.z) < REACH + 1) { this.felling.chop(t.id, c.x, c.z); this.controls.nudge(-0.012, 0.006); }
       }
     }
     if (this.target) this.hold = Math.max(this.hold, 0.25);
@@ -98,14 +158,18 @@ export class Axe {
     if (!m) return;
     m.visible = this.out > 0.02;
     if (!m.visible) return;
-    const [p, q] = POSE.ready, s = this.t;
-    if (s < SWING) this.aimHit(this.aim);
+    if (this.target && this.t >= SWING) this.peg = null;
+    if (this.peg) this.aimTap(this.peg.at);
+    const [p, q] = this.peg ? POSE.poised : POSE.ready, s = this.t;
+    const back = this.peg ? 'raised' : 'back', hit = this.peg ? 'tap' : 'hit';
+    if (s < SWING && !this.peg) this.aimHit(this.aim);
     m.position.copy(p); m.quaternion.copy(q);
     const to = (k, w) => { m.position.lerp(POSE[k][0], w); m.quaternion.slerp(POSE[k][1], w); };
-    if (s < 0.2) to('back', ease(s / 0.2));
-    else if (s < LANDS) { to('back', 1); to('hit', ((s - 0.2) / (LANDS - 0.2)) ** 2); }
-    else if (s < 0.46) to('hit', 1);                        // bites, and sticks a moment
-    else if (s < SWING) to('hit', 1 - ease((s - 0.46) / (SWING - 0.46)));
+    if (s < 0.2) to(back, ease(s / 0.2));
+    else if (s < LANDS) { to(back, 1); to(hit, ((s - 0.2) / (LANDS - 0.2)) ** 2); }
+    else if (s < 0.46) to(hit, 1);                        // bites, and sticks a moment
+    else if (s < SWING) to(hit, 1 - ease((s - 0.46) / (SWING - 0.46)));
     to('away', 1 - ease(Math.min(this.out, 1)));
+    this.reach();
   }
 }

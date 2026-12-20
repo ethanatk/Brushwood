@@ -76,7 +76,7 @@ export class Avatars {
       let f = this.figures.get(p.id);
       if (!f) { f = this.make(p); this.figures.set(p.id, f); }
       f.root.position.set(s.x, s.y, s.z);
-      f.root.rotation.y = s.yaw;
+      f.root.rotation.set(0, s.yaw, 0, 'YXZ');
       // how fast they're going, smoothed, drives the stride
       if (f.last && dt > 0) {
         const sp = Math.hypot(s.x - f.last.x, s.z - f.last.z) / dt;
@@ -95,8 +95,19 @@ export class Avatars {
         f.arms.forEach((a, i) => { a.rotation.x += (lift - a.rotation.x) * k2; a.rotation.z = (i ? -0.22 : 0.3) * k2; });
         if (f.chop > AXE_OUT) { f.chop = undefined; f.axe.visible = false; f.arms.forEach((a) => { a.rotation.z = 0; }); }
       }
+      const tent = s.mode === 2;                  // in their tent: sitting, or on hands and knees through the door; and hunched a little smaller, to clear the canvas
+      f.hunch = (f.hunch ?? 1) + ((tent ? 0.86 : 1) - (f.hunch ?? 1)) * (1 - Math.exp(-dt * 5));
+      f.root.scale.setScalar(f.hunch);
+      if (tent) {
+        f.crawl = (f.crawl ?? 1) + ((f.speed > 0.3 ? 1 : 0) - (f.crawl ?? 1)) * (1 - Math.exp(-dt * 6));
+        const c = f.crawl;
+        f.root.position.y += (-0.78 * (1 - c) - 0.18 * c) * f.hunch;
+        f.root.rotation.x = -1.25 * c;
+        f.legs.forEach((l, i) => { l.rotation.x = 1.5 * (1 - c) + c * (0.35 + 0.3 * Math.sin(f.phase + i * 3.14)); });
+        f.arms.forEach((a, i) => { a.rotation.x = 0.75 * (1 - c) + c * (1.35 - 0.3 * Math.sin(f.phase + i * 3.14)); });
+      } else f.crawl = undefined;
       // the name, over their head
-      v.set(s.x, s.y + 2.05, s.z);
+      v.set(s.x, s.y + (tent ? 1.5 : 2.05), s.z);
       const d = v.distanceTo(this.camera.position);
       v.project(this.camera);
       const show = v.z < 1 && d < TAG_FAR && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1;
