@@ -20,6 +20,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d141a; fon
 
 .lil-gui.root { --font-size: 12px; --widget-height: 22px; }
 
+/* the map and compass: a dial in the corner the sliders leave free. --map: its width (src/ui/minimap.js) */
+#map { left: auto; right: var(--ui-edge); bottom: var(--ui-edge); width: auto; padding: 0; border-radius: 50%; outline: 0; }
+#map canvas { display: block; }
+body:has(#map:not([hidden])) .lil-gui.root { max-height: calc(100% - var(--map) - 2 * var(--ui-edge)); }
+@media (max-width: 1000px) { body:has(#map:not([hidden])) .lil-gui.root { max-height: calc(100% - var(--map) - 70px - 2 * var(--ui-edge)); } }     /* the map stands above the bar there (ui.css) */
+
 /* play together */
 #net { top: 64px; }
 #net-host { margin-top: var(--ui-3); }

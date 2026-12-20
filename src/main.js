@@ -35,13 +35,14 @@ import { Loose } from './game/loose.js';
 import { Fires } from './game/fires.js';
 import { Felling } from './game/felling.js';
 import { Solids, outline } from './game/solids.js';
-import { STEPS, Tents } from './game/tents.js';
+import { STEPS, Tents, isUp } from './game/tents.js';
 import { TentHands } from './game/tentHands.js';
 import { Axe } from './game/axe.js';
 import { Interact } from './game/interact.js';
 import { FireHands } from './game/fireHands.js';
 import { UI, h, keys } from './ui/ui.js';
 import { packView } from './ui/packView.js';
+import { Minimap } from './ui/minimap.js';
 
 const params = new URLSearchParams(location.search);
 const SEED = Number(params.get('seed') ?? 1701);
@@ -282,6 +283,18 @@ async function start() {
   requestAnimationFrame(loop);
 }
 
+// ---------------------------------------------------------------- the map
+/** What the map shows, the most important last: cold fires, lit ones, tents (yours after the rest), then friends. */
+function onTheMap() {
+  const mine = tents.mine, burning = [...fires.all.values()].sort((a, b) => a.lit - b.lit), t = net.renderTime();
+  return [
+    ...burning.map((f) => ({ kind: 'fire', x: f.x, z: f.z, lit: f.lit })),
+    ...[...tents.all.values()].sort((a, b) => (a === mine) - (b === mine)).map((o) => ({ kind: 'tent', x: o.x, z: o.z, color: o.color, up: isUp(o), mine: o === mine })),
+    ...[...net.players.values()].filter((p) => !p.me && p.track.length).map((p) => { const s = Net.sample(p.track, t); return { kind: 'player', x: s.x, z: s.z, color: p.color }; }),
+  ];
+}
+const minimap = new Minimap({ ui, pool, me: () => ({ x: camera.position.x, z: camera.position.z, yaw: controls.yaw }), marks: onTheMap });
+
 // ---------------------------------------------------------------- playing together
 let avatars;
 const net = new Net({
@@ -450,7 +463,7 @@ function buildPanel() {
   q.close();
 }
 const help = document.getElementById('help');
-help.append(keys([[['E'], 'Pick up, or chop'], [['B'], 'Build a fire'], [['T'], 'Tent'], [['I'], 'Pack'], [['N'], 'Play together'], [['K'], 'All controls'], [['H'], 'Hide this']]));
+help.append(keys([[['E'], 'Pick up, or chop'], [['B'], 'Build a fire'], [['T'], 'Tent'], [['I'], 'Pack'], [['M'], 'Map and compass'], [['N'], 'Play together'], [['K'], 'All controls'], [['H'], 'Hide this']]));
 ui.menu({
   id: 'controls', title: 'Controls', key: 'KeyK',
   build: (body) => {
@@ -461,6 +474,7 @@ ui.menu({
     part('Dead trees', [[['E'], 'Chop; hold to keep going']]);
     part('Campfires', [[['B'], 'Choose a spot; again to stop'], [['E'], 'Build it there'], [['E'], 'At a fire: put wood on']]);
     part('Your tent', [[['T'], 'Choose a spot; again to stop'], [['E'], 'Lay it out, then do each job; hold to hammer'], [['E'], 'At the door: crawl in or out'], [['T'], 'Once it’s laid out: color, door, pack up']]);
+    part('The map', [[['M'], 'Show or hide it'], [['+', '−'], 'Closer, or more of the island']]);
     part('The game', [[['N'], 'Play together'], [['P'], 'Painted look'], [['H'], 'Hide the keys and sliders'], [['K'], 'This list'], [['Esc'], 'Let go of the mouse']]);
   },
 });
@@ -524,6 +538,7 @@ function frame(dt) {
   hands.update(time);
   axe.update(dt);
   ocean.update(camera);
+  if (started) minimap.update();
   updateShadows();
   taa.begin(time);
   composer.render(dt);
@@ -567,4 +582,4 @@ function bench(n = 40) {
 function play(s) { for (let i = 0; i < s * 30; i++) { if (started) for (const p of Object.values(parts)) p.update(1 / 30, state.dayMinutes, net.role !== 'client'); frame(1 / 30); } }
 
 // for checking from the console
-Object.assign(window, { app: { bench, play, shadowTurns, csm, lighting, renderer, scene, camera, composer, atmosPass, taa, controls, state, weather, island, net, ui, pack, loose, fires, felling, tents, tentView, get tentHands() { return tentHands; }, looseView, get snagView() { return snagView; }, get axe() { return axe; }, fireView, firePass, get fireShadows() { return fireShadows; }, get hands() { return hands; }, get avatars() { return avatars; }, get terrain() { return terrain; }, get flora() { return flora; }, get waterfalls() { return waterfalls; }, paint, setLook, goTo, HALF } });
+Object.assign(window, { app: { bench, play, shadowTurns, csm, lighting, renderer, scene, camera, composer, atmosPass, taa, controls, state, weather, island, net, ui, minimap, pack, loose, fires, felling, tents, tentView, get tentHands() { return tentHands; }, looseView, get snagView() { return snagView; }, get axe() { return axe; }, fireView, firePass, get fireShadows() { return fireShadows; }, get hands() { return hands; }, get avatars() { return avatars; }, get terrain() { return terrain; }, get flora() { return flora; }, get waterfalls() { return waterfalls; }, paint, setLook, goTo, HALF } });
