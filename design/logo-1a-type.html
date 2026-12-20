@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Brushwood - 1a typeface tries</title>
+<style>
+  /* Local copies from Google Fonts (SIL Open Font License), latin subset */
+  @font-face { font-family:'Rye'; src:url(fonts/rye.woff2) format('woff2'); font-display:block; }
+  @font-face { font-family:'Holtwood One SC'; src:url(fonts/holtwood-one-sc.woff2) format('woff2'); font-display:block; }
+  @font-face { font-family:'Alfa Slab One'; src:url(fonts/alfa-slab-one.woff2) format('woff2'); font-display:block; }
+  @font-face { font-family:'Bevan'; src:url(fonts/bevan.woff2) format('woff2'); font-display:block; }
+  @font-face { font-family:'Patua One'; src:url(fonts/patua-one.woff2) format('woff2'); font-display:block; }
+  @font-face { font-family:'Cabin Sketch'; font-weight:700; src:url(fonts/cabin-sketch-bold.woff2) format('woff2'); font-display:block; }
+  body { margin:0; font-family: system-ui, sans-serif; background:#cfc6b4; color:#222; }
+  header { padding:28px 32px 8px; }
+  h1 { margin:0 0 4px; font-size:22px; }
+  header p { margin:0; color:#555; max-width:70ch; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(460px,1fr)); gap:20px; padding:20px 32px 40px; }
+  figure { margin:0; border-radius:12px; overflow:hidden; box-shadow:0 2px 10px rgba(0,0,0,.15); background:#fff; }
+  .art { height:240px; display:flex; align-items:center; justify-content:center; background:#f3e9d2; }
+  .art svg { width:88%; height:80%; }
+  figcaption { padding:12px 16px; font-size:14px; line-height:1.4; }
+  figcaption b { display:block; font-size:15px; }
+  #warn { display:none; margin:8px 32px 0; padding:10px 14px; border-radius:8px; background:#fff3cd; color:#5c4400; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Brushwood: 1a in woodsier typefaces</h1>
+  <p>"Brush" and "wood" are the same size. "wood" sits up on an ember brushstroke, and the bottom of the stroke lines up with the bottom of "Brush."</p>
+</header>
+<div id="warn">These typefaces didn't load, so you're seeing a stand-in font. Check that the design/fonts folder sits next to this page.</div>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <filter id="rough" x="-10%" y="-30%" width="120%" height="160%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="3" seed="4"/>
+      <feDisplacementMap in="SourceGraphic" scale="7"/>
+    </filter>
+    <symbol id="strokeShape" viewBox="0 0 300 40" preserveAspectRatio="none" overflow="visible">
+      <path d="M6,14 C40,4 120,2 200,5 C250,7 285,6 296,12 C300,18 298,30 292,34 C240,40 150,38 90,39 C50,40 20,40 8,36 C0,30 0,20 6,14 Z"/>
+      <path d="M18,13 C100,9 200,10 282,13" fill="none" stroke="#fff" stroke-opacity=".22" stroke-width="2"/>
+      <path d="M14,27 C110,24 210,25 286,28" fill="none" stroke="#000" stroke-opacity=".15" stroke-width="2"/>
+      <path d="M30,20 C120,18 190,19 270,21" fill="none" stroke="#fff" stroke-opacity=".15" stroke-width="1.5"/>
+    </symbol>
+  </defs>
+</svg>
+
+<div class="grid" id="grid"></div>
+
+<script>
+const SIZE = 110;
+const faces = [
+  { family: 'Rye', note: 'Carved, old wood-type letters, like a ranger station sign.' },
+  { family: 'Holtwood One SC', note: 'Heavy wood type in small capitals. Feels stamped or branded into a plank.' },
+  { family: 'Alfa Slab One', note: 'A thick slab serif, like a painted camp or trailhead sign.' },
+  { family: 'Bevan', note: 'A chunky slab with a classic national-park poster feel.' },
+  { family: 'Patua One', note: 'A softer, friendlier slab. Cozy rather than rugged.' },
+  { family: 'Cabin Sketch', weight: 700, note: 'Rough, hand-drawn outlines, like letters cut with a pocketknife.' },
+];
+
+const grid = document.getElementById('grid');
+for (const f of faces) {
+  const fam = `'${f.family}', Georgia, serif`;
+  const w = f.weight || 400;
+  grid.insertAdjacentHTML('beforeend', `
+    <figure>
+      <div class="art">
+        <svg class="split">
+          <g class="logo">
+            <use class="stroke" href="#strokeShape" width="300" height="40" fill="#d9682b" filter="url(#rough)"/>
+            <text class="brush" x="0" y="0" font-family="${fam}" font-weight="${w}" font-size="${SIZE}" fill="#2b3a2e">Brush</text>
+            <text class="wood" y="0" font-family="${fam}" font-weight="${w}" font-size="${SIZE}" fill="#2b3a2e">wood</text>
+          </g>
+        </svg>
+      </div>
+      <figcaption><b>${f.family}</b>${f.note}</figcaption>
+    </figure>`);
+}
+
+function splitLayout(svg) {
+  const brush = svg.querySelector('.brush'), wood = svg.querySelector('.wood'), stroke = svg.querySelector('.stroke');
+  const sh = SIZE * 0.36;      // stroke height
+  const lift = sh - 4;         // "wood" sits on top of the stroke
+  const gap = SIZE * 0.06, pad = SIZE * 0.1;
+  const baseY = 0;
+  const bb = brush.getBBox();
+  const wx = bb.x + bb.width + gap + pad;
+  wood.setAttribute('x', wx);
+  wood.setAttribute('y', baseY - lift);
+  const ww = wood.getBBox().width;
+  stroke.setAttribute('x', wx - pad);
+  stroke.setAttribute('y', baseY - sh);   // bottom of stroke = baseline of "Brush"
+  stroke.setAttribute('width', ww + pad * 2);
+  stroke.setAttribute('height', sh);
+  const b = svg.querySelector('.logo').getBBox(), p = 20;
+  svg.setAttribute('viewBox', `${b.x - p} ${b.y - p} ${b.width + 2 * p} ${b.height + 2 * p}`);
+}
+function layout() { document.querySelectorAll('svg.split').forEach(splitLayout); }
+
+Promise.all(faces.map(f => document.fonts.load(`${f.weight || 400} ${SIZE}px '${f.family}'`).catch(() => []))).then(results => {
+  layout();
+  if (results.every(r => !r || r.length === 0)) document.getElementById('warn').style.display = 'block';
+});
+setTimeout(layout, 2000);
+</script>
+</body>
+</html>

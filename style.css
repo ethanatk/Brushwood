@@ -1,13 +1,32 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: #0d141a; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
 #view { display: block; width: 100vw; height: 100vh; outline: none; }
 
+/* ---------------------------------------------------------------- loading screen: the logo by a campfire at night */
 #loading {
-  position: fixed; inset: 0; z-index: 2000; display: grid; place-content: center; text-align: center;
-  background: #0d141a; color: #e9eef2; transition: opacity 0.6s;
+  position: fixed; inset: 0; z-index: 2000; overflow: hidden;
+  display: grid; place-content: center; justify-items: center; gap: 22px; text-align: center;
+  background: linear-gradient(180deg, #111a24 0%, #1d2a3a 55%, #2a2622 100%);
+  color: var(--ui-paper); transition: opacity 0.8s;
 }
 #loading.done { opacity: 0; pointer-events: none; }
-#loading .title { font-size: 1.6rem; letter-spacing: 0.04em; margin: 0 0 0.6rem; }
-#loading-text { color: #b8c4cc; margin: 0; }
+#load-fire {             /* the campfire: fades in as it catches, over the same night as the page */
+  position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 1.4s ease-out;
+}
+#loading.fire-on #load-fire { opacity: 1; }
+.load-glow {             /* only if the fire can't be drawn: a still glow where it would be */
+  display: none; position: absolute; left: 50%; bottom: -38vh; width: 120vw; height: 70vh; transform: translateX(-50%);
+  background: radial-gradient(ellipse at 50% 50%, rgb(242 179 61 / 0.5) 0%, rgb(217 104 43 / 0.3) 30%, rgb(217 104 43 / 0) 70%);
+}
+#loading.fire-off .load-glow { display: block; }
+.load-title { margin: 0; line-height: 0; position: relative; width: min(72vw, 640px); aspect-ratio: 655.3 / 199.8; }
+.load-title svg, .load-title img {
+  display: block; width: 100%; height: 100%;
+  filter: drop-shadow(0 0 24px rgb(217 104 43 / 0.28));
+}
+.load-track { opacity: 0.16; }     /* the part of the brushstroke still to fill */
+.load-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#loading-text { position: relative; margin: 0; font: 400 var(--ui-m)/1.4 var(--ui-text); letter-spacing: 0.02em; color: var(--ui-paper-dim); }
+
 
 #hud {
   position: fixed; left: 12px; top: 10px; color: #fff; font: 12px/1.5 ui-monospace, Consolas, monospace;

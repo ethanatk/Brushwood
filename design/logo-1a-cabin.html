@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Brushwood - 1a in Cabin Sketch</title>
+<style>
+  /* Local copy from Google Fonts (SIL Open Font License), latin subset */
+  @font-face { font-family:'Cabin Sketch'; font-weight:700; src:url(fonts/cabin-sketch-bold.woff2) format('woff2'); font-display:block; }
+  body { margin:0; font-family: system-ui, sans-serif; background:#cfc6b4; color:#222; }
+  header { padding:28px 32px 8px; }
+  h1 { margin:0 0 4px; font-size:22px; }
+  header p { margin:0; color:#555; max-width:72ch; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(460px,1fr)); gap:20px; padding:20px 32px 40px; }
+  figure { margin:0; border-radius:12px; overflow:hidden; box-shadow:0 2px 10px rgba(0,0,0,.15); background:#fff; }
+  .art { height:240px; display:flex; align-items:center; justify-content:center; background:#f3e9d2; }
+  .art svg { width:88%; height:80%; }
+  figcaption { padding:12px 16px; font-size:14px; line-height:1.4; }
+  figcaption b { display:block; font-size:15px; }
+  #warn { display:none; margin:8px 32px 0; padding:10px 14px; border-radius:8px; background:#fff3cd; color:#5c4400; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Brushwood: 1a in Cabin Sketch</h1>
+  <p>Version C with "wood" at the same size as "Brush," and both "wood" and its stroke nudged down. The letters in both words are pulled in tight. The first card is the old C, for comparison.</p>
+</header>
+<div id="warn">Cabin Sketch didn't load, so you're seeing a stand-in font. Open this page through the island server, not straight from disk.</div>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <filter id="rough" x="-10%" y="-30%" width="120%" height="160%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="3" seed="4"/>
+      <feDisplacementMap in="SourceGraphic" scale="7"/>
+    </filter>
+    <symbol id="strokeShape" viewBox="0 0 300 40" preserveAspectRatio="none" overflow="visible">
+      <path d="M6,14 C40,4 120,2 200,5 C250,7 285,6 296,12 C300,18 298,30 292,34 C240,40 150,38 90,39 C50,40 20,40 8,36 C0,30 0,20 6,14 Z"/>
+      <path d="M18,13 C100,9 200,10 282,13" fill="none" stroke="#fff" stroke-opacity=".22" stroke-width="2"/>
+      <path d="M14,27 C110,24 210,25 286,28" fill="none" stroke="#000" stroke-opacity=".15" stroke-width="2"/>
+      <path d="M30,20 C120,18 190,19 270,21" fill="none" stroke="#fff" stroke-opacity=".15" stroke-width="1.5"/>
+    </symbol>
+  </defs>
+</svg>
+
+<div class="grid" id="grid"></div>
+
+<script>
+const SIZE = 110;          // size of "Brush"
+const SH = SIZE * 0.36;    // height of the orange stroke
+const TRACK = -0.08;       // letter spacing, as a share of the type size (negative = tighter)
+const JOIN = -0.02;        // extra squeeze between the "h" and the "w", as a share of the type size
+// scale: size of "wood" compared with "Brush"
+// lift: how far the bottom of "wood" sits above the bottom of "Brush", as a share of the stroke height
+// drop: how far the stroke's bottom sits below the bottom of "Brush", as a share of the stroke height
+const variants = [
+  { name: 'C · Before', scale: 0.85, lift: 0.30, drop: 0, note: 'The last round\'s C: "wood" at 85%, with the stroke\'s bottom on the bottom of "Brush."' },
+  { name: 'C2 · Same size, nudged down', scale: 1.00, lift: 0.20, drop: 0.15, note: '"wood" at full size and a little lower. The stroke drops a little below "Brush."' },
+  { name: 'C3 · A touch further', scale: 1.00, lift: 0.10, drop: 0.25, note: 'The same idea, pushed a bit more: "wood" lower still, and the stroke hangs further below "Brush."' },
+];
+
+const grid = document.getElementById('grid');
+const fam = `'Cabin Sketch', Georgia, serif`;
+for (const v of variants) {
+  grid.insertAdjacentHTML('beforeend', `
+    <figure>
+      <div class="art">
+        <svg class="split" data-scale="${v.scale}" data-lift="${v.lift}" data-drop="${v.drop}">
+          <g class="logo">
+            <use class="stroke" href="#strokeShape" width="300" height="40" fill="#d9682b" filter="url(#rough)"/>
+            <text class="name" x="0" y="0" font-family="${fam}" font-weight="700" fill="#2b3a2e"><tspan font-size="${SIZE}" letter-spacing="${SIZE * TRACK}">Brush</tspan><tspan class="wood" font-size="${SIZE * v.scale}" letter-spacing="${SIZE * v.scale * TRACK}" dx="${SIZE * JOIN}">wood</tspan></text>
+          </g>
+        </svg>
+      </div>
+      <figcaption><b>${v.name}</b>${v.note}</figcaption>
+    </figure>`);
+}
+
+function splitLayout(svg) {
+  // "Brush" and "wood" are one line of text, so "wood" follows the "h" with the same tight spacing
+  const name = svg.querySelector('.name'), wood = svg.querySelector('.wood'), stroke = svg.querySelector('.stroke');
+  const lift = SH * +svg.dataset.lift;
+  const pad = SIZE * 0.06;        // stroke starts this far before the "w"
+  const tail = SIZE * 0.35;       // and runs this far past the "d"
+  wood.setAttribute('dy', -lift);
+  const first = name.getExtentOfChar(5), last = name.getExtentOfChar(8);   // the "w" and the final "d"
+  const wx = first.x, ww = last.x + last.width - first.x;
+  stroke.setAttribute('x', wx - pad);
+  stroke.setAttribute('y', -SH + SH * +svg.dataset.drop);   // drop 0: bottom of the stroke = bottom of "Brush"
+  stroke.setAttribute('width', ww + pad + tail);
+  stroke.setAttribute('height', SH);
+  const b = svg.querySelector('.logo').getBBox(), p = 20;
+  svg.setAttribute('viewBox', `${b.x - p} ${b.y - p} ${b.width + 2 * p} ${b.height + 2 * p}`);
+}
+function layout() { document.querySelectorAll('svg.split').forEach(splitLayout); }
+
+document.fonts.load(`700 ${SIZE}px 'Cabin Sketch'`).catch(() => []).then(r => {
+  layout();
+  if (!r || r.length === 0) document.getElementById('warn').style.display = 'block';
+});
+setTimeout(layout, 2000);
+</script>
+</body>
+</html>

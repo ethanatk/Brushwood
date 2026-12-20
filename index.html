@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Island look test</title>
+  <title>Brushwood</title>
   <link rel="stylesheet" href="src/ui/ui.css" />
   <link rel="stylesheet" href="style.css" />
   <script type="importmap">
@@ -18,9 +18,14 @@
 <body>
   <canvas id="view" tabindex="0" aria-label="Island view"></canvas>
 
-  <div id="loading" role="status" aria-live="polite">
-    <p class="title">Island look test</p>
-    <p id="loading-text">Loading…</p>
+  <div id="loading">
+    <!-- the campfire, drawn by src/ui/loadingFire.js; the plain glow is only for browsers that can't draw it -->
+    <canvas id="load-fire" aria-hidden="true"></canvas>
+    <div class="load-glow" aria-hidden="true"></div>
+    <!-- the logo is inlined here by src/ui/loading.js; its brushstroke fills as the island loads -->
+    <h1 class="load-title" id="load-logo"><span class="load-sr">Brushwood</span></h1>
+    <div id="load-bar" class="load-sr" role="progressbar" aria-label="Loading the island" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+    <p id="loading-text" role="status" aria-live="polite">Loading…</p>
   </div>
 
   <div id="hud" aria-hidden="true">
@@ -60,6 +65,7 @@
     <p id="net-status" role="status" aria-live="polite"></p>
   </section>
 
+  <script type="module" src="src/ui/loading.js"></script>
   <script type="module" src="src/main.js"></script>
 </body>
 </html>

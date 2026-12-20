@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Brushwood - logo ideas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;0,9..144,900;1,9..144,600&family=Kaushan+Script&family=Josefin+Sans:wght@700&display=block" rel="stylesheet">
+<style>
+  :root { --ink:#2b3a2e; --ember:#d9682b; --cream:#f3e9d2; --bark:#6b4a2f; --night:#1d2a3a; --gold:#f2b33d; }
+  body { margin:0; font-family: system-ui, sans-serif; background:#cfc6b4; color:#222; }
+  header { padding:28px 32px 8px; }
+  h1 { margin:0 0 4px; font-size:22px; }
+  header p { margin:0; color:#555; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(440px,1fr)); gap:20px; padding:20px 32px 40px; }
+  figure { margin:0; border-radius:12px; overflow:hidden; box-shadow:0 2px 10px rgba(0,0,0,.15); background:#fff; }
+  .art { height:280px; display:flex; align-items:center; justify-content:center; }
+  .art svg { width:86%; height:86%; }
+  figcaption { padding:12px 16px; font-size:14px; line-height:1.4; }
+  figcaption b { display:block; font-size:15px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Brushwood: logo ideas</h1>
+  <p>Quick sketches. Fonts come from Google Fonts, so the page needs an internet connection to look right.</p>
+</header>
+
+<!-- shared pieces -->
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <filter id="rough" x="-10%" y="-30%" width="120%" height="160%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="3" seed="4"/>
+      <feDisplacementMap in="SourceGraphic" scale="7"/>
+    </filter>
+    <filter id="roughSoft" x="-10%" y="-10%" width="120%" height="120%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.05" numOctaves="2" seed="9"/>
+      <feDisplacementMap in="SourceGraphic" scale="4"/>
+    </filter>
+    <!-- a 300 x 40 brushstroke, scaled per use -->
+    <symbol id="strokeShape" viewBox="0 0 300 40" preserveAspectRatio="none" overflow="visible">
+      <path d="M6,14 C40,4 120,2 200,5 C250,7 285,6 296,12 C300,18 298,30 292,34 C240,40 150,38 90,39 C50,40 20,40 8,36 C0,30 0,20 6,14 Z"/>
+      <path d="M18,13 C100,9 200,10 282,13" fill="none" stroke="#fff" stroke-opacity=".22" stroke-width="2"/>
+      <path d="M14,27 C110,24 210,25 286,28" fill="none" stroke="#000" stroke-opacity=".15" stroke-width="2"/>
+      <path d="M30,20 C120,18 190,19 270,21" fill="none" stroke="#fff" stroke-opacity=".15" stroke-width="1.5"/>
+    </symbol>
+    <!-- flame pointing up, base at 0,0, about 100 tall -->
+    <symbol id="flame" overflow="visible">
+      <path fill="#d9682b" d="M0,0 C-28,0 -36,-30 -18,-54 C-14,-38 -6,-36 -4,-42 C-8,-64 4,-86 18,-100 C14,-78 36,-62 30,-30 C28,-10 18,0 0,0 Z"/>
+      <path fill="#f2b33d" d="M2,-2 C-12,-2 -18,-18 -8,-32 C-4,-24 0,-24 2,-30 C2,-44 10,-54 16,-60 C14,-46 24,-36 20,-18 C18,-8 12,-2 2,-2 Z"/>
+    </symbol>
+    <!-- paintbrush whose bristles are a flame; handle lies along +x -->
+    <symbol id="brushflame" overflow="visible">
+      <g transform="rotate(-35)">
+        <rect x="-150" y="-9" width="120" height="18" rx="9" fill="#6b4a2f"/>
+        <path d="M-140,-3 C-110,-5 -80,-2 -40,-4 M-136,3 C-100,5 -70,2 -42,4" stroke="#8c6744" stroke-width="2" fill="none"/>
+        <rect x="-34" y="-12" width="28" height="24" rx="3" fill="#b9b2a3"/>
+        <rect x="-28" y="-12" width="3" height="24" fill="#8f8879"/>
+        <path fill="#d9682b" d="M-6,-13 C24,-20 52,-14 72,-4 C80,0 86,-8 92,-14 C92,0 84,10 72,12 C50,18 22,20 -6,13 Z"/>
+        <path fill="#f2b33d" d="M-4,-7 C18,-11 38,-8 54,-2 C40,6 18,9 -4,7 Z"/>
+      </g>
+    </symbol>
+  </defs>
+</svg>
+
+<div class="grid">
+
+  <!-- 1a: the requested layout -->
+  <figure>
+    <div class="art" style="background:#f3e9d2">
+      <svg class="split fit" data-sh="40" data-lift="34" data-gap="6">
+        <g class="logo">
+          <use class="stroke" href="#strokeShape" width="300" height="40" fill="#d9682b" filter="url(#rough)"/>
+          <text class="brush" x="0" y="0" font-family="Fraunces, Georgia, serif" font-weight="900" font-size="130" fill="#2b3a2e">Brush</text>
+          <text class="wood" y="0" font-family="Fraunces, Georgia, serif" font-weight="600" font-style="italic" font-size="64" fill="#2b3a2e">wood</text>
+        </g>
+      </svg>
+    </div>
+    <figcaption><b>1a · Your idea: raised "wood" on an ember stroke</b>The bottom of the stroke lines up with the bottom of "Brush." Forest-green ink on paper, with the stroke in campfire orange.</figcaption>
+  </figure>
+
+  <!-- 1b: reversed out, night -->
+  <figure>
+    <div class="art" style="background:#1d2a3a">
+      <svg class="split fit" data-sh="60" data-lift="16" data-gap="10">
+        <g class="logo">
+          <use class="stroke" href="#strokeShape" width="300" height="40" fill="#4f7a4a" filter="url(#rough)"/>
+          <text class="brush" x="0" y="0" font-family="Fraunces, Georgia, serif" font-weight="900" font-size="130" fill="#f3e9d2">Brush</text>
+          <text class="wood" y="0" font-family="Fraunces, Georgia, serif" font-weight="600" font-size="52" fill="#f3e9d2">wood</text>
+        </g>
+      </svg>
+    </div>
+    <figcaption><b>1b · Your idea, night version</b>"wood" sits inside a thicker green stroke, like a painted label. Fits a title screen at dusk.</figcaption>
+  </figure>
+
+  <!-- 1c: script Brush, label WOOD -->
+  <figure>
+    <div class="art" style="background:#e6d4b0">
+      <svg class="split fit" data-sh="50" data-lift="15" data-gap="14">
+        <g class="logo">
+          <use class="stroke" href="#strokeShape" width="300" height="40" fill="#d9682b" filter="url(#rough)"/>
+          <text class="brush" x="0" y="0" font-family="'Kaushan Script', 'Brush Script MT', 'Segoe Script', cursive" font-size="130" fill="#6b4a2f">Brush</text>
+          <text class="wood" y="0" font-family="'Josefin Sans', sans-serif" font-weight="700" font-size="34" letter-spacing="8" fill="#f3e9d2">WOOD</text>
+        </g>
+      </svg>
+    </div>
+    <figcaption><b>1c · Your idea, hand-lettered</b>"Brush" is written with a brush; "WOOD" is a clean stamped label. It's looser and more playful.</figcaption>
+  </figure>
+
+  <!-- 2: brush-flame icon + wordmark -->
+  <figure>
+    <div class="art" style="background:#f3e9d2">
+      <svg class="fit">
+        <g class="logo">
+          <use href="#brushflame" x="70" y="40"/>
+          <text x="190" y="40" font-family="'Josefin Sans', sans-serif" font-weight="700" font-size="58" letter-spacing="6" fill="#2b3a2e">BRUSHWOOD</text>
+          <text x="194" y="76" font-family="'Josefin Sans', sans-serif" font-weight="700" font-size="16" letter-spacing="9" fill="#d9682b">AN ISLAND CAMPING GAME</text>
+        </g>
+      </svg>
+    </div>
+    <figcaption><b>2 · Brush that's also a fire</b>A paintbrush with a wooden handle, and its bristles are a flame. One icon says painting, wood and campfire.</figcaption>
+  </figure>
+
+  <!-- 3: campfire badge -->
+  <figure>
+    <div class="art" style="background:#cfc6b4">
+      <svg class="fit">
+        <defs>
+          <radialGradient id="sky" cx="50%" cy="35%" r="70%">
+            <stop offset="0" stop-color="#34506b"/><stop offset="1" stop-color="#16212e"/>
+          </radialGradient>
+          <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+            <stop offset="0" stop-color="#f2b33d" stop-opacity=".7"/><stop offset="1" stop-color="#f2b33d" stop-opacity="0"/>
+          </radialGradient>
+          <clipPath id="inner"><circle r="104"/></clipPath>
+          <path id="arcTop" d="M-118,0 A118,118 0 0 1 118,0"/>
+          <path id="arcBot" d="M-130,0 A130,130 0 0 0 130,0"/>
+        </defs>
+        <g class="logo">
+          <circle r="150" fill="url(#sky)" filter="url(#roughSoft)"/>
+          <circle r="104" fill="none" stroke="#f3e9d2" stroke-width="3" filter="url(#roughSoft)"/>
+          <g clip-path="url(#inner)">
+            <circle cx="46" cy="-52" r="14" fill="#f3e9d2"/>
+            <circle cx="52" cy="-56" r="12" fill="#2a3e55"/>
+            <rect x="-110" y="44" width="220" height="70" fill="#1f3a4a"/>
+            <path d="M-110,52 C-60,10 40,8 110,50 L110,120 L-110,120 Z" fill="#2f4a33"/>
+            <path d="M-78,40 L-62,-14 L-46,40 Z M-58,34 L-44,-30 L-30,34 Z M54,38 L70,-6 L86,38 Z" fill="#203424"/>
+            <path d="M-20,40 L2,4 L24,40 Z" fill="#d9682b"/>
+            <path d="M2,40 L2,4 L10,40 Z" fill="#a9481c"/>
+            <circle cx="38" cy="38" r="22" fill="url(#glow)"/>
+            <use href="#flame" x="38" y="42" transform="translate(38 42) scale(.22) translate(-38 -42)"/>
+          </g>
+          <text font-family="Fraunces, Georgia, serif" font-weight="900" font-size="34" letter-spacing="6" fill="#f3e9d2">
+            <textPath href="#arcTop" startOffset="50%" text-anchor="middle">BRUSHWOOD</textPath>
+          </text>
+          <text font-family="'Josefin Sans', sans-serif" font-weight="700" font-size="14" letter-spacing="6" fill="#f2b33d">
+            <textPath href="#arcBot" startOffset="50%" text-anchor="middle">ISLAND · CAMPING</textPath>
+          </text>
+        </g>
+      </svg>
+    </div>
+    <figcaption><b>3 · Campfire badge</b>A round painted patch: the island at night, pines, a tent and a little fire. It would work as a menu emblem or on a patch or sticker.</figcaption>
+  </figure>
+
+  <!-- 4: stacked with crossed sticks -->
+  <figure>
+    <div class="art" style="background:#2b3a2e">
+      <svg class="fit">
+        <g class="logo">
+          <text x="0" y="0" text-anchor="middle" font-family="Fraunces, Georgia, serif" font-weight="900" font-size="96" letter-spacing="4" fill="#f3e9d2">BRUSH</text>
+          <text x="0" y="88" text-anchor="middle" font-family="Fraunces, Georgia, serif" font-weight="900" font-size="96" letter-spacing="4" fill="#f3e9d2">WOOD</text>
+          <g filter="url(#roughSoft)" stroke-linecap="round">
+            <line x1="-120" y1="118" x2="120" y2="150" stroke="#8c6744" stroke-width="16"/>
+            <line x1="-120" y1="150" x2="120" y2="118" stroke="#6b4a2f" stroke-width="16"/>
+          </g>
+          <use href="#flame" transform="translate(0 132) scale(.42)"/>
+        </g>
+      </svg>
+    </div>
+    <figcaption><b>4 · Stacked, with crossed sticks</b>A bold block with a small fire under it. The square shape makes it easy to use as an app or tab icon.</figcaption>
+  </figure>
+
+  <!-- 5: painted swatch -->
+  <figure>
+    <div class="art" style="background:#f3e9d2">
+      <svg class="fit">
+        <g class="logo">
+          <use href="#strokeShape" x="0" y="0" width="560" height="150" fill="#3d5a3a" filter="url(#rough)"/>
+          <text x="280" y="100" text-anchor="middle" font-family="'Kaushan Script', 'Brush Script MT', 'Segoe Script', cursive" font-size="92" fill="#f3e9d2">Brushwood</text>
+          <circle cx="520" cy="18" r="5" fill="#d9682b"/>
+          <circle cx="538" cy="6" r="3" fill="#f2b33d"/>
+          <circle cx="506" cy="2" r="2.5" fill="#d9682b"/>
+        </g>
+      </svg>
+    </div>
+    <figcaption><b>5 · One big brushstroke</b>The name is painted in a single green swipe, with a few embers drifting off the end. It's the simplest one and would match the oil-paint look.</figcaption>
+  </figure>
+
+  <!-- 6: app icon tile -->
+  <figure>
+    <div class="art" style="background:#cfc6b4">
+      <svg class="fit">
+        <g class="logo">
+          <rect x="-90" y="-90" width="180" height="180" rx="40" fill="#1d2a3a"/>
+          <circle r="64" fill="#2b3a2e"/>
+          <use href="#brushflame" transform="translate(28 -8) scale(.62)"/>
+        </g>
+      </svg>
+    </div>
+    <figcaption><b>6 · Icon on its own</b>The brush-flame from idea 2 as a small icon for a browser tab or app. It pairs with any of the wordmarks above.</figcaption>
+  </figure>
+
+</div>
+
+<script>
+function splitLayout(svg) {
+  const brush = svg.querySelector('.brush'), wood = svg.querySelector('.wood'), stroke = svg.querySelector('.stroke');
+  const sh = +svg.dataset.sh, lift = +svg.dataset.lift, gap = +(svg.dataset.gap || 8), pad = 16;
+  const bb = brush.getBBox();
+  const baseY = +brush.getAttribute('y');
+  const wx = bb.x + bb.width + gap + pad;
+  wood.setAttribute('x', wx);
+  wood.setAttribute('y', baseY - lift);
+  const ww = wood.getBBox().width;
+  // bottom of the stroke sits on the baseline of "Brush"
+  stroke.setAttribute('x', wx - pad);
+  stroke.setAttribute('y', baseY - sh);
+  stroke.setAttribute('width', ww + pad * 2);
+  stroke.setAttribute('height', sh);
+}
+function fit(svg) {
+  const b = svg.querySelector('.logo').getBBox(), p = 20;
+  svg.setAttribute('viewBox', `${b.x - p} ${b.y - p} ${b.width + 2 * p} ${b.height + 2 * p}`);
+}
+function layout() {
+  document.querySelectorAll('svg.split').forEach(splitLayout);
+  document.querySelectorAll('svg.fit').forEach(fit);
+}
+const fonts = ['900 100px Fraunces', 'italic 600 100px Fraunces', '600 100px Fraunces', '100px "Kaushan Script"', '700 100px "Josefin Sans"'];
+Promise.all(fonts.map(f => document.fonts.load(f).catch(() => null))).then(layout);
+setTimeout(layout, 1500);
+</script>
+</body>
+</html>

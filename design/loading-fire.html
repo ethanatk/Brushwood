@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Brushwood - loading screen fire</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1d2a3a; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
+  img { position: fixed; left: 50%; top: 50%; width: min(72vw, 640px); transform: translate(-50%, -60%); }
+</style>
+</head>
+<body>
+<!-- The loading screen's campfire on its own, for tuning it without loading the game. -->
+<canvas id="c"></canvas>
+<img src="../assets/brand/brushwood-logo.svg" alt="Brushwood">
+<script type="module">
+  import { runFire } from '../src/ui/loadingFire.js';
+  const c = document.getElementById('c');
+  const fire = runFire(c);
+  const fit = () => fire.resize(c.clientWidth, c.clientHeight, devicePixelRatio);
+  fit(); addEventListener('resize', fit); fire.start();
+</script>
+</body>
+</html>

@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Brushwood - logo on backdrops</title>
+<style>
+  body { margin:0; font-family: system-ui, sans-serif; background:#cfc6b4; color:#222; }
+  header { padding:28px 32px 8px; }
+  h1 { margin:0 0 4px; font-size:22px; }
+  header p { margin:0; color:#555; max-width:72ch; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(380px,1fr)); gap:18px; padding:20px 32px 40px; }
+  figure { margin:0; border-radius:12px; overflow:hidden; box-shadow:0 2px 10px rgba(0,0,0,.15); background:#fff; }
+  .art { height:220px; display:flex; align-items:center; justify-content:center; position:relative; }
+  .art svg.logo { width:78%; height:auto; position:relative; }
+  .art svg.paint { position:absolute; inset:0; width:100%; height:100%; }
+  figcaption { padding:10px 14px; font-size:13px; line-height:1.4; }
+  figcaption b { display:block; font-size:14px; }
+  .chip { display:inline-block; width:10px; height:10px; border-radius:2px; border:1px solid rgba(0,0,0,.25); vertical-align:-1px; margin:0 3px 0 0; }
+  #warn { display:none; margin:8px 32px 0; padding:10px 14px; border-radius:8px; background:#fff3cd; color:#5c4400; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Brushwood: the master logo on different backdrops</h1>
+  <p>Every card uses the same master file (assets/brand/brushwood-logo.svg), recolored to the one color that reads best on that backdrop.</p>
+</header>
+<div id="warn">Couldn't load assets/brand/brushwood-logo.svg. Open this page through the island server, not straight from disk.</div>
+<div class="grid" id="grid"></div>
+
+<script>
+// name, backdrop (any CSS background), logo color, note; paint: add a soft painted texture over the backdrop
+const BACKDROPS = [
+  { name: 'Night sky',      bg: '#1d2a3a', ink: '#f3e9d2', note: 'The home colors: cream on deep night blue.' },
+  { name: 'Pine forest',    bg: '#2b3a2e', ink: '#f3e9d2', note: 'Cream on dark forest green.' },
+  { name: 'Ember',          bg: '#d9682b', ink: '#1d2a3a', note: 'Night blue on campfire orange. Loud, good for a sticker or button.' },
+  { name: 'Ember, cream',   bg: '#d9682b', ink: '#f3e9d2', note: 'Cream on campfire orange. Warmer, but lower contrast.' },
+  { name: 'Bark',           bg: '#6b4a2f', ink: '#f3e9d2', note: 'Cream on warm brown, like letters burned into a board.' },
+  { name: 'Paper',          bg: '#f3e9d2', ink: '#2b3a2e', note: 'Forest green on cream paper.' },
+  { name: 'White',          bg: '#ffffff', ink: '#1d2a3a', note: 'Night blue on plain white, for documents and app stores.' },
+  { name: 'Black',          bg: '#111111', ink: '#f3e9d2', note: 'Cream on near-black.' },
+  { name: 'Lake',           bg: '#2f6b73', ink: '#f3e9d2', note: 'Cream on deep lake teal.' },
+  { name: 'Moss',           bg: '#8a9a5b', ink: '#1d2a3a', note: 'Night blue on soft moss green.' },
+  { name: 'Dusk',           bg: 'linear-gradient(180deg,#2a3a5c 0%,#6b4f7a 45%,#d9784a 85%,#f2b33d 100%)', ink: '#f3e9d2', note: 'Cream over a sunset sky, as on a title screen.' },
+  { name: 'Dawn mist',      bg: 'linear-gradient(180deg,#cfd8d6 0%,#e9dcc4 60%,#f3e9d2 100%)', ink: '#2b3a2e', note: 'Forest green over pale morning mist.' },
+  { name: 'Campfire glow',  bg: 'radial-gradient(ellipse at 50% 120%,#f2b33d 0%,#d9682b 30%,#5a2a1a 65%,#160f0c 100%)', ink: '#f3e9d2', note: 'Cream over the glow of a fire at night.' },
+  { name: 'Painted canvas', bg: '#3d5a3a', ink: '#f3e9d2', paint: true, note: 'Cream on a brushy, oil-paint green, like the game world.' },
+  { name: 'Painted night',  bg: '#1d2a3a', ink: '#f2b33d', paint: true, note: 'Ember gold on a painted night sky.' },
+];
+
+const grid = document.getElementById('grid');
+
+// A soft streaky texture, like oil paint on canvas, laid over a flat color
+function paintLayer(i) {
+  return `<svg class="paint" preserveAspectRatio="none" viewBox="0 0 400 220">
+    <filter id="paint${i}"><feTurbulence type="fractalNoise" baseFrequency="0.012 0.06" numOctaves="4" seed="${7 + i}"/>
+      <feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .5 -.2"/></filter>
+    <rect width="400" height="220" filter="url(#paint${i})" opacity=".35" style="mix-blend-mode:overlay"/>
+  </svg>`;
+}
+
+fetch('../assets/brand/brushwood-logo.svg').then(r => { if (!r.ok) throw new Error(r.status); return r.text(); }).then(src => {
+  // Pull out the drawing's viewBox and inner parts so each copy can be recolored on its own
+  const doc = new DOMParser().parseFromString(src, 'image/svg+xml').documentElement;
+  const viewBox = doc.getAttribute('viewBox');
+  const inner = doc.innerHTML.replace(/fill="#f3e9d2"/, 'fill="currentColor"');
+  BACKDROPS.forEach((b, i) => {
+    // each copy gets its own filter ids so the copies don't share them
+    const copy = inner.replace(/id="(knife|rough|strokeShapeMono)"/g, `id="$1-${i}"`)
+                      .replace(/url\(#(knife|rough)\)/g, `url(#$1-${i})`)
+                      .replace(/href="#strokeShapeMono"/g, `href="#strokeShapeMono-${i}"`);
+    grid.insertAdjacentHTML('beforeend', `
+      <figure>
+        <div class="art" style="background:${b.bg}">
+          ${b.paint ? paintLayer(i) : ''}
+          <svg class="logo" viewBox="${viewBox}" style="color:${b.ink}" role="img" aria-label="Brushwood">${copy}</svg>
+        </div>
+        <figcaption><b>${b.name}</b>
+          <span class="chip" style="background:${b.ink}"></span>logo ${b.ink} · ${b.note}</figcaption>
+      </figure>`);
+  });
+}).catch(() => { document.getElementById('warn').style.display = 'block'; });
+</script>
+</body>
+</html>

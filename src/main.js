@@ -47,10 +47,19 @@ import { FireHands } from './game/fireHands.js';
 import { UI, h, keys } from './ui/ui.js';
 import { packView } from './ui/packView.js';
 import { Minimap } from './ui/minimap.js';
+import { showLoad, endLoad } from './ui/loading.js';
 
 const params = new URLSearchParams(location.search);
 const SEED = Number(params.get('seed') ?? 1701);
-const say = (t) => { document.getElementById('loading-text').textContent = t; };
+// Loading screen: each say() is one stage of start(); the brushstroke under the logo fills a step at a time,
+// and reaches the end once the island is drawn (see the end of loop()). The stroke itself is src/ui/loading.js.
+const LOAD_STAGES = 9;
+let loadStage = 0;
+const say = (t) => {
+  document.getElementById('loading-text').textContent = t;
+  loadStage = Math.min(loadStage + 1, LOAD_STAGES);
+  showLoad(loadStage / (LOAD_STAGES + 1));
+};
 
 // ---------------------------------------------------------------- renderer and scene
 const canvas = document.getElementById('view');
@@ -598,7 +607,7 @@ function frame(dt) {
 
   if (!started && terrain.drawn > 0 && (terrain.loading < 4 || drawn - opened > 12000)) {
     started = true;
-    document.getElementById('loading').classList.add('done');
+    endLoad();
   }
   frames++; fpsTime += dt;
   if (fpsTime > 0.5) {
