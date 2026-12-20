@@ -13,6 +13,7 @@ const ICE = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.goo
 const SEND_HZ = 15;
 const MODES = { walk: 0, fly: 1, tent: 2, atv: 3 };      // how someone is getting about
 const DELAY = 0.15;             // s: others are drawn this far in the past, so there's always a next snapshot
+const SHAKY = 15000;            // ms a dropped connection has to come back before it counts as gone
 export const COLORS = ['#c0392b', '#2e86c1', '#d68910', '#239b56', '#8e44ad', '#16a085', '#cb4335', '#2c3e50', '#b7950b', '#a04000'];
 
 /** The messages the matching service has for us, and a way to send one to a peer. */
@@ -36,9 +37,18 @@ class Link {
     this.open = false;
     this.pc = new RTCPeerConnection({ iceServers: ICE });
     this.pc.onicecandidate = (e) => { if (e.candidate) signal.send(remote, { ice: e.candidate.toJSON() }); };
+    // "disconnected" is often a hiccup (a Wi-Fi blip, a busy network) that mends by itself in a few seconds,
+    // so it gets a while to come back before the link is given up; "failed" and "closed" are for good
     this.pc.onconnectionstatechange = () => {
       const s = this.pc.connectionState;
-      if (s === 'failed' || s === 'closed' || s === 'disconnected') this.close();
+      if (s === 'failed' || s === 'closed') { this.close(); return; }
+      if (s === 'disconnected' && this.open && !this.shaky) {
+        this.shaky = setTimeout(() => this.close(), SHAKY);
+        this.on.shaky?.(true);
+      } else if (s === 'connected' && this.shaky) {
+        clearTimeout(this.shaky); this.shaky = null;
+        this.on.shaky?.(false);
+      }
     };
     if (starts) {
       this.attach(this.pc.createDataChannel('ctl'));
@@ -80,7 +90,7 @@ class Link {
   close() {
     if (this.closed) return;
     this.closed = true;
-    clearTimeout(this.timeout);
+    clearTimeout(this.timeout); clearTimeout(this.shaky);
     this.pc.close();
     this.on.close();
   }
@@ -128,6 +138,8 @@ export class Net {
   /** The moment others are drawn at, on the host's clock. */
   renderTime() { return (this.role === 'client' ? this.now() + (this.offset ?? 0) : this.now()) - DELAY; }
   say(s) { this.status = s; this.onChange(); }
+  /** Asked to join, and not let in yet: nothing asked of a host now would reach it. */
+  get joining() { return this.role === 'client' && !this.welcomed; }
 
   // ------------------------------------------------------------ hosting
   async host(name) {
@@ -148,6 +160,7 @@ export class Net {
         open: () => {},
         message: (msg, ch) => this.hostMessage(id, msg, ch),
         close: () => { if (!this.leaving) this.dropPlayer(id); },
+        shaky: (on) => { const p = this.players.get(id); if (p) this.say(on ? `Lost touch with ${p.name}. Waiting for them…` : `${p.name} is back.`); },
       });
       this.links.set(id, link);
     } else if (m.type === 'signal') this.links.get(m.from)?.handle(m.data);
@@ -194,7 +207,10 @@ export class Net {
   // Anything that changes the world goes: request() to the host → the game's answer() there →
   // event() back to everyone. Alone, you are the host, so the game needn't care which it is.
 
-  request(m) { if (this.role === 'client') this.hostLink?.send({ t: 'g', m }); else this.game.answer('host', m); }
+  request(m) {
+    if (this.joining) return;                     // the game holds back anything costly meanwhile (main.js, `joining`)
+    if (this.role === 'client') this.hostLink?.send({ t: 'g', m }); else this.game.answer('host', m);
+  }
 
   /** Host (or alone): something happened, for everyone or for one player. Here it applies at once. */
   event(m, to = null) {
@@ -219,6 +235,7 @@ export class Net {
           open: () => { this.hostLink.send({ t: 'hello', name, key: this.game.key }); this.say('Connected. Saying hello…'); },
           message: (msg) => this.clientMessage(msg),
           close: () => { if (!this.leaving) this.end(this.welcomed ? 'The host has left the game.' : 'Couldn\u2019t connect to that game.'); },
+          shaky: (on) => this.say(on ? 'Lost touch with the host. Waiting for the connection to come back…' : `Back in game ${this.code}.`),
         });
         this.hostLink.handle(m.data);
       }
@@ -277,6 +294,9 @@ export class Net {
     this.hostLink?.close();
     this.signal?.close();
     this.signal = this.hostLink = null;
+    // a host's friends have all gone, as far as its world goes: their ids are handed out afresh in the next game,
+    // so nothing of theirs may stay under them (their tents wait for them by key instead)
+    if (this.role === 'host') for (const id of this.players.keys()) if (id !== 'host') this.onLeft(id);
     this.players.clear();
     if (this.role === 'client' && this.welcomed) this.game.restore(null);
     this.role = 'solo'; this.code = this.myId = null; this.welcomed = false; this.offset = null;

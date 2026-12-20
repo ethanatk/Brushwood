@@ -289,7 +289,7 @@ async function start() {
   tentView.onSync = () => { if (ui.open === tentHands.menu) tentHands.menu.refresh(); };
   rideHands = new AtvHands({ camera, controls, atvs, view: atvView, ui, island, going: () => 1 - 0.18 * weather.now.wet - 0.35 * weather.now.snowCover });
   atvs.onEvent = (e, a) => rideHands.heard(e, a);
-  hands = new Interact({ camera, canvas, controls, loose, view: looseView, pack, ui, island, fire, axe, tent: tentHands, ride: rideHands });
+  hands = new Interact({ camera, canvas, controls, loose, view: looseView, pack, ui, island, fire, axe, tent: tentHands, ride: rideHands, joining: () => net.joining });
   controls.solids = new Solids({ flora, snags: snagView, felling, fires, island, boulders: flora.rocks.map((r) => outline(r.geometry)), walls: () => [...TentHands.walls(tents), ...AtvHands.walls(atvs)] });
   packView({ ui, pack, drop: (slot, n) => hands.drop(slot, n) });
 
@@ -343,8 +343,15 @@ setInterval(() => {
   const t = performance.now(), dt = Math.min((t - netLast) / 1000, 1);
   netLast = t;
   net.update(dt);
-  if (started) for (const p of Object.values(parts)) p.update(dt, state.dayMinutes, net.role !== 'client');
+  tick(dt);
 }, 1000 / 30);
+
+/** The world's own time, apart from drawing: the sky's clock, and what burns, grows back or falls. A host in the
+ *  background must keep its clock going, or every 3 s it would set everyone else's back to where it stopped. */
+function tick(dt) {
+  if (state.timeRuns) state.hour = (state.hour + (dt * 24) / (state.dayMinutes * 60)) % 24;
+  if (started) for (const p of Object.values(parts)) p.update(dt, state.dayMinutes, net.role !== 'client');
+}
 
 /** Joined: build the host's island if it isn't this one, then stand a few steps from the host. */
 net.onWelcome = ({ seed, near }) => {
@@ -540,7 +547,6 @@ function frame(dt) {
   time += dt;
   atmos.uTime.value = time;
 
-  if (state.timeRuns) state.hour = (state.hour + (dt * 24) / (state.dayMinutes * 60)) % 24;
   if (state.hour !== lastHour) { lastHour = state.hour; lightDirty = true; }
   controls.update(dt);
   if (rideHands) rideHands.update(dt);
@@ -625,7 +631,7 @@ function bench(n = 40) {
 }
 
 /** Play s seconds at once, at 30 frames a second: for checking things when the page is in the background. */
-function play(s) { for (let i = 0; i < s * 30; i++) { if (started) for (const p of Object.values(parts)) p.update(1 / 30, state.dayMinutes, net.role !== 'client'); frame(1 / 30); } }
+function play(s) { for (let i = 0; i < s * 30; i++) { tick(1 / 30); frame(1 / 30); } }
 
 // for checking from the console
 Object.assign(window, { app: { bench, play, pace, shadowTurns, csm, lighting, renderer, scene, camera, composer, atmosPass, taa, controls, state, weather, island, net, ui, minimap, pack, loose, fires, felling, tents, tentView, get tentHands() { return tentHands; }, atvs, atvView, get rideHands() { return rideHands; }, Net, looseView, get snagView() { return snagView; }, get axe() { return axe; }, fireView, firePass, get fireShadows() { return fireShadows; }, get hands() { return hands; }, get avatars() { return avatars; }, get terrain() { return terrain; }, get flora() { return flora; }, get waterfalls() { return waterfalls; }, paint, setLook, goTo, HALF } });

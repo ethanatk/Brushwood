@@ -13,8 +13,9 @@ const REACH = 3.2;              // m from your feet
 const CONE = 0.72;              // how far off the middle of the view still counts (cosine: about 44°)
 
 export class Interact {
-  constructor({ camera, canvas, controls, loose, view, pack, ui, island, fire, axe, tent, ride }) {
-    Object.assign(this, { camera, controls, loose, view, pack, ui, island, fire, axe, tent, ride });
+  /** joining(): on the way into someone's game, when nothing asked of the host would reach it. */
+  constructor({ camera, canvas, controls, loose, view, pack, ui, island, fire, axe, tent, ride, joining = () => false }) {
+    Object.assign(this, { camera, controls, loose, view, pack, ui, island, fire, axe, tent, ride, joining });
     this.target = null;
     this.look = new THREE.Vector3(); this.to = new THREE.Vector3();
     loose.spot = () => this.spot();
@@ -22,6 +23,7 @@ export class Interact {
     loose.onMissed = () => ui.toast('Someone got there first.');
     addEventListener('keydown', (e) => {
       if (typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (['KeyE', 'KeyQ', 'KeyB'].includes(e.code) && this.waiting()) return;
       if (ride.on) { if (e.code === 'KeyE' && !ui.busy) ride.use(e.repeat); return; }        // both hands on the bars
       if (e.code === 'KeyQ' && !e.repeat) this.drop(pack.selected, e.shiftKey ? Infinity : 1);
       if (ui.busy) return;
@@ -47,8 +49,15 @@ export class Interact {
     return { x: x - Math.sin(yaw) * d, z: z - Math.cos(yaw) * d, rot: Math.random() * 6.28 };
   }
 
+  /** True, and says so, while joining a game: wood handed over now would be lost on the way. */
+  waiting() {
+    if (!this.joining()) return false;
+    this.ui.toast('Still joining the game…', { id: 'joining' });
+    return true;
+  }
+
   drop(slot, n) {
-    if (!this.pack.slots[slot]) return;
+    if (!this.pack.slots[slot] || this.waiting()) return;
     const feet = this.camera.position.y - this.controls.eye, s = this.spot();
     if (feet - this.island.height(s.x, s.z) > 4) this.ui.toast('You’re too high up to drop that.');
     else if (!this.loose.drop(slot, n, s.x, s.z, s.rot)) this.ui.toast('It would float away. Find dry ground.');

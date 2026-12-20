@@ -33,10 +33,11 @@ export class WorkerPool {
     });
   }
 
-  /** Change what waits in the queue (e.g. drop jobs no longer wanted, re-rank by distance). */
+  /** Change what waits in the queue (e.g. drop jobs no longer wanted, re-rank by distance).
+   *  fn(msg, priority) → the new priority, the same one to leave it be, or null to drop it. */
   reprioritise(fn) {
     this.queue = this.queue.filter((j) => {
-      const p = fn(j.msg);
+      const p = fn(j.msg, j.priority);
       if (p === null) { j.resolve(null); return false; }
       j.priority = p;
       return true;

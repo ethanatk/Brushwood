@@ -172,8 +172,8 @@ export class Terrain {
 
   /** Forget tiles not used lately once there are too many; re-rank the waiting ones. */
   tidy(cam) {
-    this.pool.reprioritise((msg) => {
-      if (msg.type !== 'tile') return 0;
+    this.pool.reprioritise((msg, was) => {
+      if (msg.type !== 'tile') return was;              // the plants', the map's and the sea's jobs are theirs to rank
       const t = this.tiles.get(msg.key);
       if (!t || this.frame - t.used > 60) { if (t) t.asked = false; return null; }
       return this.dist(t, cam) / t.size + (t.level < 3 ? -10 : 0);
