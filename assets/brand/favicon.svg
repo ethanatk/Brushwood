@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Brushwood</title>
+  <!-- The favicon: the logo's carved B standing on its brushstroke, on a night-blue tile.
+       Made with design/favicon.html, which also holds the other candidates. -->
+  <defs>
+    <!-- the logo's knife cuts and rough brush edges, scaled to the tile: too fine for a tab, visible on large icons -->
+    <filter id="knife" x="-5%" y="-5%" width="110%" height="110%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.2" numOctaves="2" seed="21"/>
+      <feDisplacementMap in="SourceGraphic" scale="1.1"/>
+    </filter>
+    <filter id="rough" x="-5%" y="-30%" width="110%" height="160%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.2" numOctaves="3" seed="4"/>
+      <feDisplacementMap in="SourceGraphic" scale="1.6"/>
+    </filter>
+  </defs>
+  <rect width="64" height="64" rx="13" fill="#1d2a3a"/>
+  <g fill="#f3e9d2">
+    <path filter="url(#knife)" fill-rule="evenodd" transform="translate(16.95 3.50) scale(0.4300) rotate(-1.6 35 50)" d="M0,6 L6,0 L46,0 L60,7 L64,16 L64,30 L58,40 L52,45 L62,51 L70,62 L70,82 L64,93 L50,100 L6,100 L0,94 Z M22,18 L40,18 L43,22 L43,30 L40,34 L22,34 Z M22,54 L44,54 L48,59 L48,78 L44,83 L22,83 Z"/>
+    <path filter="url(#rough)" transform="translate(7 48.5) scale(0.1667 0.2500)" d="M6,14 C40,4 120,2 200,5 C250,7 285,6 296,12 C300,18 298,30 292,34 C240,40 150,38 90,39 C50,40 20,40 8,36 C0,30 0,20 6,14 Z"/>
+  </g>
+</svg>
