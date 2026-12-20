@@ -1,4 +1,4 @@
-// The light campfires throw on the world around them: on every material that takes the sun's shadows
+// The light campfires, and the headlights of ATVs, throw on the world around them: on every material that takes the sun's shadows
 // (main.js, `shadowed`), from the nearest few fires, with shadows from the nearest one.
 //
 // Not three's own PointLight: its shadows would redraw every tree on the island six times a frame,
@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 
 export const LIT = 4;                   // fires that light the ground, at most
+export const LAMPS = 3;                 // ATVs whose headlights are seen on the ground, at most
 export const REACH = 26;                // m the light carries
 const SHADOW_FROM = 45;                 // m: the camera any further off, and nobody could see the shadows
 
@@ -19,12 +20,16 @@ export const fireUniforms = {
   uFireShadeOn: { value: 0 },
   uFireToWorld: { value: new THREE.Matrix3() },
   uFireTurn: { value: 0 },
+  uLampCount: { value: 0 },
+  uLampAt: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4()) },    // in view space; w: how bright
+  uLampDir: { value: Array.from({ length: LAMPS }, () => new THREE.Vector3()) },
 };
 
 const PARS = /* glsl */ `
   #ifndef FIRE_SKIN
     #define FIRE_SKIN 0.05      // m: how close behind its own surface a thing doesn't shade itself
   #endif
+  uniform int uLampCount; uniform vec4 uLampAt[${LAMPS}]; uniform vec3 uLampDir[${LAMPS}];
   uniform int uFireCount; uniform vec4 uFireAt[${LIT}]; uniform vec3 uFireColor;
   uniform highp samplerCube uFireShade; uniform float uFireShadeOn, uFireTurn; uniform mat3 uFireToWorld;
   // how much of fire 0's light gets here. The flames are wide, so shadows soften as they lengthen.
@@ -57,6 +62,19 @@ const LIGHT = /* glsl */ `
     vec3 fireN = normalize(geometryNormal + 0.5 * directLight.direction);       // the flames are wide: their light wraps round small bumps
     RE_Direct(directLight, geometryPosition, fireN, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
     reflectedLight.indirectDiffuse += glow * 0.1 * BRDF_Lambert(material.diffuseColor);     // what the ground and the air send back
+  }
+  for (int i = 0; i < ${LAMPS}; i++) {
+    if (i >= uLampCount) break;
+    vec3 toLamp = uLampAt[i].xyz - geometryPosition;
+    float d2 = dot(toLamp, toLamp);
+    if (d2 > 8100.0) continue;
+    float d = sqrt(d2), along = -dot(toLamp, uLampDir[i]) / max(d, 1e-3);
+    float beam = 0.22 * smoothstep(0.55, 0.9, along) + 0.78 * smoothstep(0.90, 0.985, along);       // a wide spill round a tight beam
+    if (beam <= 0.0) continue;
+    directLight.direction = toLamp / d;
+    directLight.color = vec3(1.0, 0.9, 0.74) * (uLampAt[i].w * beam * smoothstep(8100.0, 2500.0, d2) / (0.3 * d2 + 100.0));
+    directLight.visible = true;
+    RE_Direct(directLight, geometryPosition, normalize(geometryNormal + 0.25 * directLight.direction), geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
   }`;
 
 /** Let campfires light a material. Call with its shader, after anything else that changes it. */

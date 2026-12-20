@@ -13,6 +13,7 @@ export class Avatars {
     this.scene = scene; this.camera = camera; this.shadowed = shadowed;
     this.figures = new Map();   // player id → { root, legs, arms, tag, phase, last, speed }
     this.tags = document.getElementById('tags');
+    this.riding = () => false;  // (id): drawn on their ATV instead (atvView.js)
   }
 
   async load() {
@@ -75,6 +76,8 @@ export class Avatars {
       if (!s) continue;
       let f = this.figures.get(p.id);
       if (!f) { f = this.make(p); this.figures.set(p.id, f); }
+      const riding = this.riding(p.id);
+      f.root.visible = !riding;
       f.root.position.set(s.x, s.y, s.z);
       f.root.rotation.set(0, s.yaw, 0, 'YXZ');
       // how fast they're going, smoothed, drives the stride
@@ -107,7 +110,7 @@ export class Avatars {
         f.arms.forEach((a, i) => { a.rotation.x = 0.75 * (1 - c) + c * (1.35 - 0.3 * Math.sin(f.phase + i * 3.14)); });
       } else f.crawl = undefined;
       // the name, over their head
-      v.set(s.x, s.y + (tent ? 1.5 : 2.05), s.z);
+      v.set(s.x, s.y + (tent ? 1.5 : riding ? 2.0 : 2.05), s.z);
       const d = v.distanceTo(this.camera.position);
       v.project(this.camera);
       const show = v.z < 1 && d < TAG_FAR && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1;

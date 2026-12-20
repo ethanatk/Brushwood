@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 
 const WALK = 3.6;              // m/s, an easy walking pace
-const TEST_RUN = 18;           // m/s: twice the old top run (9), to get round the island quickly while testing
+const RUN = 6;                 // m/s, a hard run (about 13 mph)
 
 export class Controls {
   constructor(camera, canvas, heightAt) {
@@ -15,11 +15,12 @@ export class Controls {
     this.vel = new THREE.Vector3();
     this.eye = 1.7;
     this.kneel = false;        // down on one knee, to drive a peg
-    this.held = null;          // { move(p, want, dt, controls) }: something else has hold of us (a tent, from inside)
+    this.held = null;          // { move(p, want, dt, controls) }: something else has hold of us (a tent, from inside; an ATV)
     this.paused = false;       // a menu is open: the keys are its, not ours
     this.onChange = () => {};
     this.solids = null;        // what can't be walked through (game/solids.js)
     this.jolt = { pitch: 0, yaw: 0 };   // a knock to the view, which settles by itself
+    this.tilt = null;          // a quaternion: how far what we're riding leans the view
 
     canvas.addEventListener('click', () => { if (document.pointerLockElement !== canvas) canvas.requestPointerLock(); });
     document.addEventListener('mousemove', (e) => {
@@ -38,7 +39,7 @@ export class Controls {
       if (e.code === 'KeyF') this.setMode(this.mode === 'walk' ? 'fly' : 'walk');
       if (e.code === 'KeyR' && !e.repeat) this.autoRun = !this.autoRun;
       if (e.code === 'KeyW' || e.code === 'KeyS' || e.code === 'ArrowUp' || e.code === 'ArrowDown') this.autoRun = false;   // taking over stops it
-      if (e.code === 'Space' && this.mode === 'fly') e.preventDefault();
+      if (e.code === 'Space' && (this.mode === 'fly' || this.held)) e.preventDefault();
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => this.keys.clear());
@@ -51,7 +52,7 @@ export class Controls {
 
   /** Put the camera at p, looking toward `at`. */
   place(p, at, mode = this.mode) {
-    this.held = null; this.eye = 1.7;
+    this.held = this.tilt = null; this.eye = 1.7;
     this.camera.position.copy(p);
     const d = new THREE.Vector3().subVectors(at, p).normalize();
     this.yaw = Math.atan2(-d.x, -d.z);
@@ -64,6 +65,7 @@ export class Controls {
 
   apply() {
     this.camera.rotation.set(this.pitch + this.jolt.pitch, this.yaw + this.jolt.yaw, 0, 'YXZ');
+    if (this.tilt) this.camera.quaternion.premultiply(this.tilt);
   }
 
   /** On foot, in steps short enough not to pass through a trunk at a run. Brushing past one slides round it. */
@@ -91,9 +93,9 @@ export class Controls {
     if (fly && k.has('KeyC')) want.y -= 1;
     if (want.lengthSq() > 0) want.normalize();
     const shift = k.has('ShiftLeft') || k.has('ShiftRight');
-    // on foot, for testing: W runs at twice the old top speed and Shift walks; Caps Lock swaps the two
+    // on foot W runs and Shift walks; Caps Lock swaps the two
     const running = shift === this.capsLock;
-    const speed = fly ? (shift ? 260 : 45) : (running ? TEST_RUN : WALK);
+    const speed = fly ? (shift ? 260 : 45) : (running ? RUN : WALK);
     this.vel.lerp(want.multiplyScalar(speed), 1 - Math.exp(-dt * (fly ? 3 : 10)));
     const p = this.camera.position;
     if (this.held) {

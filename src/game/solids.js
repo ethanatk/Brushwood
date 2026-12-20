@@ -1,5 +1,5 @@
-// What you can't walk through: trunks (the living and the dead), stumps, boulders, campfires and tents.
-// Everything is round, seen from above, but for tents, which are oblong; a boulder is as wide in each
+// What you can't walk or drive through: trunks (the living and the dead), stumps, boulders, campfires, tents
+// and standing ATVs. Everything is round, seen from above, but for tents and ATVs, which are oblong; a boulder is as wide in each
 // direction as its model is.
 import { CUT, SNAGS, trunk } from '../world/trees.js';
 import { RING } from './fires.js';
@@ -64,29 +64,29 @@ export class Solids {
   }
 
   /** Out of an oblong by its nearest side, or round its corner. */
-  wall(p, o) {
+  wall(p, o, body) {
     const s = Math.sin(o.rot), c = Math.cos(o.rot), dx = p.x - o.x, dz = p.z - o.z;
     let a = dx * c - dz * s, b = dx * s + dz * c;
     const ea = Math.abs(a) - o.hw, eb = Math.abs(b) - o.hl;
     if (ea > 0 && eb > 0) {
       const d = Math.hypot(ea, eb);
-      if (d >= BODY) return false;
-      a = Math.sign(a) * (o.hw + (ea / d) * BODY); b = Math.sign(b) * (o.hl + (eb / d) * BODY);
-    } else if (ea >= BODY || eb >= BODY) return false;
-    else if (ea > eb) a = (Math.sign(a) || 1) * (o.hw + BODY);
-    else b = (Math.sign(b) || 1) * (o.hl + BODY);
+      if (d >= body) return false;
+      a = Math.sign(a) * (o.hw + (ea / d) * body); b = Math.sign(b) * (o.hl + (eb / d) * body);
+    } else if (ea >= body || eb >= body) return false;
+    else if (ea > eb) a = (Math.sign(a) || 1) * (o.hw + body);
+    else b = (Math.sign(b) || 1) * (o.hl + body);
     p.x = o.x + a * c + b * s; p.z = o.z - a * s + b * c;
     return true;
   }
 
-  /** Move p out of anything it is inside. True if it was. */
-  push(p) {
+  /** Move p out of anything it is inside. True if it was. body: m, half its width, if it isn't someone walking. */
+  push(p, body = BODY) {
     let hit = false;
     for (let pass = 0; pass < 2; pass++) for (const o of this.near) {
       const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz);
-      if (d > o.r + BODY) continue;
-      if (o.hl) { hit = this.wall(p, o) || hit; continue; }
-      const r = this.wide(o, dx, dz) + BODY;
+      if (d > o.r + body) continue;
+      if (o.hl) { hit = this.wall(p, o, body) || hit; continue; }
+      const r = this.wide(o, dx, dz) + body;
       if (d >= r) continue;
       hit = true;
       if (d < 1e-4) { p.x += r; continue; }

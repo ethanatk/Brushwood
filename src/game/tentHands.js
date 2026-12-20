@@ -167,8 +167,8 @@ export class TentHands {
     p.set(...f.toWorld(...at));
   }
 
-  /** How close to the eye things are drawn: inside, the canvas is a hand's breadth away; and your own arms, with the axe. */
-  get nearest() { return this.inside ? 0.04 : this.axe.out > 0.02 ? 0.08 : 0.3; }
+  /** How close to the eye things are drawn: inside, the canvas is a hand's breadth away; and your own arms, on an ATV or with the axe. */
+  get nearest() { return this.inside ? 0.04 : this.controls.held ? 0.12 : this.axe.out > 0.02 ? 0.08 : 0.3; }
 
   // ------------------------------------------------------------ its menu
   buildMenu() {
@@ -179,7 +179,7 @@ export class TentHands {
     const pack = button('Pack up the tent', () => { const t = me(); this.menu.close(); tents.strike(t.id); });
     this.menu = ui.menu({
       id: 'tent', title: 'Your tent', key: 'KeyT', aside: true,
-      gate: () => { if (me()) return true; if (!this.inside) this.toggle(); return false; },
+      gate: () => { if (me()) return true; if (!this.controls.held) this.toggle(); return false; },
       build: (body) => body.append(h('div', { class: 'tent-menu ui-stack' }, state, h('h3', { class: 'ui-sub' }, 'Color'), dyes.el, h('div', { class: 'ui-row tent-acts' }, door, pack))),
       refresh: () => {
         const t = me();

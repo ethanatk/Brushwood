@@ -18,6 +18,8 @@ const IMP_FAR = 2600;              // impostors out to here
 const IMP_SHADOW = 400;
 const ROCK_FAR = 520;
 const GRASS_FAR = 48, GRASS_SPACING = 0.72;
+const STEP = 3;                    // m moved before the small plants are laid again: no more, or those coming into range would pop up part grown
+const FAR_STEP = 40;               // and the far trees
 const BRUSH_TILE = 32, BRUSH_FAR = 70;   // ferns, shrubs and young firs: near the camera only
 const BRUSH = ['fern', 'shrub', 'sapling'];
 const TALL_TILE = 24, TALL_FAR = 55, TALL_CAP = 16000;   // tall meadow grass, per variant
@@ -29,17 +31,31 @@ const TALL_TILE = 24, TALL_FAR = 55, TALL_CAP = 16000;   // tall meadow grass, p
  *  those slivers came and went: white sparks flickering all through the woods, like fireflies. */
 const CLAMP_NOTE = '// clamped: multisampling extrapolates these beyond thin triangles (see CLAMP_NOTE in flora.js)';
 
+/** Plants under an ATV are pressed flat: how far, 0..1, for one standing at p. */
+const PRESS_PARS = /* glsl */ `
+  uniform vec4 uPress[4]; uniform int uPressN;       // x, z, and which way it points
+  float pressed(vec2 p) {
+    float k = 0.0;
+    for (int i = 0; i < 4; i++) {
+      if (i >= uPressN) break;
+      vec2 d = p - uPress[i].xy;
+      k = max(k, 1.0 - smoothstep(0.75, 1.35, length(d - uPress[i].zw * clamp(dot(d, uPress[i].zw), -0.8, 0.8))));
+    }
+    return k;
+  }`;
+
 /** Tall meadow grass: colour from the clump's own data (vertex colours hold height, shade and
  *  blade or seed head), waves of wind rolling across the meadow, fading out at TALL_FAR. */
 function tallGrassMaterial() {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.85, side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uTime: atmos.uTime, uWindK: floraUniforms.uWindK, uWet: terrainUniforms.uWet, uSnowCover: terrainUniforms.uSnowCover, uSunDir2: atmos.uLightDir, uSunCol2: atmos.uSunColor, uDrama: atmos.uDrama }, motion);
+    Object.assign(s.uniforms, { uTime: atmos.uTime, uWindK: floraUniforms.uWindK, uPress: floraUniforms.uPress, uPressN: floraUniforms.uPressN, uWet: terrainUniforms.uWet, uSnowCover: terrainUniforms.uSnowCover, uSunDir2: atmos.uLightDir, uSunCol2: atmos.uSunColor, uDrama: atmos.uDrama }, motion);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
         attribute vec4 color; attribute float aDry; uniform float uTime, uWindK, uSnowCover;
         varying float vH; varying float vOcc; varying float vTint; varying float vDry; varying vec3 vTWPos;
         ${MOTION_VERTEX_PARS}
+        ${PRESS_PARS}
         // gusts roll across the meadow as bands; each clump also stirs on its own
         float tallBend(float t, vec2 at, vec2 wdir) {
           float band = 0.5 + 0.5 * sin(dot(at, wdir) * 0.09 - t * 1.5);
@@ -51,9 +67,10 @@ function tallGrassMaterial() {
         vec3 ip = instanceMatrix[3].xyz;
         float d = length(ip.xz - cameraPosition.xz);
         vec3 transformed = position * (1.0 - smoothstep(${(TALL_FAR * 0.7).toFixed(1)}, ${TALL_FAR.toFixed(1)}, d));
-        transformed.y *= 1.0 - 0.8 * uSnowCover;
+        float flat_ = pressed(ip.xz);
+        transformed.y *= (1.0 - 0.8 * uSnowCover) * (1.0 - 0.93 * flat_);
         vec2 wdir = vec2(0.85, 0.53);
-        float bend = tallBend(uTime, ip.xz, wdir), bendP = tallBend(uTimePrev, ip.xz, wdir);
+        float bend = tallBend(uTime, ip.xz, wdir) * (1.0 - flat_), bendP = tallBend(uTimePrev, ip.xz, wdir) * (1.0 - flat_);
         // the wind blows one way in the world: turn it into this clump's own frame
         mat3 tgIM = mat3(instanceMatrix);
         float sc2 = dot(tgIM[0], tgIM[0]);
@@ -93,6 +110,7 @@ function tallGrassMaterial() {
 
 export const floraUniforms = {
   uWindK: { value: 1 },
+  uPress: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, uPressN: { value: 0 },      // ATVs (atvView.js): see PRESS_PARS
   uHardAlpha: { value: 0 },   // 1 when the scene is drawn without multisampling (see crispAlpha)
 };
 
@@ -127,8 +145,10 @@ function crispAlpha(shader) {
 /** Shrink each instance to nothing between 75% and 100% of `far`, so nothing pops at the edge. */
 export function fadeOut(shader, far) {
   if (!far) return;
-  shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+  Object.assign(shader.uniforms, { uPress: floraUniforms.uPress, uPressN: floraUniforms.uPressN });
+  shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${PRESS_PARS}`).replace('#include <begin_vertex>', `#include <begin_vertex>
     #ifdef USE_INSTANCING
+      transformed.y *= 1.0 - 0.9 * pressed(instanceMatrix[3].xz);
       transformed *= 1.0 - smoothstep(${(far * 0.75).toFixed(1)}, ${far.toFixed(1)}, length(instanceMatrix[3].xz - cameraPosition.xz));
     #endif`);
 }
@@ -277,7 +297,15 @@ export class Instances {
   }
   begin(need) { if (need > this.cap) this.make(Math.ceil(need * 1.5)); this.n = 0; }
   push(m) { m.toArray(this.mesh.instanceMatrix.array, this.n++ * 16); }
-  end() { this.mesh.count = this.n; this.mesh.instanceMatrix.needsUpdate = true; }
+  /** A whole block of them, already laid out. */
+  copy(matrices) { this.mesh.instanceMatrix.array.set(matrices, this.n * 16); this.n += matrices.length / 16; }
+  end() { this.mesh.count = this.n; sendOnly(this.mesh.instanceMatrix, this.n); }
+}
+
+/** Send the GPU the first n of an attribute's items, not all the room it has. */
+function sendOnly(attribute, n) {
+  attribute.clearUpdateRanges();
+  if (n) { attribute.addUpdateRange(0, n * attribute.itemSize); attribute.needsUpdate = true; }
 }
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
@@ -292,7 +320,9 @@ export class Flora {
     this.scatter = new Map();       // key → { trees, dead, rocks } | 'asked' (dead ones: snagView.js)
     this.version = 0;               // goes up whenever more of it arrives
     this.grassTiles = new Map();
-    this.last = new THREE.Vector3(1e9, 0, 0);
+    this.last = new THREE.Vector3(1e9, 0, 0); this.lastFar = new THREE.Vector3(1e9, 0, 0); this.lastFarAt = -1e9;
+    this.at = []; this.more = true; this.waiting = 0;       // the square we're in; squares still to ask for; asked for
+    this.since = {};                // frames each kind has been due to be laid again
     this.lastGrass = new THREE.Vector3(1e9, 0, 0);
     this.ready = false;
     this.counts = { near: 0, far: 0, rocks: 0, grass: 0, brush: 0, tall: 0 };
@@ -320,7 +350,8 @@ export class Flora {
         bark: new Instances(parts.bark, bark, 256, this.scene),
         foliage: new Instances(parts.foliage, fol[info[name].card], 256, this.scene),
         imp: new Instances(impGeo, impMat, 1024, this.scene),                              // to IMP_SHADOW, with shadows
-        impFar: new Instances(impGeo, impMat, 4096, this.scene, { shadow: false }),     // beyond, without
+        impRing: new Instances(impGeo, impMat, 2048, this.scene, { shadow: false }),    // beyond, without: in the squares round about
+        impFar: new Instances(impGeo, impMat, 4096, this.scene, { shadow: false }),     // and in those further off
       };
     });
 
@@ -338,18 +369,19 @@ export class Flora {
     grassGeo.setAttribute('aDry', this.grassDry);
     const gm = new THREE.MeshStandardMaterial({ roughness: 0.9, side: THREE.DoubleSide });
     gm.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, { uTime: atmos.uTime, uWindK: floraUniforms.uWindK, tAlb: terrainUniforms.tAlb, uWet: terrainUniforms.uWet, uSnowCover: terrainUniforms.uSnowCover, uFar: { value: GRASS_FAR } }, motion);
+      Object.assign(s.uniforms, { uTime: atmos.uTime, uWindK: floraUniforms.uWindK, uPress: floraUniforms.uPress, uPressN: floraUniforms.uPressN, tAlb: terrainUniforms.tAlb, uWet: terrainUniforms.uWet, uSnowCover: terrainUniforms.uSnowCover, uFar: { value: GRASS_FAR } }, motion);
       s.vertexShader = s.vertexShader
         .replace('#include <common>', `#include <common>
           attribute vec4 color; attribute float aDry; uniform float uTime, uWindK, uFar, uSnowCover;
           varying vec3 vGPos; varying float vH; varying float vDry; varying float vTint;
           ${MOTION_VERTEX_PARS}
+          ${PRESS_PARS}
           float grassSway(float t, float ph) { return sin(t * 1.7 + ph) * 0.5 + sin(t * 3.1 + ph * 1.3) * 0.2 + 0.25; }`)
         .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
         .replace('#include <begin_vertex>', `
           vec3 ip = instanceMatrix[3].xyz;
           float d = length(ip.xz - cameraPosition.xz);
-          float shrink = (1.0 - smoothstep(uFar * 0.6, uFar, d)) * (1.0 - 0.85 * uSnowCover);   // buried by snow
+          float shrink = (1.0 - smoothstep(uFar * 0.6, uFar, d)) * (1.0 - 0.85 * uSnowCover) * (1.0 - 0.85 * pressed(ip.xz));   // buried by snow
           vec3 transformed = position * vec3(1.0, shrink, 1.0);
           float ph = ip.x * 0.21 + ip.z * 0.17;
           float sway = grassSway(uTime, ph);
@@ -438,55 +470,108 @@ export class Flora {
     const R = this.settings.impostorFar;
     const n = Math.ceil(R / SCATTER_TILE);
     const ci = Math.floor(c.x / SCATTER_TILE), cj = Math.floor(c.z / SCATTER_TILE);
-    let asked = 0;
-    for (let j = cj - n; j <= cj + n; j++) for (let i = ci - n; i <= ci + n; i++) {
-      const k = this.key(i, j);
-      if (this.scatter.has(k)) continue;
-      const dx = (i + 0.5) * SCATTER_TILE - c.x, dz = (j + 0.5) * SCATTER_TILE - c.z;
-      const d = Math.sqrt(dx * dx + dz * dz);
-      if (d > R + SCATTER_TILE) continue;
-      if (asked++ > 40) break;
-      this.scatter.set(k, 'asked');
-      this.pool.run({ type: 'scatter', x0: i * SCATTER_TILE, z0: j * SCATTER_TILE, size: SCATTER_TILE }, 5 + d / 400).then((r) => {
-        if (!r) { this.scatter.delete(k); return; }
-        this.scatter.set(k, { trees: r.trees, dead: r.dead, rocks: r.rocks, i, j });
-        this.version++;
-        this.dirty = true;
-      });
+    if (ci !== this.at[0] || cj !== this.at[1] || R !== this.at[2] || this.more) {
+      this.at = [ci, cj, R]; this.more = false;
+      let asked = 0;
+      for (let j = cj - n; j <= cj + n; j++) for (let i = ci - n; i <= ci + n; i++) {
+        const k = this.key(i, j);
+        if (this.scatter.has(k)) continue;
+        const dx = (i + 0.5) * SCATTER_TILE - c.x, dz = (j + 0.5) * SCATTER_TILE - c.z;
+        const d = Math.sqrt(dx * dx + dz * dz);
+        if (d > R + SCATTER_TILE) continue;
+        if (asked++ > 40) { this.more = true; break; }
+        this.scatter.set(k, 'asked'); this.waiting++;
+        this.pool.run({ type: 'scatter', x0: i * SCATTER_TILE, z0: j * SCATTER_TILE, size: SCATTER_TILE }, 5 + d / 400).then((r) => {
+          this.waiting--;
+          if (!r) { this.scatter.delete(k); this.more = true; return; }
+          const s = { trees: r.trees, dead: r.dead, rocks: r.rocks, i, j, blocks: null };
+          s.close = this.isClose(s, this.lastFar);
+          this.scatter.set(k, s);
+          this.version++;
+          if (s.close) this.nearDirty = true; else this.farDirty = true;
+        });
+      }
     }
-    if (this.settings.grass) this.updateGrass(c);
-    this.updateBrush(c);
-    this.updateTall(c);
-    if (this.dirty || this.last.distanceToSquared(c) > 36) { this.rebuild(c); this.last.copy(c); this.dirty = false; }
+    if (this.dirty) { this.nearDirty = this.farDirty = true; this.lastFarAt = -1e9; this.dirty = false; }
+    if (this.settings.grass) this.askGrass(c);
+    if (this.settings.brush) this.askBrush(c);
+    if (this.settings.tall) this.askTall(c);
+
+    // Re-laying the plants takes a few ms each, so one kind a frame: whichever has been due longest
+    const now = performance.now(), moved = (from, by) => from.distanceToSquared(c) > by * by;
+    const due = [
+      ['far', moved(this.lastFar, FAR_STEP) || (this.farDirty && now - this.lastFarAt > (this.waiting ? 1500 : 400)), this.rebuildFar],
+      ['near', this.nearDirty || moved(this.last, 6), this.rebuild],
+      ['grass', this.settings.grass && (this.grassDirty || moved(this.lastGrass, STEP)), this.updateGrass],
+      ['tall', this.tallDirty || moved(this.lastTall, STEP), this.updateTall],
+      ['brush', this.brushDirty || moved(this.lastBrush, STEP), this.updateBrush],
+    ];
+    let first = null;
+    for (const job of due) {
+      const [k, is] = job;
+      this.since[k] = is ? (this.since[k] ?? 0) + 1 : 0;
+      if (is && (!first || this.since[k] > this.since[first[0]])) first = job;
+    }
+    if (first) { this.since[first[0]] = 0; first[2].call(this, c); }
   }
 
-  rebuild(c) {
-    const R = this.settings.impostorFar, near2 = this.settings.near ** 2, far2 = R * R, rock2 = ROCK_FAR * ROCK_FAR;
-    const showTrees = this.settings.trees;
-    const shadow2 = IMP_SHADOW * IMP_SHADOW;
-    let nearN = [0, 0, 0], midN = [0, 0, 0], farN = [0, 0, 0], rockN = [0, 0, 0];
-    const lists = [];
+  /** Is a square near enough to p, or soon to be, that its trees are sorted one by one? The rest are drawn whole. */
+  isClose(s, p) {
+    const gap = (v, k) => Math.max(Math.abs(v - (k + 0.5) * SCATTER_TILE) - SCATTER_TILE / 2, 0);
+    return Math.hypot(gap(p.x, s.i), gap(p.z, s.j)) < ROCK_FAR + FAR_STEP + 10;
+  }
+
+  /** The trees too far off to be sorted: each square's, laid out once and copied whole. */
+  rebuildFar(c) {
+    this.farDirty = false; this.lastFarAt = performance.now(); this.lastFar.copy(c);
+    const R = this.settings.impostorFar, need = [0, 0, 0], squares = [];
     for (const [k, s] of this.scatter) {
       if (s === 'asked') continue;
-      const dx = (s.i + 0.5) * SCATTER_TILE - c.x, dz = (s.j + 0.5) * SCATTER_TILE - c.z;
-      if (dx * dx + dz * dz > (R + 2 * SCATTER_TILE) ** 2) { this.scatter.delete(k); continue; }
+      const d = Math.hypot((s.i + 0.5) * SCATTER_TILE - c.x, (s.j + 0.5) * SCATTER_TILE - c.z);
+      if (d > R + 2 * SCATTER_TILE) { this.scatter.delete(k); this.more = true; continue; }
+      const close = this.isClose(s, c);
+      if (close !== s.close) { s.close = close; this.nearDirty = true; }
+      if (close || d > R + SCATTER_TILE / 2 || !this.settings.trees) continue;
+      if (!s.blocks) {
+        const n = [0, 0, 0], T = s.trees;
+        for (let t = 5; t < T.length; t += 6) n[T[t]]++;
+        s.blocks = n.map((m) => new Float32Array(m * 16)); n.fill(0);
+        for (let t = 0; t < T.length; t += 6) matrix(T[t], T[t + 1], T[t + 2], T[t + 3], T[t + 4]).toArray(s.blocks[T[t + 5]], n[T[t + 5]]++ * 16);
+      }
+      s.blocks.forEach((b, k) => { need[k] += b.length / 16; });
+      squares.push(s.blocks);
+    }
+    this.species.forEach((sp, k) => { sp.impFar.begin(need[k]); for (const b of squares) sp.impFar.copy(b[k]); sp.impFar.end(); });
+    this.count();
+    if (this.nearDirty) this.rebuild(c);        // a square changes hands in the same frame, or its trees would blink
+  }
+
+  /** The trees and boulders round about: full ones, then pictures with shadows, then without. */
+  rebuild(c) {
+    this.nearDirty = false; this.last.copy(c);
+    const near2 = this.settings.near ** 2, rock2 = ROCK_FAR * ROCK_FAR, shadow2 = IMP_SHADOW * IMP_SHADOW, far2 = this.settings.impostorFar ** 2;
+    const showTrees = this.settings.trees;
+    let nearN = [0, 0, 0], midN = [0, 0, 0], ringN = [0, 0, 0], rockN = [0, 0, 0];
+    const lists = [];
+    for (const s of this.scatter.values()) {
+      if (s === 'asked' || !s.close) continue;
       lists.push(s);
       for (let t = 0; t < s.trees.length; t += 6) {
         const ex = s.trees[t] - c.x, ez = s.trees[t + 2] - c.z, d2 = ex * ex + ez * ez;
-        if (d2 < near2) nearN[s.trees[t + 5]]++; else if (d2 < shadow2) midN[s.trees[t + 5]]++; else if (d2 < far2) farN[s.trees[t + 5]]++;
+        if (d2 < near2) nearN[s.trees[t + 5]]++; else if (d2 < shadow2) midN[s.trees[t + 5]]++; else if (d2 < far2) ringN[s.trees[t + 5]]++;
       }
       for (let t = 0; t < s.rocks.length; t += 6) rockN[s.rocks[t + 5]]++;
     }
-    this.species.forEach((sp, k) => { sp.bark.begin(nearN[k]); sp.foliage.begin(nearN[k]); sp.imp.begin(midN[k]); sp.impFar.begin(farN[k]); });
+    this.species.forEach((sp, k) => { sp.bark.begin(nearN[k]); sp.foliage.begin(nearN[k]); sp.imp.begin(midN[k]); sp.impRing.begin(ringN[k]); });
     this.rocks.forEach((r, k) => r.begin(rockN[k]));
     for (const s of lists) {
       const T = s.trees;
       if (showTrees) for (let t = 0; t < T.length; t += 6) {
         const ex = T[t] - c.x, ez = T[t + 2] - c.z, d2 = ex * ex + ez * ez;
-        if (d2 > far2) continue;
+        if (d2 >= far2) continue;
         const sp = this.species[T[t + 5]];
         const m = matrix(T[t], T[t + 1], T[t + 2], T[t + 3], T[t + 4]);
-        if (d2 < near2) { sp.bark.push(m); sp.foliage.push(m); } else if (d2 < shadow2) sp.imp.push(m); else sp.impFar.push(m);
+        if (d2 < near2) { sp.bark.push(m); sp.foliage.push(m); } else if (d2 < shadow2) sp.imp.push(m); else sp.impRing.push(m);
       }
       const B = s.rocks;
       for (let t = 0; t < B.length; t += 6) {
@@ -495,17 +580,20 @@ export class Flora {
         this.rocks[B[t + 5]].push(matrix(B[t], B[t + 1], B[t + 2], B[t + 3], B[t + 4]));
       }
     }
-    this.species.forEach((sp) => { sp.bark.end(); sp.foliage.end(); sp.imp.end(); sp.impFar.end(); });
+    this.species.forEach((sp) => { sp.bark.end(); sp.foliage.end(); sp.imp.end(); sp.impRing.end(); });
     this.rocks.forEach((r) => r.end());
+    this.count();
+  }
+
+  count() {
     this.counts.near = this.species.reduce((n, sp) => n + sp.bark.n, 0);
-    this.counts.far = this.species.reduce((n, sp) => n + sp.imp.n + sp.impFar.n, 0);
+    this.counts.far = this.species.reduce((n, sp) => n + sp.imp.n + sp.impRing.n + sp.impFar.n, 0);
     this.counts.rocks = this.rocks.reduce((n, r) => n + r.n, 0);
   }
 
-  updateGrass(c) {
+  askGrass(c) {
     const n = Math.ceil(GRASS_FAR / GRASS_TILE);
     const ci = Math.floor(c.x / GRASS_TILE), cj = Math.floor(c.z / GRASS_TILE);
-    let changed = false;
     for (let j = cj - n; j <= cj + n; j++) for (let i = ci - n; i <= ci + n; i++) {
       const k = this.key(i, j);
       if (this.grassTiles.has(k)) continue;
@@ -518,10 +606,12 @@ export class Flora {
         this.grassDirty = true;
       });
     }
-    if (!this.grassDirty && this.lastGrass.distanceToSquared(c) < 4) return;
+  }
+
+  updateGrass(c) {
     this.grassDirty = false;
     this.lastGrass.copy(c);
-    const far2 = GRASS_FAR * GRASS_FAR;
+    const far2 = (GRASS_FAR + 1.5) ** 2;
     let total = 0;
     for (const [k, s] of this.grassTiles) {
       if (s === 'asked') continue;
@@ -543,16 +633,15 @@ export class Flora {
       }
     }
     G.end();
-    this.grassDry.needsUpdate = true;
+    sendOnly(this.grassDry, G.n);
     this.counts.grass = G.n;
   }
 
   /** Ferns, shrubs and saplings within BRUSH_FAR, from small squares the workers fill in. */
-  updateBrush(c) {
-    const on = this.settings.brush;
+  askBrush(c) {
     const n = Math.ceil(BRUSH_FAR / BRUSH_TILE);
     const ci = Math.floor(c.x / BRUSH_TILE), cj = Math.floor(c.z / BRUSH_TILE);
-    if (on) for (let j = cj - n; j <= cj + n; j++) for (let i = ci - n; i <= ci + n; i++) {
+    for (let j = cj - n; j <= cj + n; j++) for (let i = ci - n; i <= ci + n; i++) {
       const k = this.key(i, j);
       if (this.brushTiles.has(k)) continue;
       const dx = (i + 0.5) * BRUSH_TILE - c.x, dz = (j + 0.5) * BRUSH_TILE - c.z;
@@ -564,7 +653,10 @@ export class Flora {
         this.brushDirty = true;
       });
     }
-    if (!this.brushDirty && this.lastBrush.distanceToSquared(c) < 9) return;
+  }
+
+  updateBrush(c) {
+    const on = this.settings.brush;
     this.brushDirty = false;
     this.lastBrush.copy(c);
     const far2 = BRUSH_FAR * BRUSH_FAR, kept = this.kept(c, BRUSH_FAR, 1.7);
@@ -591,11 +683,10 @@ export class Flora {
   }
 
   /** Tall meadow grass within TALL_FAR; beyond it the ground's meadow colour carries on. */
-  updateTall(c) {
-    const on = this.settings.tall;
+  askTall(c) {
     const n = Math.ceil(TALL_FAR / TALL_TILE);
     const ci = Math.floor(c.x / TALL_TILE), cj = Math.floor(c.z / TALL_TILE);
-    if (on) for (let j = cj - n; j <= cj + n; j++) for (let i = ci - n; i <= ci + n; i++) {
+    for (let j = cj - n; j <= cj + n; j++) for (let i = ci - n; i <= ci + n; i++) {
       const k = this.key(i, j);
       if (this.tallTiles.has(k)) continue;
       const dx = (i + 0.5) * TALL_TILE - c.x, dz = (j + 0.5) * TALL_TILE - c.z;
@@ -607,10 +698,13 @@ export class Flora {
         this.tallDirty = true;
       });
     }
-    if (!this.tallDirty && this.lastTall.distanceToSquared(c) < 4) return;
+  }
+
+  updateTall(c) {
+    const on = this.settings.tall;
     this.tallDirty = false;
     this.lastTall.copy(c);
-    const far2 = TALL_FAR * TALL_FAR, S = 7, kept = this.kept(c, TALL_FAR, 1.5);
+    const far2 = (TALL_FAR + 1.5) ** 2, S = 7, kept = this.kept(c, TALL_FAR, 1.5);
     const need = [0, 0];
     for (const [k, s] of this.tallTiles) {
       if (s === 'asked') continue;
@@ -631,7 +725,7 @@ export class Flora {
         p.push(matrix(A[t], A[t + 1], A[t + 2], A[t + 3], A[t + 4]));
       }
     }
-    this.tall.forEach((p) => { p.end(); p.dry.needsUpdate = true; });
+    this.tall.forEach((p) => { p.end(); sendOnly(p.dry, p.n); });
     this.counts.tall = this.tall[0].n + this.tall[1].n;
   }
 }

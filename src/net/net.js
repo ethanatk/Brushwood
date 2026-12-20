@@ -11,9 +11,9 @@
 // networks need a TURN relay as well; that needs an account somewhere, so it isn't set up yet.
 const ICE = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }];
 const SEND_HZ = 15;
-const MODES = { walk: 0, fly: 1, tent: 2 };      // how someone is getting about
+const MODES = { walk: 0, fly: 1, tent: 2, atv: 3 };      // how someone is getting about
 const DELAY = 0.15;             // s: others are drawn this far in the past, so there's always a next snapshot
-const COLORS = ['#c0392b', '#2e86c1', '#d68910', '#239b56', '#8e44ad', '#16a085', '#cb4335', '#2c3e50', '#b7950b', '#a04000'];
+export const COLORS = ['#c0392b', '#2e86c1', '#d68910', '#239b56', '#8e44ad', '#16a085', '#cb4335', '#2c3e50', '#b7950b', '#a04000'];
 
 /** The messages the matching service has for us, and a way to send one to a peer. */
 class Signal {

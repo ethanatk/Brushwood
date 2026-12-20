@@ -1,6 +1,6 @@
 // The player's hands: which thing they're looking at, and the keys that use it.
 //   E pick up (hold to keep gathering), chop (hold to keep swinging: axe.js), or feed the fire · B build a fire (fireHands.js)
-//   · T lay out a tent, or its menu (tentHands.js)
+//   · T lay out a tent, or its menu (tentHands.js) · E at an ATV: ride it; V brings yours (atvHands.js)
 //   · Q drop one (Shift: the whole stack) · 1–8 or the wheel choose a slot
 import * as THREE from 'three';
 import { ITEMS, icon, label } from './items.js';
@@ -13,8 +13,8 @@ const REACH = 3.2;              // m from your feet
 const CONE = 0.72;              // how far off the middle of the view still counts (cosine: about 44°)
 
 export class Interact {
-  constructor({ camera, canvas, controls, loose, view, pack, ui, island, fire, axe, tent }) {
-    Object.assign(this, { camera, controls, loose, view, pack, ui, island, fire, axe, tent });
+  constructor({ camera, canvas, controls, loose, view, pack, ui, island, fire, axe, tent, ride }) {
+    Object.assign(this, { camera, controls, loose, view, pack, ui, island, fire, axe, tent, ride });
     this.target = null;
     this.look = new THREE.Vector3(); this.to = new THREE.Vector3();
     loose.spot = () => this.spot();
@@ -22,9 +22,10 @@ export class Interact {
     loose.onMissed = () => ui.toast('Someone got there first.');
     addEventListener('keydown', (e) => {
       if (typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (ride.on) { if (e.code === 'KeyE' && !ui.busy) ride.use(e.repeat); return; }        // both hands on the bars
       if (e.code === 'KeyQ' && !e.repeat) this.drop(pack.selected, e.shiftKey ? Infinity : 1);
       if (ui.busy) return;
-      if (e.code === 'KeyE' && !tent.use(e.repeat) && !(e.repeat ? fire.target || fire.placing : fire.use())) {
+      if (e.code === 'KeyE' && !tent.use(e.repeat) && !ride.use(e.repeat) && !(e.repeat ? fire.target || fire.placing : fire.use())) {
         if (axe.target) axe.swing(); else this.take();
       }
       if (e.code === 'KeyB' && !e.repeat && !tent.inside) { tent.stop(); fire.toggle(); }
@@ -68,6 +69,9 @@ export class Interact {
     if (this.fire.target) best = null;
     const w = this.tent.find(this.look, this.to);
     this.tent.target = w && w.off <= (f && this.fire.target ? f.off : Math.acos(Math.min(1, best ? most : CONE))) ? w : null;
+    const near = this.tent.target ? w.off : this.fire.target ? f.off : Math.acos(Math.min(1, best ? most : CONE)), r = this.ride.find(this.look);
+    this.ride.target = r && r.off < near ? r : null;
+    if (this.ride.target) { this.fire.target = this.tent.target = this.axe.target = null; return null; }
     if (this.tent.target) { this.fire.target = this.axe.target = null; return null; }
     const t = this.fire.target ? null : this.axe.find(this.look);
     this.axe.target = t && t.off < Math.acos(Math.min(1, best ? most : CONE)) ? t.tree : null;
@@ -78,21 +82,23 @@ export class Interact {
     this.camera.getWorldDirection(this.look);
     this.tent.update(this.look);
     if (this.tent.placing && this.fire.placing) this.fire.stop();
-    if (this.ui.busy || this.tent.placing || this.tent.inside) {
-      this.target = this.fire.target = this.axe.target = this.tent.target = null;
+    if (this.ride.on) { this.tent.stop(); if (this.fire.placing) this.fire.stop(); }
+    if (this.ui.busy || this.tent.placing || this.tent.inside || this.ride.on) {
+      this.target = this.ride.target = this.fire.target = this.axe.target = this.tent.target = null;
       this.view.light(null);
-      if (!this.ui.busy) this.sayTent();
+      if (!this.ui.busy) { if (this.ride.on) this.sayRide(); else this.sayTent(); }
       return;
     }
     this.fire.update(this.look);
     const p = this.fire.placing;
     if (p) {
-      this.target = this.fire.target = this.axe.target = this.tent.target = null;
+      this.target = this.ride.target = this.fire.target = this.axe.target = this.tent.target = null;
       this.view.light(null);
       this.say(p, this.island.height(p.x, p.z) + 1, p.no ? { text: `${WHY[p.no]}` } : { k: 'E', text: `Build a campfire · ${BUILD} sticks` });
       return;
     }
     const t = (this.target = this.find());
+    if (this.ride.target) { const { atv, y } = this.ride.target; this.view.light(null); this.say(atv, y + 1.35, this.ride.says(this.ride.target)); return; }
     if (this.tent.target) { const { at, door } = this.tent.target; this.view.light(null); this.say({ x: at[0], z: at[2] }, at[1] + (door ? 0.25 : 0.4), this.tent.says(this.tent.target)); return; }
     if (this.fire.target) { this.view.light(null); this.sayFire(this.fire.target); return; }
     if (this.axe.target) { const s = this.axe.target; this.view.light(null); this.say(s, this.axe.high(s), this.axe.says(s)); return; }
@@ -109,6 +115,12 @@ export class Interact {
       if (p.frame) this.say(p, p.frame.o[1] + 1.45, p.no ? { text: TENT_WHY[p.no] } : { k: 'E', text: 'Lay out your tent here' });
     } else if (this.tent.crawl) this.ui.prompt.hide();
     else { const o = this.tent.inside, w = this.tent.tents.frame(o).toWorld(0, 0.35, 1.0); this.say({ x: w[0], z: w[2] }, w[1], { k: 'E', text: 'Crawl out' }); }
+  }
+
+  /** On an ATV: how to get off, over the foot of the screen. */
+  sayRide() {
+    const what = this.ride.saying();
+    if (what) this.ui.prompt.show({ ...what, x: innerWidth / 2, y: innerHeight * 0.62 }); else this.ui.prompt.hide();
   }
 
   /** At a fire: on the ground this side of the ring, clear of the flames. */

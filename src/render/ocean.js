@@ -91,6 +91,23 @@ function ringsGeometry() {
   return g;
 }
 
+/** How high the open sea stands at (x, z) just now, over ground that high: as the vertex shader below has it, near the camera.
+ *  (Not the surf.) */
+export function swell(x, z, ground) {
+  const u = Math.min(Math.max((-ground - 1.4) / 12.6, 0), 1), size = u * u * (3 - 2 * u) * 0.6 * oceanUniforms.uWaveK.value, t = atmos.uTime.value;
+  if (size === 0) return 0;
+  let px = x, pz = z, y = 0;
+  for (let pass = 0; pass < 3; pass++) {            // the waves move the water sideways too: find the water that is here now
+    let dx = 0, dz = 0; y = 0;
+    for (const [wx, wz, steep, length] of WAVES) {
+      const k = 6.2831853 / length, l = Math.hypot(wx, wz), a = (steep / k) * size, f = k * ((wx * px + wz * pz) / l - Math.sqrt(9.8 / k) * t);
+      dx += (wx / l) * a * Math.cos(f); dz += (wz / l) * a * Math.cos(f); y += a * Math.sin(f);
+    }
+    px = x - dx; pz = z - dz;
+  }
+  return y;
+}
+
 export class Ocean {
   constructor(scene) {
     const waveDefs = WAVES.map(([x, z, s, l]) => `vec4(${x.toFixed(3)}, ${z.toFixed(3)}, ${s.toFixed(3)}, ${l.toFixed(2)})`).join(',');

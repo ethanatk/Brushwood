@@ -42,6 +42,9 @@ body:has(#map:not([hidden])) .lil-gui.root { max-height: calc(100% - var(--map) 
 .pack-side .ui-title { font-size: var(--ui-l); }
 .ui-panel .pack-hint { margin-top: var(--ui-3); }
 
+/* on an ATV: both hands are on the bars, and its display is down there */
+body.riding .ui-bar { display: none; }
+
 /* the tent */
 .tent-acts { margin-top: var(--ui-2); }
 .tent-acts .ui-button { flex: 1; }

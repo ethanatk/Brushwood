@@ -35,6 +35,9 @@ const NEEDLE_SCALE = 0.75;              // it's drawn 34 px tall, then scaled
 const NEEDLE = new Path2D('M0 -18 C1.2 -10.5 4.4 -3.5 10.5 7.5 C7 5.6 3.6 5.4 1.6 7 C2.2 9.4 3.6 11 5.2 12 C2.8 12.3 1 13.6 0 16.5 C-1 13.6 -2.8 12.3 -5.2 12 C-3.6 11 -2.2 9.4 -1.6 7 C-3.6 5.4 -7 5.6 -10.5 7.5 C-4.4 -3.5 -1.2 -10.5 0 -18 Z');
 const SHADE = new Path2D('M0 -18 C1.2 -10.5 4.4 -3.5 10.5 7.5 C7 5.6 3.6 5.4 1.6 7 C2.2 9.4 3.6 11 5.2 12 C2.8 12.3 1 13.6 0 16.5 Z');
 
+const QUAD = new Path2D('M-2.2 -6.5 H2.2 L3 -2 V3 L2.4 6.5 H-2.4 L-3 3 V-2 Z');        // an ATV from above, and its wheels
+const WHEELS = new Path2D('M-6 -6 h3.4 v4.6 h-3.4 Z M2.6 -6 h3.4 v4.6 h-3.4 Z M-6 1.6 h3.4 v4.8 h-3.4 Z M2.6 1.6 h3.4 v4.8 h-3.4 Z');
+
 /** Each kind of thing as drawn, about 16 px across, round (0, 0). under: goes beneath the rest. */
 const MARKS = {
   tent(c, ink, m) {                     // color; up: pitched, not still being put up; mine
@@ -56,6 +59,12 @@ const MARKS = {
       c.lineWidth = 2; c.stroke();
       c.fillStyle = ink.dim; c.fill();
     }
+  },
+  atv(c, ink, m) {                      // color; mine
+    outline(c, ink, WHEELS, m.mine ? ink.sun : ink.paper);
+    outline(c, ink, QUAD, m.mine ? ink.sun : ink.paper);
+    c.fillStyle = ink.ink; c.fill(WHEELS);
+    c.fillStyle = m.color; c.fill(QUAD); c.stroke(QUAD);
   },
   player(c, ink, m) {                   // color
     c.beginPath(); c.arc(0, 0, 5, 0, 7);
@@ -101,7 +110,7 @@ export class Minimap {
     this.tiles = new Map();             // 'zoom:i:j' → { image, used }
     this.asking = false;
     this.draws = 0; this.drawn = '';    // how often the ground was drawn, and what of it stands drawn now
-    this.canvas = h('canvas', { role: 'img', 'aria-label': 'Compass and map of the island round you, showing other players, tents and campfires' });
+    this.canvas = h('canvas', { role: 'img', 'aria-label': 'Compass and map of the island round you, showing other players, tents, ATVs and campfires' });
     this.land = h('canvas');            // the ground, north up, before it's turned
     this.el = h('section', { id: 'map', class: 'low', 'aria-label': 'Map' }, this.canvas);
     document.body.append(this.el);
