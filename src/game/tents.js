@@ -18,6 +18,7 @@
 // Places on a tent are in its own frame: x across, y up from the ground it stands on, z along, the
 // door at +z. frame() gives that frame. rot turns about the vertical as three.js does: the door
 // looks toward (sin rot, cos rot).
+import { nextAfter, nums, sound } from './save.js';
 import { ROCK_CELL, TREE_CELL, rockAt, treeAt, trunk } from '../world/trees.js';
 
 export const HALF_W = 0.75, HALF_L = 1.1, TOP = 1.25;       // m, as blender/tent.py cuts it
@@ -202,6 +203,18 @@ export class Tents {
     else if (e.t === 'owner') { t.owner = e.owner; t.name = e.name; }
     else if (e.t === 'struck') this.all.delete(t.id);
     this.onEvent(e, t);
+    this.onChange();
+  }
+
+  // ------------------------------------------------------------ keeping it (save.js)
+  /** Friends' tents too, with the keys that make them theirs again. */
+  save() { return [...this.all.values()].map((t) => ({ id: t.id, x: t.x, z: t.z, rot: t.rot, color: t.color, open: t.open, got: [...t.got], name: this.whose(t), mine: t.owner === 'host', key: this.keys.get(t.id) ?? null })); }
+
+  load(s) {
+    const all = sound(s, (t) => /^t\d+$/.test(t.id) && nums(t.x, t.z, t.rot) && COLOR.test(t.color) && t.got.length === STEPS.length && t.got.every((n, k) => Number.isInteger(n) && n >= 0 && n <= STEPS[k].blows));
+    this.all = new Map(all.map(({ id, x, z, rot, color, open, got, name, mine }) => [id, { id, x, z, rot, color, open: !!open, got, owner: mine ? 'host' : null, name: String(name).slice(0, 16) }]));
+    this.keys = new Map(all.map((t) => [t.id, t.key]));
+    this.next = nextAfter(this.all.keys());
     this.onChange();
   }
 

@@ -42,9 +42,10 @@ import { Atvs } from './game/atvs.js';
 import { AtvHands } from './game/atvHands.js';
 import { sea } from './game/drive.js';
 import { Axe } from './game/axe.js';
+import { Save } from './game/save.js';
 import { Interact } from './game/interact.js';
 import { FireHands } from './game/fireHands.js';
-import { UI, h, keys } from './ui/ui.js';
+import { UI, button, h, keys } from './ui/ui.js';
 import { packView } from './ui/packView.js';
 import { Minimap } from './ui/minimap.js';
 import { showLoad, endLoad } from './ui/loading.js';
@@ -195,7 +196,7 @@ const people = () => [camera.position, ...[...net.players.values()].filter((p) =
 const lineFor = (part) => ({ request: (m) => net.request({ in: part, m }), event: (m, to) => net.event({ in: part, m }, to) });
 const loose = new Loose({ island, pack, people, net: lineFor('ground') });
 /** A long random name this browser goes by, so a host knows whose tent is whose when someone comes back. */
-const playerKey = localStorage.getItem('camping.key') ?? crypto.randomUUID();
+const playerKey = localStorage.getItem('camping.key') ?? [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');      // (randomUUID isn't there over plain http)
 localStorage.setItem('camping.key', playerKey);
 const tents = new Tents({
   island, net: lineFor('tents'), me: () => net.myId ?? 'host', fires: () => fires.all.values(),
@@ -209,7 +210,7 @@ const atvs = new Atvs({
   island, net: lineFor('atvs'), me: () => net.myId ?? 'host', nameOf: (id) => net.players.get(id)?.name, here: (id) => id === 'host' || net.players.has(id),
   riderAt: (id) => { const s = lastOf(id); return s?.mode === 3 ? s : null; }, others: () => [...fires.all.values(), ...tents.spots()],
 });
-const parts = { ground: loose, fires, trees: felling, tents, atvs };     // everything the host decides about: answer, apply, snapshot, restore
+const parts = { ground: loose, fires, trees: felling, tents, atvs };     // everything the host decides about: answer, apply, snapshot, restore, save, load
 const looseView = new LooseView(scene, pool, loose);
 const fireView = new CampfireView(scene, fires, island);
 const tentView = new TentView(scene, tents, island, shadowed);
@@ -304,13 +305,69 @@ async function start() {
 
   say('Finding viewpoints…');
   views = findViewpoints(island);
-  goTo(params.get('view') ?? 'Cliff top');
-  rideHands.bring(true);                  // yours is there beside you from the start
+  await comeBack();
   buildPanel();
   setUpNetPanel();
   say('Raising the island…');
   requestAnimationFrame(loop);
 }
+
+// ---------------------------------------------------------------- keeping it all for next time
+const worldNow = () => ({ hour: state.hour, timeRuns: state.timeRuns, dayMinutes: state.dayMinutes, weather: state.weather });
+function setWorld(w) {
+  state.hour = w.hour; state.timeRuns = w.timeRuns; state.dayMinutes = w.dayMinutes;
+  if (w.weather !== state.weather) { state.weather = w.weather; weather.set(w.weather); }
+  lightDirty = true;
+}
+let away = null;                          // while you're in someone else's game: { world, me }, your own island's time and weather, and where you were
+const news = [];                          // what there is to say once the loading screen has gone
+const tell = (text) => { if (started) ui.toast(text, { time: 7000 }); else news.push(text); };
+const saves = new Save({
+  seed: SEED, home: () => !away, say: tell, pack: () => pack.save(),
+  island: () => ({ world: worldNow(), me: whereYouAre(), parts: Object.fromEntries(Object.entries(parts).map(([k, p]) => [k, p.save()])) }),
+});
+
+function whereYouAre() {
+  const p = camera.position, r = (v) => Math.round(v * 1000) / 1000;
+  return { x: r(p.x), y: r(p.y), z: r(p.z), yaw: r(controls.yaw), pitch: r(controls.pitch), mode: controls.mode, on: tentHands.inside ? 'tent' : rideHands.on && !rideHands.to ? 'atv' : null };
+}
+
+/** Back to where you were, as whereYouAre() put it; false if it makes no sense. */
+function standAt(me) {
+  if (!me || ![me.x, me.y, me.z, me.yaw, me.pitch].every(Number.isFinite)) return false;
+  const y = me.mode === 'fly' ? me.y : Math.max(island.height(me.x, me.z), -0.9) + 1.7;
+  controls.place(new THREE.Vector3(me.x, y, me.z), new THREE.Vector3(me.x, y, me.z - 1), me.mode === 'fly' ? 'fly' : 'walk');
+  controls.yaw = me.yaw; controls.pitch = me.pitch;
+  if (me.on === 'tent' && tents.mine && isUp(tents.mine)) tentHands.wake(tents.mine);
+  if (me.on === 'atv' && atvs.mine) atvs.getOn(atvs.mine.id, me.x, me.z);
+  return true;
+}
+
+/** Bring back what was saved. The address can ask for a view, an hour or a weather instead: once, and then it's
+ *  taken out of there, so that loading the page again brings you back to where you were. */
+async function comeBack() {
+  const was = await saves.open();
+  pack.load(was.pack);
+  const isl = was.island;
+  for (const [k, p] of Object.entries(parts)) {
+    if (isl?.parts?.[k] === undefined) continue;
+    try { p.load(isl.parts[k]); } catch (e) { console.warn(`loading ${k}:`, e); saves.setAside('island'); }
+  }
+  const w = isl?.world;
+  if (w && Object.hasOwn(PRESETS, w.weather) && [w.hour, w.dayMinutes].every(Number.isFinite)) {
+    setWorld({ hour: params.has('hour') ? state.hour : w.hour, weather: params.has('weather') ? state.weather : w.weather, timeRuns: !!w.timeRuns, dayMinutes: w.dayMinutes });
+    weather.now = { ...PRESETS[state.weather] };
+  }
+  if (params.has('view') || !standAt(isl?.me)) goTo(params.get('view') ?? 'Cliff top');
+  if (!atvs.mine) rideHands.bring(true);  // yours is there beside you from the start
+  const q = new URLSearchParams(location.search);
+  for (const k of ['view', 'hour', 'weather']) q.delete(k);
+  history.replaceState(null, '', location.pathname + (q.size ? '?' + q : ''));
+}
+
+// leaving the page, or only looking away from it: the browser may not let us know again
+addEventListener('pagehide', () => { if (started) saves.write(); });
+document.addEventListener('visibilitychange', () => { if (started && document.hidden) saves.write(); });
 
 // ---------------------------------------------------------------- the map
 /** What the map shows, the most important last: cold fires, lit ones, ATVs standing empty, tents (yours after the rest), then friends. */
@@ -330,16 +387,19 @@ let avatars;
 const net = new Net({
   seed: SEED, key: playerKey,
   self: () => { const p = camera.position; return rideHands?.self() ?? { x: p.x, y: p.y - controls.eye, z: p.z, yaw: controls.yaw, mode: controls.held ? 'tent' : controls.mode }; },
-  world: () => ({ hour: state.hour, timeRuns: state.timeRuns, dayMinutes: state.dayMinutes, weather: state.weather }),
-  setWorld: (w) => {
-    state.hour = w.hour; state.timeRuns = w.timeRuns; state.dayMinutes = w.dayMinutes;
-    if (w.weather !== state.weather) { state.weather = w.weather; weather.set(w.weather); }
-    lightDirty = true;
-  },
+  world: worldNow,
+  setWorld: (w) => { if (!away) { if (started) saves.write(); away = { world: worldNow(), me: whereYouAre() }; } setWorld(w); },      // the first of these is on the way in: your own island is put by
   answer: (from, m) => { if (Object.hasOwn(parts, m?.in)) parts[m.in].answer(from, m.m); },
   apply: (m) => { if (Object.hasOwn(parts, m?.in)) parts[m.in].apply(m.m); },
   snapshot: () => Object.fromEntries(Object.entries(parts).map(([k, p]) => [k, p.snapshot()])),
-  restore: (s) => { for (const [k, p] of Object.entries(parts)) p.restore(s && s[k]); },
+  restore: (s) => {
+    for (const [k, p] of Object.entries(parts)) p.restore(s && s[k]);
+    if (!s && away) {
+      const { world, me } = away;
+      away = null;
+      setWorld(world); standAt(me);
+    }
+  },
 });
 
 net.onJoined = (id, key) => tents.arrived(id, key);
@@ -353,6 +413,7 @@ setInterval(() => {
   netLast = t;
   net.update(dt);
   tick(dt);
+  if (started) saves.update(dt);
 }, 1000 / 30);
 
 /** The world's own time, apart from drawing: the sky's clock, and what burns, grows back or falls. A host in the
@@ -501,6 +562,8 @@ function buildPanel() {
   q.close();
 }
 const help = document.getElementById('help');
+const keeping = h('p', { class: 'ui-dim ui-small' }), startOver = button('Start over…', () => over.show());
+const overHost = h('p', { class: 'ui-dim' }, 'Your game will end for everyone in it.');
 help.append(keys([[['E'], 'Pick up, or chop'], [['B'], 'Build a fire'], [['T'], 'Tent'], [['V'], 'Bring your ATV'], [['I'], 'Pack'], [['M'], 'Map and compass'], [['N'], 'Play together'], [['K'], 'All controls'], [['H'], 'Hide this']]));
 ui.menu({
   id: 'controls', title: 'Controls', key: 'KeyK',
@@ -515,7 +578,20 @@ ui.menu({
     part('Your ATV', [[['V'], 'Bring it to you'], [['E'], 'Get on, or off once stopped'], [['W', 'S'], 'Go, slow down, back up'], [['A', 'D'], 'Steer'], [['Space'], 'Hand brake, to skid'], [['R'], 'Keep going']]);
     part('The map', [[['M'], 'Show or hide it'], [['+', '−'], 'Closer, or more of the island']]);
     part('The game', [[['N'], 'Play together'], [['P'], 'Painted look'], [['H'], 'Hide the keys and sliders'], [['K'], 'This list'], [['Esc'], 'Let go of the mouse']]);
+    body.append(h('section', { class: 'ui-stack' }, h('h3', { class: 'ui-sub' }, 'Your island'), keeping, startOver));
   },
+  refresh: () => {
+    keeping.textContent = away ? 'You’re on a friend’s island. Yours is saved as you left it.' : saves.on ? 'Your camp and pack are saved in this browser as you play.' : 'Not being saved: Brushwood is open in another tab.';
+    startOver.disabled = !!away || !saves.on;
+  },
+});
+const over = ui.menu({
+  id: 'over', title: 'Start over?',
+  build: (body) => body.append(h('div', { class: 'ui-stack over' },
+    h('p', {}, 'This clears the whole island, friends’ tents included, and empties your pack. Trees and wood grow back as they were.'),
+    h('p', { class: 'ui-dim' }, 'It can’t be undone.'), overHost,
+    h('div', { class: 'ui-row' }, button('Keep my camp', () => over.close(), { main: true }), button('Start over', () => { net.leave(true); saves.clear(); location.reload(); })))),
+  refresh: () => { overHost.hidden = net.role !== 'host'; },
 });
 ui.dock({ el: help, key: 'KeyH', onToggle: (on) => { if (gui) gui.domElement.style.display = on ? '' : 'none'; } });
 
@@ -608,6 +684,7 @@ function frame(dt) {
   if (!started && terrain.drawn > 0 && (terrain.loading < 4 || drawn - opened > 12000)) {
     started = true;
     endLoad();
+    news.splice(0).forEach(tell);
   }
   frames++; fpsTime += dt;
   if (fpsTime > 0.5) {
@@ -643,4 +720,4 @@ function bench(n = 40) {
 function play(s) { for (let i = 0; i < s * 30; i++) { tick(1 / 30); frame(1 / 30); } }
 
 // for checking from the console
-Object.assign(window, { app: { bench, play, pace, shadowTurns, csm, lighting, renderer, scene, camera, composer, atmosPass, taa, controls, state, weather, island, net, ui, minimap, pack, loose, fires, felling, tents, tentView, get tentHands() { return tentHands; }, atvs, atvView, get rideHands() { return rideHands; }, Net, looseView, get snagView() { return snagView; }, get axe() { return axe; }, fireView, firePass, get fireShadows() { return fireShadows; }, get hands() { return hands; }, get avatars() { return avatars; }, get terrain() { return terrain; }, get flora() { return flora; }, get waterfalls() { return waterfalls; }, paint, setLook, goTo, HALF } });
+Object.assign(window, { app: { bench, play, pace, shadowTurns, csm, lighting, renderer, scene, camera, composer, atmosPass, taa, controls, state, weather, island, net, ui, saves, minimap, pack, loose, fires, felling, tents, tentView, get tentHands() { return tentHands; }, atvs, atvView, get rideHands() { return rideHands; }, Net, looseView, get snagView() { return snagView; }, get axe() { return axe; }, fireView, firePass, get fireShadows() { return fireShadows; }, get hands() { return hands; }, get avatars() { return avatars; }, get terrain() { return terrain; }, get flora() { return flora; }, get waterfalls() { return waterfalls; }, paint, setLook, goTo, HALF } });

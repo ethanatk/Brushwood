@@ -12,6 +12,7 @@
 //            { t: 'out', id }  { t: 'cleared', id }  burnt out; the ring itself gone
 //            { t: 'back', wood, why }            to the one who asked: no, and here's your wood
 import { ITEMS, isItem } from './items.js';
+import { nextAfter, nums, sound } from './save.js';
 
 // fuel is counted in sticks' worth (ITEMS[…].fuel)
 export const BUILD = 5;                 // kindling to build and light a fire
@@ -154,6 +155,16 @@ export class Fires {
       if (e.t === 'out') { f.lit = false; f.fuel = 0; f.cold = 0; }
       else if (e.t === 'fed') { f.lit = true; f.fuel = e.fuel; this.onFed(f, e.item); }
     }
+    this.onChange();
+  }
+
+  // ------------------------------------------------------------ keeping it (save.js)
+  save() { return [...this.all.values()].map(({ id, x, z, rot, fuel, lit, cold = 0 }) => ({ id, x, z, rot, fuel: Math.round(fuel * 1000) / 1000, lit, cold: Math.round(cold * 1000) / 1000 })); }
+
+  load(s) {
+    const all = sound(s, (f) => /^f\d+$/.test(f.id) && nums(f.x, f.z, f.rot, f.fuel, f.cold));
+    this.all = new Map(all.map(({ id, x, z, rot, fuel, lit, cold }) => [id, { id, x, y: this.island.height(x, z), z, rot, fuel: Math.min(Math.max(fuel, 0), MAX_FUEL), lit: !!lit, cold }]));
+    this.next = nextAfter(this.all.keys());
     this.onChange();
   }
 

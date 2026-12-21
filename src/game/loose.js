@@ -10,6 +10,7 @@
 //            { t: 'got', item, n }       to the one who asked   { t: 'missed' }  someone was quicker
 //            { t: 'lies', drop }         a new dropped stack    { t: 'grown', ids }  wood grown back
 import { ITEMS, isItem } from './items.js';
+import { nextAfter, nums, sound } from './save.js';
 import { WOOD, WOOD_CELL, woodAt, lie } from '../world/wood.js';
 
 const REGROW_DAYS = 2;          // in-game days until a piece grows back...
@@ -121,6 +122,20 @@ export class Loose {
 
   /** Where to put something down when nobody chose: at the player's feet. Set by the game. */
   spot() { return { x: 0, z: 0, rot: 0 }; }
+
+  // ------------------------------------------------------------ keeping it (save.js)
+  save() {
+    const age = (day) => Math.round((this.days - day) * 1000) / 1000;
+    return { gone: [...this.gone].map(([id, day]) => [id, age(day)]), drops: [...this.drops.values()].map(({ id, item, n, x, z, rot }) => ({ id, item, n, x, z, rot })) };
+  }
+
+  load(s) {
+    this.gone = new Map(sound(s.gone, ([id, age]) => /^-?\d{1,5},-?\d{1,5}$/.test(id) && nums(age)).map(([id, age]) => [id, this.days - age]));
+    const drops = sound(s.drops, (d) => /^d\d+$/.test(d.id) && isItem(d.item) && Number.isInteger(d.n) && d.n > 0 && nums(d.x, d.z, d.rot));
+    this.drops = new Map(drops.map(({ id, item, n, x, z, rot }) => [id, { id, item, n: Math.min(n, ITEMS[item].stack), x, z, rot, ...lie(this.island, x, z, rot) }]));      // on the ground as it lies now
+    this.nextDrop = nextAfter(this.drops.keys());
+    this.onChange();
+  }
 
   // ------------------------------------------------------------ joining and leaving
   snapshot() { return { gone: [...this.gone.keys()], drops: [...this.drops.values()] }; }

@@ -59,6 +59,8 @@ body:has(#map:not([hidden])) .lil-gui.root { max-height: calc(100% - var(--map) 
 .pack { display: flex; flex-wrap: wrap; gap: var(--ui-4); --ui-slot: 72px; }
 .pack-side { display: flex; flex-direction: column; justify-content: space-between; gap: var(--ui-3); width: 270px; min-height: 150px; }
 .pack-side .ui-title { font-size: var(--ui-l); }
+.over { width: min(360px, 80vw); }
+.over .ui-row { margin-top: var(--ui-2); }
 .ui-panel .pack-hint { margin-top: var(--ui-3); }
 
 /* on an ATV: both hands are on the bars, and its display is down there */

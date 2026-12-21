@@ -1,5 +1,5 @@
 // What one player carries: a few slots, each holding a stack of one item. No weight, no grid.
-import { ITEMS } from './items.js';
+import { ITEMS, isItem } from './items.js';
 
 export const SLOTS = 8;
 
@@ -54,6 +54,14 @@ export class Pack {
     } else { this.slots[to] = a; this.slots[from] = b; }
     this.selected = to;
     this.onChange();
+  }
+
+  save() { return { slots: this.slots, selected: this.selected }; }
+
+  load(s) {
+    if (!Array.isArray(s?.slots)) return;
+    this.slots = this.slots.map((_, k) => { const t = s.slots[k]; return isItem(t?.item) && Number.isInteger(t.n) && t.n > 0 ? { item: t.item, n: Math.min(t.n, ITEMS[t.item].stack) } : null; });
+    this.select(Number.isInteger(s.selected) ? s.selected : 0);
   }
 
   select(k) {

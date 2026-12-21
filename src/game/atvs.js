@@ -12,6 +12,7 @@
 //            { t: 'no', why }                    to the one who asked
 //
 // rot: it faces (-sin rot, -cos rot), as players do.
+import { nextAfter, nums, sound } from './save.js';
 import { ROCK_CELL, TREE_CELL, rockAt, treeAt, trunk } from '../world/trees.js';
 import { lie } from './drive.js';
 
@@ -118,6 +119,17 @@ export class Atvs {
     else if (e.t === 'off') { a.by = null; a.x = e.x; a.z = e.z; a.rot = e.rot; }
     else if (e.t === 'gone') this.all.delete(a.id);
     this.onEvent(e, a);
+    this.onChange();
+  }
+
+  // ------------------------------------------------------------ keeping it (save.js)
+  /** Yours only: a friend's comes with them, and goes when they do. */
+  save() { return [...this.all.values()].filter((a) => a.owner === 'host').map(({ id, x, z, rot, name }) => ({ id, x: round(x), z: round(z), rot: round(rot), name })); }
+
+  load(s) {
+    const all = sound(s, (a) => /^a\d+$/.test(a.id) && nums(a.x, a.z, a.rot)).slice(0, 1);
+    this.all = new Map(all.map(({ id, x, z, rot, name }) => [id, { id, x, z, rot, owner: 'host', name: String(name).slice(0, 16), by: null }]));
+    this.next = nextAfter(this.all.keys());
     this.onChange();
   }
 

@@ -245,11 +245,11 @@ export class Net {
 
   clientMessage(msg) {
     if (msg.t === 'welcome') {
+      this.game.setWorld(msg.world);      // first: the game puts your own island by before anyone here is known
       this.welcomed = true;
       this.myId = msg.id;
       this.offset = msg.time - this.now();
       for (const p of msg.players) this.players.set(p.id, { ...p, track: [], me: p.id === msg.id });
-      this.game.setWorld(msg.world);
       this.game.restore(msg.state);
       this.say(`In game ${this.code}.`);
       this.onWelcome({ seed: msg.seed, near: msg.near });
@@ -298,9 +298,10 @@ export class Net {
     // so nothing of theirs may stay under them (their tents wait for them by key instead)
     if (this.role === 'host') for (const id of this.players.keys()) if (id !== 'host') this.onLeft(id);
     this.players.clear();
-    if (this.role === 'client' && this.welcomed) this.game.restore(null);
+    const visiting = this.role === 'client' && this.welcomed;
     this.role = 'solo'; this.code = this.myId = null; this.welcomed = false; this.offset = null;
     this.leaving = false;
+    if (visiting) this.game.restore(null);        // once it's your own world again: what's in it is asked and answered here
     if (!quiet) this.say('Playing alone.');
     else this.onChange();
   }

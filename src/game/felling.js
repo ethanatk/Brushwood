@@ -12,6 +12,7 @@
 //            { t: 'broke', id }             and has landed
 //            { t: 'stands', ids }           grown back (or a cut healed), long after and out of sight
 // Directions are angles on the map: (cos a, sin a) is (x, z).
+import { nums, sound } from './save.js';
 import { DEAD, ROCK_CELL, SNAGS, TREE_CELL, rockAt, snagNamed, treeAt, trunk } from '../world/trees.js';
 
 export const FALL_TIME = 2.3;           // s from the last stroke to the ground
@@ -144,6 +145,23 @@ export class Felling {
       this.onFelled(t, e);
     } else if (e.t === 'broke') this.onBroke(t);
     else if (e.t === 'stands') for (const id of e.ids) { this.down.delete(id); this.cuts.delete(id); }
+    this.onChange();
+  }
+
+  // ------------------------------------------------------------ keeping it (save.js)
+  save() {
+    const age = (day) => Math.round((this.days - day) * 1000) / 1000;
+    return {
+      cuts: [...this.cuts].map(([id, { n, c, day }]) => [id, n, c, age(day)]), down: [...this.down].map(([id, { a, c, day }]) => [id, a, c, age(day)]),
+      landing: this.landing.map(({ id }) => id),
+    };
+  }
+
+  load(s) {
+    const tree = (id) => snagNamed(this.island, id);
+    this.cuts = new Map(sound(s.cuts, ([id, n, c, age]) => tree(id) && Number.isInteger(n) && n > 0 && nums(c, age)).map(([id, n, c, age]) => [id, { n, c, day: this.days - age }]));
+    this.down = new Map(sound(s.down, ([id, a, c, age]) => tree(id) && nums(a, c, age)).map(([id, a, c, age]) => [id, { a, c, day: this.days - age }]));
+    this.landing = sound(s.landing, (id) => this.down.has(id)).map((id) => ({ id, a: this.down.get(id).a, left: 0 }));      // caught falling: its logs are still to come
     this.onChange();
   }
 

@@ -121,6 +121,14 @@ export class TentHands {
     this.ui.prompt.hide();
   }
 
+  /** Back where you left off, sitting in your tent. */
+  wake(t) {
+    const f = this.tents.frame(t);
+    this.camera.position.set(...f.toWorld(...SIT));
+    this.controls.yaw = t.rot + Math.PI; this.controls.pitch = -0.06; this.controls.eye = 0.8;
+    this.inside = t; this.crawl = null; this.controls.held = this;
+  }
+
   leave() { if (!this.crawl) this.begin(OUT, this.inside); }
 
   begin(path, t) {
