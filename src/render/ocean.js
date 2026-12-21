@@ -220,6 +220,13 @@ export class Ocean {
           float nh = max(dot(N, H), 0.0);
           col += uSunColor * (pow(nh, 900.0) * 6.0 + pow(nh, 120.0) * 0.12) * (1.0 - uCloudCover * 0.8);
 
+          // under a grey sky the sea is grey: steel under overcast, slate under rain (the weather over this
+          // patch of sea, so it stays blue in the sunny gaps between showers)
+          vec4 wx = wxAt(vWPos.xz);
+          float dull = clamp(smoothstep(0.5, 0.88, wx.b) * 0.85 + smoothstep(0.02, 0.4, wx.r) * 0.15, 0.0, 1.0);
+          float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
+          col = mix(col, lum * vec3(0.9, 0.98, 1.03) * (1.0 - 0.18 * smoothstep(0.05, 0.5, wx.r)), dull * 0.9);
+
           // foam: the breakers coming in through the shallows and the churned water behind them,
           // a lacy film in the swash, and caps on the crests when the sea is rough
           float fn = texture2D(tNormal, vWPos.xz / 6.0 + uTime * 0.03).b;

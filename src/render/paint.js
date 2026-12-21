@@ -24,7 +24,7 @@ import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { atmos, haze, lighting } from './atmosphere.js';
 import { LIT, fireUniforms } from './fireLight.js';
 
-const INKS = 18;
+const INKS = 20;                  // the look's 18, and two for grey weather (GREY_INKS)
 const FIRE_INKS = ['#8e1f10', '#d9481c', '#f5862a', '#ffc04a', '#fff0bd'];   // flames, whatever the hour
 const EMBER_INKS = ['#20130f', '#472313', '#7c3d1b', '#b5642c', '#dd9a52', '#f4cf93', '#a3200e', '#ee4a16'];   // and what they light, as far as the light goes
 /** '#rrggbb' → [r, g, b], sRGB 0..1 as written (THREE.Color would turn it linear). */
@@ -56,8 +56,17 @@ const LOOKS = {
     gain: [1.05, 1.15],
   },
 };
-for (const L of Object.values(LOOKS)) { L.inks = L.inks.map(hex); L.haze = L.haze.map(([c, a]) => [hex(c), a]); }
+// Two more inks for each light: under a clear sky, copies of its sea blues; as the sky greys over, they turn to
+// slate, so that grey water (and a grey day) has an ink of its own rather than being pulled to blue.
+const GREY_INKS = {
+  day: [['#34405e', '#3d4549'], ['#4f6f8f', '#646d72']],
+  golden: [['#2f2f52', '#463f42'], ['#6f86a0', '#70686b']],
+  dusk: [['#2a2a40', '#33343f'], ['#3a4f6a', '#555463']],
+  night: [['#18233a', '#151a20'], ['#2f4466', '#272e37']],
+};
+for (const [k, L] of Object.entries(LOOKS)) { L.inks = L.inks.map(hex); L.haze = L.haze.map(([c, a]) => [hex(c), a]); L.grey = GREY_INKS[k].map(([a, b]) => [hex(a), hex(b)]); }
 const mix3 = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+const smooth = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
 
 export class PaintPass extends Pass {
   /** depth: () => the scene's depth texture (log depth). fire: () => the flames on their own (firePass.js), or null. */
@@ -263,7 +272,9 @@ export class PaintPass extends Pass {
       for (let i = 0; i < 3; i++) if (y <= stops[i + 1][0]) { a = stops[i]; b = stops[i + 1]; t = (y - a[0]) / (b[0] - a[0]); break; }
     }
     const A = a[1], B = b[1], u = this.material.uniforms;
-    for (let i = 0; i < INKS; i++) oklab(mix3(A.inks[i], B.inks[i], t), u.uInk.value[i]);
+    for (let i = 0; i < 18; i++) oklab(mix3(A.inks[i], B.inks[i], t), u.uInk.value[i]);
+    const grey = smooth(0.55, 0.85, atmos.uCloudCover.value);
+    for (let i = 0; i < 2; i++) oklab(mix3(mix3(A.grey[i][0], A.grey[i][1], grey), mix3(B.grey[i][0], B.grey[i][1], grey), t), u.uInk.value[18 + i]);
     for (let i = 0; i < 3; i++) {
       const c = mix3(A.haze[i][0], B.haze[i][0], t);
       u.uHazeCol.value[i].set(c[0], c[1], c[2], A.haze[i][1] + (B.haze[i][1] - A.haze[i][1]) * t);
