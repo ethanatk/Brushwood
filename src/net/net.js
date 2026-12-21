@@ -113,6 +113,7 @@ async function post(path, obj) {
  *   apply(m)      something happened in the world
  *   snapshot()    → everything that has happened so far, for someone joining (host)
  *   restore(s)    take that on when joining; null: back to your own world
+ *   bigfoot       tell() → where he is and what he's doing, or null (host); hear(time, that) (when joined)
  * and listens with onChange() (players, status) and onWelcome({ seed, near }) when joining.
  */
 export class Net {
@@ -276,6 +277,7 @@ export class Net {
         const p = this.players.get(id);
         if (p && !p.me) push(p.track, { t: msg.time, x, y, z, yaw, mode });
       }
+      if (this.welcomed) this.game.bigfoot.hear(msg.time, msg.b);
     }
   }
 
@@ -322,7 +324,7 @@ export class Net {
         const last = pl.track[pl.track.length - 1];
         if (!pl.me && last) p.push([pl.id, last.x, last.y, last.z, last.yaw, last.mode]);
       }
-      this.broadcast({ t: 's', time: this.now(), p }, null, 'pos');
+      this.broadcast({ t: 's', time: this.now(), p, b: this.game.bigfoot.tell() }, null, 'pos');
       if (this.worldTimer > 3) { this.worldTimer = 0; this.worldChanged(); }
     }
   }
@@ -342,7 +344,8 @@ export class Net {
   }
 }
 
-function push(track, s) {
+/** Add a moment to a track, unless it comes late. */
+export function push(track, s) {
   if (track.length && s.t <= track[track.length - 1].t) return;
   track.push(s);
   if (track.length > 40) track.splice(0, track.length - 40);

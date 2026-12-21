@@ -68,6 +68,31 @@ export function rockAt(isl, i, j) {
   return { x, y: h - 0.25 * scale, z, scale, rot: hash(i, j, 215) * 6.2832, look: Math.floor(hash(i, j, 216) * 3) };
 }
 
+/** What grows under the trees in the small square (i, j), or null: ferns in clumps on the moist forest floor, shrubs along
+ *  forest edges, young firs in the glades. { x, y, z, scale, rot, kind }, kind 0 fern, 1 shrub, 2 sapling. */
+export const BRUSH_CELL = 1.25;
+export function brushAt(isl, i, j) {
+  const { hash, noise } = isl;
+  const x = (i + 0.1 + 0.8 * hash(i, j, 241)) * BRUSH_CELL, z = (j + 0.1 + 0.8 * hash(i, j, 242)) * BRUSH_CELL;
+  const s = isl.sample(x, z);
+  if (s.h < 4 || s.h > TREELINE + 40 || s.water.depth > -0.3) return null;
+  const { h, forest, dry, e } = s;
+  const slope = slopeAt(isl, x, z, h);
+  if (slope > 0.42) return null;
+  const ok = (1 - smooth(0.3, 0.42, slope)) * smooth(4, 7, h) * smooth(20, 60, e);
+  const clump = smooth(-0.35, 0.35, noise(x / 9, z / 9, 243));          // ferns grow in drifts
+  const edge = smooth(0.05, 0.35, forest) * (1 - smooth(0.55, 0.9, forest));
+  const pF = smooth(0.15, 0.55, forest) * (0.6 + 0.4 * (1 - dry)) * (0.3 + 0.7 * clump) * 0.85 * ok;
+  const pS = (0.5 * edge + 0.04 + 0.12 * smooth(0.6, 1, forest)) * (0.35 + 0.65 * smooth(-0.4, 0.3, noise(x / 14, z / 14, 244))) * ok;
+  const pY = 0.045 * edge * ok;
+  const r = hash(i, j, 245);
+  let kind;
+  if (r < pF) kind = 0; else if (r < pF + pS) kind = 1; else if (r < pF + pS + pY) kind = 2; else return null;
+  const q = hash(i, j, 246);
+  const scale = kind === 0 ? 0.8 + 0.6 * q : kind === 1 ? 0.55 + 0.6 * q : 0.4 + 0.7 * q;
+  return { x, y: h - 0.05, z, scale, rot: hash(i, j, 247) * 6.2832, kind };
+}
+
 const NAME = /^-?\d{1,5},-?\d{1,5}$/;
 /** The dead tree with this name, or null: { id, …treeAt }. */
 export function snagNamed(isl, id) {

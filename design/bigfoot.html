@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brushwood - Bigfoot model</title>
+<link rel="stylesheet" href="../src/ui/ui.css">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #8fa7ae; }
+  canvas { display: block; width: 100%; height: 100%; }
+  #bar { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; flex-wrap: wrap; gap: 18px; justify-content: center;
+         width: max-content; max-width: calc(100% - 48px); padding: 12px 16px; border-radius: 10px; background: rgba(14, 20, 26, .82); color: #f1ead9; font: 14px system-ui, sans-serif; }
+  #bar div { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  #bar button[aria-pressed="true"] { background: #c4622d; border-color: #e08a55; color: #fff; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
+</script>
+</head>
+<body>
+<div id="bar">
+  <div role="group" aria-label="Movement" id="moves"></div>
+  <div role="group" aria-label="Camera" id="views"></div>
+  <div role="group" aria-label="Light" id="lights"></div>
+</div>
+<script type="module">
+// The model on its own, for looking it over: drag to turn, scroll to zoom. For checks: ?clip=walk&view=face&light=dusk&at=0.25 (at: a moment to hold, 0..1).
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const ask = new URLSearchParams(location.search);
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(35, 1, 0.05, 200);
+const orbit = new OrbitControls(camera, renderer.domElement);
+orbit.enableDamping = true;
+orbit.maxPolarAngle = Math.PI * 0.53;
+
+const sun = new THREE.DirectionalLight();
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -3, right: 3, top: 3.5, bottom: -3, near: 1, far: 30 });
+sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02;
+const sky = new THREE.HemisphereLight();
+scene.add(sun, sun.target, sky);
+
+// the ground slides back at the creature's own speed, so any slipping of the feet shows
+const c = Object.assign(document.createElement('canvas'), { width: 256, height: 256 }), g = c.getContext('2d');
+g.fillStyle = '#7b8060'; g.fillRect(0, 0, 256, 256);
+for (let i = 0; i < 900; i++) { g.fillStyle = ['#6d7354', '#878b69', '#747a5a'][i % 3]; g.fillRect((i * 97) % 256, (i * 57 + (i >> 3) * 31) % 256, 5, 3); }
+g.fillStyle = 'rgba(40,40,25,.28)'; g.fillRect(0, 0, 256, 3); g.fillRect(0, 0, 3, 256);
+const grid = new THREE.CanvasTexture(c);
+grid.wrapS = grid.wrapT = THREE.RepeatWrapping; grid.repeat.set(60, 60); grid.colorSpace = THREE.SRGBColorSpace; grid.anisotropy = 8;
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: grid, roughness: 1 }));
+ground.receiveShadow = true;
+scene.add(ground);
+
+const LIGHTS = {
+  Day: { sun: [0xfff0d8, 3.4, [-4, 7, -6]], sky: [0xbcd6ea, 0x6f6a4c, 1.5], bg: 0xa9c0c6 },
+  Dusk: { sun: [0xff9a5a, 3.6, [-8, 2.4, -3]], sky: [0x8d86b8, 0x4b3a3a, 1.1], bg: 0xb98a80 },
+  Night: { sun: [0xa9c0ff, 2.6, [-5, 6, -5]], sky: [0x5a70b0, 0x20242e, 2.4], bg: 0x1d2745 },
+};
+const VIEWS = {
+  Whole: [[-3.0, 1.9, -6.0], [0.35, 1.15, 0]], Front: [[0, 1.6, -6.4], [0, 1.2, 0]], Side: [[6.4, 1.5, 0], [0, 1.2, 0]], Back: [[2.4, 2.1, 5.9], [0, 1.2, 0]],
+  Face: [[-0.5, 2.36, -1.95], [0, 2.27, -0.16]], Hand: [[2.0, 1.1, -1.0], [0.5, 0.95, -0.05]], Foot: [[1.1, 0.75, -1.5], [0.15, 0.15, -0.1]],
+};
+const person = new THREE.Group();          // the hiker, for scale
+scene.add(person);
+const press = (box, name) => { for (const b of box.children) b.setAttribute('aria-pressed', String(b.textContent === name)); };
+function buttons(id, names, pick) {
+  const box = document.getElementById(id);
+  for (const n of names) {
+    const b = Object.assign(document.createElement('button'), { className: 'ui-button', type: 'button', textContent: n });
+    b.onclick = () => { pick(n); press(box, n); };
+    box.append(b);
+  }
+  return (n) => { pick(n); press(box, n); };
+}
+const cased = (n, names) => names.find((x) => x.toLowerCase() === (n || '').toLowerCase()) || names[0];
+buttons('lights', Object.keys(LIGHTS), (n) => {
+  const l = LIGHTS[n];
+  sun.color.set(l.sun[0]); sun.intensity = l.sun[1]; sun.position.set(...l.sun[2]).multiplyScalar(1.6);
+  sky.color.set(l.sky[0]); sky.groundColor.set(l.sky[1]); sky.intensity = l.sky[2];
+  scene.background = new THREE.Color(l.bg); scene.fog = new THREE.Fog(l.bg, 14, 30);
+})(cased(ask.get('light'), Object.keys(LIGHTS)));
+buttons('views', Object.keys(VIEWS), (n) => { person.visible = n === 'Whole' || n === 'Front'; camera.position.set(...VIEWS[n][0]); orbit.target.set(...VIEWS[n][1]); orbit.update(); })(cased(ask.get('view'), Object.keys(VIEWS)));
+
+const loader = new GLTFLoader();
+const [big, hiker, info] = await Promise.all([loader.loadAsync('../assets/models/bigfoot.glb'), loader.loadAsync('../assets/models/hiker.glb'),
+  fetch('../assets/models/bigfoot.json').then((r) => r.json())]);
+const LOOK = { fur: { roughness: 0.88 }, skin: { roughness: 0.62 }, eyes: { roughness: 0.12 } };
+big.scene.traverse((o) => {
+  if (!o.isMesh) return;
+  o.material = new THREE.MeshStandardMaterial({ vertexColors: true, ...LOOK[o.material.name] });
+  o.castShadow = o.receiveShadow = true; o.frustumCulled = false;
+});
+scene.add(big.scene);
+const kit = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), shirt = new THREE.MeshStandardMaterial({ color: 0xb3402a, roughness: 0.9 });
+hiker.scene.traverse((o) => { if (o.isMesh) { o.material = o.material.name === 'shirt' ? shirt : kit; o.castShadow = o.receiveShadow = true; } });
+hiker.scene.position.set(1.45, 0, 0.1);
+person.add(hiker.scene);
+
+const mixer = new THREE.AnimationMixer(big.scene);
+const clips = Object.fromEntries(big.animations.map((a) => [a.name, mixer.clipAction(a)]));
+const NAMES = { Stand: 'idle', Walk: 'walk', Lope: 'lope', Run: 'run', Peek: 'peek', Knock: 'knock', Throw: 'throw' };
+let now = null, speed = 0;
+buttons('moves', Object.keys(NAMES), (n) => {
+  const next = clips[NAMES[n]];
+  if (next === now) return;
+  next.reset().play();
+  if (now) next.crossFadeFrom(now, 0.35);
+  now = next; speed = info.clips[NAMES[n]].speed;
+})(Object.keys(NAMES).find((k) => NAMES[k] === ask.get('clip')) || 'Stand');
+const held = ask.has('at') ? Number(ask.get('at')) : null;
+if (held !== null) { now.time = held * now.getClip().duration; mixer.update(0); }
+
+const clock = new THREE.Clock();
+function draw() {
+  const dt = Math.min(clock.getDelta(), 0.1), w = innerWidth, h = innerHeight;
+  const size = renderer.getSize(new THREE.Vector2());
+  if (size.x !== w || size.y !== h) { renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+  if (held === null) { mixer.update(dt); grid.offset.y = (grid.offset.y + speed * dt) % 1; }
+  orbit.update();
+  renderer.render(scene, camera);
+}
+renderer.setAnimationLoop(draw);
+// for checks: a sheet of moments of a clip, as one picture
+window.look = { THREE, scene, camera, orbit, renderer, mixer, clips, info, big, draw,
+  /** Several views or moments side by side: [{ clip, at, view | from, to }], each w × h. */
+  sheet(shots, w = 420, h = 560) {
+    renderer.setAnimationLoop(null);
+    const out = Object.assign(document.createElement('canvas'), { width: w * shots.length, height: h }), x = out.getContext('2d');
+    renderer.setPixelRatio(1); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+    shots.forEach((s, i) => {
+      mixer.stopAllAction();
+      const a = clips[s.clip || 'idle']; a.reset().play(); a.time = (s.at || 0) * a.getClip().duration; mixer.update(0);
+      const v = s.view ? VIEWS[s.view] : [s.from, s.to];
+      camera.position.set(...v[0]); camera.lookAt(...v[1]);
+      renderer.render(scene, camera); x.drawImage(renderer.domElement, i * w, 0);
+    });
+    document.getElementById('bar').hidden = true; document.getElementById('bar').style.display = 'none';
+    renderer.domElement.style.display = 'none';
+    document.querySelector('#sheet')?.remove(); out.id = 'sheet'; out.style.cssText = 'width:100%;height:auto'; document.body.prepend(out);
+  } };
+document.body.dataset.ready = 'yes';
+</script>
+</body>
+</html>

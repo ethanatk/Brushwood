@@ -182,6 +182,8 @@ priorities count only within this group. Wildlife should go quiet in heavy rain 
    Both can be done, unless the speeds change again.
 - **The ATV (added 19DEC2026) has no sounds in this list yet:** its engine, skids, landings, bumps and
    splashing.
+- **Bigfoot (added 20DEC2026) is silent for now**, by choice. When sounds start he needs: his knock on a
+   tree (the main one; it must carry about 60 m), a thrown rock's whoosh, and its thud on the ground.
 
 ## Notes for whoever builds it
 

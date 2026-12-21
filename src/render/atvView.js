@@ -9,7 +9,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { lie } from '../game/drive.js';
 import { floraUniforms } from './flora.js';
 import { fireUniforms, LAMPS } from './fireLight.js';
-import { motion, MOTION_FRAGMENT_PARS, MOTION_WRITE } from './motion.js';
+import { carried } from './motion.js';
 
 const FAR = 500;                        // m: not drawn beyond this
 const PRESS = floraUniforms.uPress.value.length;
@@ -50,27 +50,12 @@ export class AtvView {
     return out.multiplyMatrices(this.root, this.sprung);
   }
 
-  /** A material for one mesh. Each has its own, because each tells the anti-aliasing how it moved (motion.js): the
-   *  whole machine rides along with your eyes, and would smear if it were taken for part of the land. The matrices are
-   *  worked out here rather than in the shader, which is too coarse so near the eye and so far from the island's middle. */
+  /** A material for one mesh. Each has its own, because each tells the anti-aliasing how it moved (motion.js). */
   material(kind, mesh) {
-    const m = new THREE.MeshStandardMaterial({ vertexColors: kind !== 'screen', ...LOOK[kind] }), now = { value: new THREE.Matrix4() }, was = { value: new THREE.Matrix4() };
+    const m = new THREE.MeshStandardMaterial({ vertexColors: kind !== 'screen', ...LOOK[kind] });
     if (kind === 'screen') m.emissiveMap = this.face;
-    m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, { uMvpNow: now, uMvpWas: was });
-      s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\nuniform mat4 uMvpNow, uMvpWas; varying vec4 vMotionNow, vMotionPrev;')
-        .replace('#include <fog_vertex>', '#include <fog_vertex>\nvMotionNow = uMvpNow * vec4(transformed, 1.0); vMotionPrev = uMvpWas * vec4(transformed, 1.0);');
-      s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', `#include <common>\n${MOTION_FRAGMENT_PARS}`)
-        .replace('#include <dithering_fragment>', `#include <dithering_fragment>\n${MOTION_WRITE}`);
-    };
-    m.customProgramCacheKey = () => 'atv';
+    carried(m, mesh);
     this.shadowed(m);
-    mesh.onBeforeRender = () => {
-      now.value.multiplyMatrices(motion.uViewProjNow.value, mesh.matrixWorld);
-      was.value.multiplyMatrices(motion.uViewProjPrev.value, mesh.userData.was ?? mesh.matrixWorld);
-    };
     return m;
   }
 

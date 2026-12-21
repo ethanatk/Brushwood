@@ -5,7 +5,7 @@ import { smooth } from './noise.js';
 import { SNOW } from './relief.js';
 import { FALL } from './rivers.js';
 import { WOOD_CELL, woodAt } from './wood.js';
-import { DEAD, ROCK_CELL, TREE_CELL, rockAt, slopeAt as slope, treeAt } from './trees.js';
+import { BRUSH_CELL, DEAD, ROCK_CELL, TREE_CELL, brushAt, rockAt, slopeAt as slope, treeAt } from './trees.js';
 
 let isl = null;
 
@@ -235,33 +235,14 @@ function grass({ id, x0, z0, size, spacing }) {
   postMessage({ type: 'grass', id, grass: a }, [a.buffer]);
 }
 
-/** Underbrush on a square: ferns in clumps on the moist forest floor, shrubs along forest edges,
- *  young firs in the glades. [x, y, z, scale, rot, kind] with kind 0 fern, 1 shrub, 2 sapling. */
-const BRUSH_CELL = 1.25;
+/** Underbrush on a square (trees.js says what grows): [x, y, z, scale, rot, kind] each. */
 function brush({ id, x0, z0, size }) {
-  const { hash, noise } = isl;
   const out = [];
   const i0 = Math.ceil(x0 / BRUSH_CELL), i1 = Math.ceil((x0 + size) / BRUSH_CELL);
   const j0 = Math.ceil(z0 / BRUSH_CELL), j1 = Math.ceil((z0 + size) / BRUSH_CELL);
   for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) {
-    const x = (i + 0.1 + 0.8 * hash(i, j, 241)) * BRUSH_CELL, z = (j + 0.1 + 0.8 * hash(i, j, 242)) * BRUSH_CELL;
-    const s = isl.sample(x, z);
-    if (s.h < 4 || s.h > TREELINE + 40 || s.water.depth > -0.3) continue;
-    const { h, forest, dry, e } = s;
-    const slope = slopeAt(x, z, h);
-    if (slope > 0.42) continue;
-    const ok = (1 - smooth(0.3, 0.42, slope)) * smooth(4, 7, h) * smooth(20, 60, e);
-    const clump = smooth(-0.35, 0.35, noise(x / 9, z / 9, 243));          // ferns grow in drifts
-    const edge = smooth(0.05, 0.35, forest) * (1 - smooth(0.55, 0.9, forest));
-    const pF = smooth(0.15, 0.55, forest) * (0.6 + 0.4 * (1 - dry)) * (0.3 + 0.7 * clump) * 0.85 * ok;
-    const pS = (0.5 * edge + 0.04 + 0.12 * smooth(0.6, 1, forest)) * (0.35 + 0.65 * smooth(-0.4, 0.3, noise(x / 14, z / 14, 244))) * ok;
-    const pY = 0.045 * edge * ok;
-    const r = hash(i, j, 245);
-    let kind;
-    if (r < pF) kind = 0; else if (r < pF + pS) kind = 1; else if (r < pF + pS + pY) kind = 2; else continue;
-    const q = hash(i, j, 246);
-    const scale = kind === 0 ? 0.8 + 0.6 * q : kind === 1 ? 0.55 + 0.6 * q : 0.4 + 0.7 * q;
-    out.push(x, h - 0.05, z, scale, hash(i, j, 247) * 6.2832, kind);
+    const b = brushAt(isl, i, j);
+    if (b) out.push(b.x, b.y, b.z, b.scale, b.rot, b.kind);
   }
   const a = new Float32Array(out);
   postMessage({ type: 'brush', id, brush: a }, [a.buffer]);

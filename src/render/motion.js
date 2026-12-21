@@ -46,3 +46,25 @@ export function motionVertex(now, delta) {
 
 /** Fragment code, after the standard output: this pixel's own movement. */
 export const MOTION_WRITE = 'pc_motion = vec4((vMotionNow.xy / vMotionNow.w - vMotionPrev.xy / vMotionPrev.w) * 0.5, 1.0, 1.0);';
+
+/** For a mesh that goes about by itself (an ATV, a creature): have its material tell how the whole of it moved since the
+ *  last frame, from mesh.userData.was, its matrixWorld then. Otherwise it is taken for part of the land, and smears when it
+ *  keeps pace with your eyes. One material to a mesh. The matrices are worked out here rather than in the shader, which is
+ *  too coarse so near the eye and so far from the island's middle. */
+export function carried(material, mesh) {
+  const now = { value: new THREE.Matrix4() }, was = { value: new THREE.Matrix4() };
+  material.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, { uMvpNow: now, uMvpWas: was });
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform mat4 uMvpNow, uMvpWas; varying vec4 vMotionNow, vMotionPrev;')
+      .replace('#include <fog_vertex>', '#include <fog_vertex>\nvMotionNow = uMvpNow * vec4(transformed, 1.0); vMotionPrev = uMvpWas * vec4(transformed, 1.0);');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>\n${MOTION_FRAGMENT_PARS}`)
+      .replace('#include <dithering_fragment>', `#include <dithering_fragment>\n${MOTION_WRITE}`);
+  };
+  material.customProgramCacheKey = () => 'carried';
+  mesh.onBeforeRender = () => {
+    now.value.multiplyMatrices(motion.uViewProjNow.value, mesh.matrixWorld);
+    was.value.multiplyMatrices(motion.uViewProjPrev.value, mesh.userData.was ?? mesh.matrixWorld);
+  };
+}

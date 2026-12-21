@@ -99,9 +99,13 @@ export class FireShadows {
     this.material = new THREE.ShaderMaterial({
       uniforms: { uFrom: { value: new THREE.Vector3() } }, side: THREE.DoubleSide,
       vertexShader: `#include <common>
+        #include <skinning_pars_vertex>
         varying vec3 vAt;
         void main() {
-          vec4 p = vec4(position, 1.0);
+          vec3 transformed = position;
+          #include <skinbase_vertex>
+          #include <skinning_vertex>
+          vec4 p = vec4(transformed, 1.0);
           #ifdef USE_INSTANCING
             p = instanceMatrix * p;
           #endif

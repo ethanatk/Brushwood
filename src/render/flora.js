@@ -111,6 +111,7 @@ function tallGrassMaterial() {
 export const floraUniforms = {
   uWindK: { value: 1 },
   uPress: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, uPressN: { value: 0 },      // ATVs (atvView.js): see PRESS_PARS
+  uShake: { value: new THREE.Vector3(0, 0, 0) },      // a tree being knocked on (bigfootView.js): x, z, and how hard it shudders
   uHardAlpha: { value: 0 },   // 1 when the scene is drawn without multisampling (see crispAlpha)
 };
 
@@ -157,16 +158,18 @@ export function fadeOut(shader, far) {
  *  by leaves standing still, every leaf would slip in and out of its own shadow as it swayed,
  *  and specks of sunlight would flash on and off all through the woods. */
 function foliageSway(s, withMotion = false) {
-  Object.assign(s.uniforms, { uTime: atmos.uTime, uWindK: floraUniforms.uWindK }, motion);
+  Object.assign(s.uniforms, { uTime: atmos.uTime, uWindK: floraUniforms.uWindK, uShake: floraUniforms.uShake }, motion);
   s.vertexShader = s.vertexShader
     .replace('#include <common>', `#include <common>
-      attribute vec4 color; uniform float uTime, uWindK;
+      attribute vec4 color; uniform float uTime, uWindK; uniform vec3 uShake;
       ${MOTION_VERTEX_PARS}
       vec3 foliageSwayAt(float t, vec3 ip) {
         float ph = color.b * 6.2831 + ip.x * 0.07 + ip.z * 0.05;
         float sway = sin(t * 1.1 + ph) * 0.6 + sin(t * 2.3 + ph * 1.7) * 0.25;
         vec3 o = vec3(0.7, 0.0, 0.4) * sway * color.r * 0.35 * uWindK;
         o.y += sin(t * 4.1 + ph * 3.0) * color.r * 0.05 * uWindK;
+        if (uShake.z > 0.0 && distance(ip.xz, uShake.xy) < 0.5)
+          o += vec3(sin(t * 21.0 + ph), 0.6 * sin(t * 25.0 + ph * 2.0), cos(t * 18.0 + ph)) * uShake.z * (0.06 + 0.55 * color.r);
         return o;
       }`)
     .replace('#include <begin_vertex>', `#include <begin_vertex>

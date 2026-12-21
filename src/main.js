@@ -28,6 +28,7 @@ import { LooseView } from './render/looseView.js';
 import { SnagView } from './render/snagView.js';
 import { TentView } from './render/tentView.js';
 import { AtvView } from './render/atvView.js';
+import { BigfootView } from './render/bigfootView.js';
 import { CampfireView } from './render/campfireView.js';
 import { FireShadows, takeFirelight } from './render/fireLight.js';
 import { FirePass } from './render/firePass.js';
@@ -40,6 +41,7 @@ import { STEPS, Tents, isUp } from './game/tents.js';
 import { TentHands } from './game/tentHands.js';
 import { Atvs } from './game/atvs.js';
 import { AtvHands } from './game/atvHands.js';
+import { Bigfoot } from './game/bigfoot.js';
 import { sea } from './game/drive.js';
 import { Axe } from './game/axe.js';
 import { Save } from './game/save.js';
@@ -210,13 +212,29 @@ const atvs = new Atvs({
   island, net: lineFor('atvs'), me: () => net.myId ?? 'host', nameOf: (id) => net.players.get(id)?.name, here: (id) => id === 'host' || net.players.has(id),
   riderAt: (id) => { const s = lastOf(id); return s?.mode === 3 ? s : null; }, others: () => [...fires.all.values(), ...tents.spots()],
 });
-const parts = { ground: loose, fires, trees: felling, tents, atvs };     // everything the host decides about: answer, apply, snapshot, restore, save, load
+const bigfoot = new Bigfoot({
+  island, net: lineFor('bigfoot'), ready: () => bigfootView.ready,
+  people: () => {
+    const p = camera.position, all = [{ id: 'host', x: p.x, y: p.y, z: p.z, yaw: controls.yaw, mode: rideHands?.on ? 'atv' : controls.held ? 'tent' : controls.mode }];
+    for (const o of net.players.values()) { const s = !o.me && o.track.at(-1); if (s) all.push({ id: o.id, x: s.x, y: s.y + 1.7, z: s.z, yaw: s.yaw, mode: ['walk', 'fly', 'tent', 'atv'][s.mode] ?? 'walk' }); }
+    return all;
+  },
+  camps: () => [...[...fires.all.values()].filter((f) => f.lit).map((f) => ({ x: f.x, z: f.z, fire: true })), ...[...tents.all.values()].map((t) => ({ x: t.x, z: t.z, fire: false }))],
+  clear: () => [...fires.all.values(), ...tents.spots(), ...atvs.all.values()],
+  dark: () => atmos.uNight.value > 0.5,
+});
+const parts = { ground: loose, fires, trees: felling, tents, atvs, bigfoot };     // everything the host decides about: answer, apply, snapshot, restore, save, load
 const looseView = new LooseView(scene, pool, loose);
 const fireView = new CampfireView(scene, fires, island);
 const tentView = new TentView(scene, tents, island, shadowed);
 const atvView = new AtvView(scene, atvs, island, shadowed, {
   riderNow: (id) => { const p = net.players.get(id), s = p && Net.sample(p.track, net.renderTime()); return s?.mode === 3 ? s : null; },
   color: (id) => net.players.get(id)?.color ?? COLORS[0], mine: () => (rideHands?.drive ? { atv: rideHands.on, drive: rideHands.drive } : null),
+});
+const bigfootView = new BigfootView(scene, bigfoot, island, shadowed, {
+  boulders: () => flora?.rocks,
+  // his shaders, made ready in the background, just as the scene will ask for them
+  compile: (root) => { const was = renderer.getRenderTarget(); renderer.setRenderTarget(scenePass.target); const done = renderer.compileAsync(root, camera, scene); renderer.setRenderTarget(was); return done; },
 });
 firePass.view = fireView;
 let fireShadows;
@@ -260,6 +278,8 @@ async function start() {
   snagView = new SnagView(scene, flora, felling, island);
   await snagView.load();
   snagView.materials.forEach(shadowed);
+  const topple = felling.onFelled;
+  felling.onFelled = (t, e) => { topple(t, e); if (net.role !== 'client') bigfoot.felled(t); };
   shadowed(flora.tallMaterial);
 
   say('Loading the hiker made in Blender…');
@@ -286,7 +306,7 @@ async function start() {
   say('Fueling the ATV made in Blender…');
   await atvView.load();
   avatars.riding = (id) => !!atvs.riddenBy(id);
-  fireShadows = new FireShadows(renderer, fireView.stones, flora, () => [...[...avatars.figures.values()].map((f) => f.root), ...tentView.casters(), ...atvView.casters()], snagView);
+  fireShadows = new FireShadows(renderer, fireView.stones, flora, () => [...[...avatars.figures.values()].map((f) => f.root), ...tentView.casters(), ...atvView.casters(), ...bigfootView.casters()], snagView);
   // plants and loose wood make way for a fire, and for a tent
   let pitched = [];
   const bare = () => looseView.clear([...fires.all.values(), ...pitched]);
@@ -300,7 +320,9 @@ async function start() {
   rideHands = new AtvHands({ camera, controls, atvs, view: atvView, ui, island, going: () => 1 - 0.18 * weather.now.wet - 0.35 * weather.now.snowCover });
   atvs.onEvent = (e, a) => rideHands.heard(e, a);
   hands = new Interact({ camera, canvas, controls, loose, view: looseView, pack, ui, island, fire, axe, tent: tentHands, ride: rideHands, joining: () => net.joining });
-  controls.solids = new Solids({ flora, snags: snagView, felling, fires, island, boulders: flora.rocks.map((r) => outline(r.geometry)), walls: () => [...TentHands.walls(tents), ...AtvHands.walls(atvs)] });
+  const inTheWay = { flora, snags: snagView, felling, fires, island, boulders: flora.rocks.map((r) => outline(r.geometry)) }, walls = () => [...TentHands.walls(tents), ...AtvHands.walls(atvs)];
+  controls.solids = new Solids({ ...inTheWay, walls: () => [...walls(), bigfoot.body] });
+  bigfoot.solids = new Solids({ ...inTheWay, walls });
   packView({ ui, pack, drop: (slot, n) => hands.drop(slot, n) });
 
   say('Finding viewpoints…');
@@ -385,7 +407,7 @@ const minimap = new Minimap({ ui, pool, me: () => ({ x: camera.position.x, z: ca
 // ---------------------------------------------------------------- playing together
 let avatars;
 const net = new Net({
-  seed: SEED, key: playerKey,
+  seed: SEED, key: playerKey, bigfoot,
   self: () => { const p = camera.position; return rideHands?.self() ?? { x: p.x, y: p.y - controls.eye, z: p.z, yaw: controls.yaw, mode: controls.held ? 'tent' : controls.mode }; },
   world: worldNow,
   setWorld: (w) => { if (!away) { if (started) saves.write(); away = { world: worldNow(), me: whereYouAre() }; } setWorld(w); },      // the first of these is on the way in: your own island is put by
@@ -521,6 +543,21 @@ function standClear(v, tries) {
   }
 }
 
+/** From the panel: have Bigfoot come now, and say where to look. In play he comes when he likes, and nothing is said. */
+function callBigfoot(kind) {
+  if (net.role === 'client') { ui.toast('Only the host can call Bigfoot.'); return; }
+  bigfoot.call(kind);
+  const asked = bigfoot.plan, from = performance.now();
+  const wait = setInterval(() => {
+    if (bigfoot.plan !== asked) { clearInterval(wait); return; }
+    if (bigfoot.at) {
+      const dx = bigfoot.at.x - camera.position.x, dz = bigfoot.at.z - camera.position.z, way = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'][Math.round((Math.atan2(dx, -dz) / (2 * Math.PI)) * 8 + 8) % 8];
+      ui.toast(`Bigfoot is ${Math.round(Math.hypot(dx, dz))} m to the ${way}.`, { time: 6000 });
+    } else if (performance.now() - from > 12000) { bigfoot.end(); ui.toast('There’s nowhere near here for Bigfoot to hide. Try beside the woods, on foot.', { time: 6000 }); } else return;
+    clearInterval(wait);
+  }, 250);
+}
+
 // ---------------------------------------------------------------- the panel
 let gui;
 const worldControls = [];
@@ -547,6 +584,8 @@ function buildPanel() {
   const v = gui.addFolder('Viewpoints');
   for (const name of Object.keys(views)) v.add({ go: () => goTo(name) }, 'go').name(name);
   v.add({ toggle: () => controls.setMode(controls.mode === 'walk' ? 'fly' : 'walk') }, 'toggle').name('Walk / fly (F)');
+  const b = gui.addFolder('Bigfoot (to try him out)');
+  for (const [name, kind] of [['Watch me', 'watch'], ['Walk by, far off', 'roam'], ['Knock on a tree', 'knock'], ['Throw rocks', 'rocks']]) b.add({ go: () => callBigfoot(kind) }, 'go').name(name);
   const q = gui.addFolder('Quality');
   q.add(quality, 'scale', 0.5, 1, 0.05).name('Render scale').onChange(resize);
   q.add(quality, 'shadows').name('Shadows').onChange((on) => { renderer.shadowMap.enabled = on; csm.lights.forEach((l) => { l.castShadow = on; }); scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; }); });
@@ -637,6 +676,8 @@ function frame(dt) {
   if (rideHands) rideHands.update(dt);
   camera.updateMatrixWorld();
   avatars.update(net.players, net.renderTime(), dt);
+  if (net.role !== 'client') bigfoot.step(dt);
+  bigfootView.update(camera, dt, bigfoot.where(net.role === 'client', net.renderTime()));
 
   const changing = weather.update(dt, camera, time);
   if (changing) lightDirty = true;
@@ -666,6 +707,7 @@ function frame(dt) {
   looseView.update(camera);
   snagView.update(camera, time, dt);
   if (snagView.thump > 0.02) controls.nudge((Math.random() - 0.5) * 0.012 * snagView.thump, (Math.random() - 0.5) * 0.008 * snagView.thump);
+  if (bigfootView.thump > 0.02) controls.nudge((Math.random() - 0.5) * 0.02 * bigfootView.thump, (Math.random() - 0.5) * 0.013 * bigfootView.thump);
   tentView.update(camera, time, dt, w.wind, renderer.toneMappingExposure);
   atvView.update(camera, dt, renderer.toneMappingExposure, atmos.uNight.value);
   fireView.update(camera, time, dt, state.dayMinutes, w.rain, renderer.toneMappingExposure, atmos.uNight.value);
@@ -720,4 +762,4 @@ function bench(n = 40) {
 function play(s) { for (let i = 0; i < s * 30; i++) { tick(1 / 30); frame(1 / 30); } }
 
 // for checking from the console
-Object.assign(window, { app: { bench, play, pace, shadowTurns, csm, lighting, renderer, scene, camera, composer, atmosPass, taa, controls, state, weather, island, net, ui, saves, minimap, pack, loose, fires, felling, tents, tentView, get tentHands() { return tentHands; }, atvs, atvView, get rideHands() { return rideHands; }, Net, looseView, get snagView() { return snagView; }, get axe() { return axe; }, fireView, firePass, get fireShadows() { return fireShadows; }, get hands() { return hands; }, get avatars() { return avatars; }, get terrain() { return terrain; }, get flora() { return flora; }, get waterfalls() { return waterfalls; }, paint, setLook, goTo, HALF } });
+Object.assign(window, { app: { bench, play, pace, shadowTurns, csm, lighting, renderer, scene, camera, composer, atmosPass, taa, controls, state, weather, island, net, ui, saves, minimap, pack, loose, fires, felling, tents, tentView, get tentHands() { return tentHands; }, atvs, atvView, bigfoot, bigfootView, get rideHands() { return rideHands; }, Net, looseView, get snagView() { return snagView; }, get axe() { return axe; }, fireView, firePass, get fireShadows() { return fireShadows; }, get hands() { return hands; }, get avatars() { return avatars; }, get terrain() { return terrain; }, get flora() { return flora; }, get waterfalls() { return waterfalls; }, paint, setLook, goTo, HALF } });

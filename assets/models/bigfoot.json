@@ -1,0 +1,37 @@
+{
+ "height": 2.673,
+ "moment": {
+  "knock": 0.56,
+  "throw": 1.083
+ },
+ "clips": {
+  "idle": {
+   "seconds": 8.0,
+   "speed": 0
+  },
+  "peek": {
+   "seconds": 7.0,
+   "speed": 0
+  },
+  "knock": {
+   "seconds": 1.0,
+   "speed": 0
+  },
+  "throw": {
+   "seconds": 1.9,
+   "speed": 0
+  },
+  "walk": {
+   "seconds": 1.3,
+   "speed": 1.705
+  },
+  "lope": {
+   "seconds": 0.8333,
+   "speed": 3.992
+  },
+  "run": {
+   "seconds": 0.6333,
+   "speed": 6.999
+  }
+ }
+}
