@@ -20,13 +20,15 @@ const OVER = 0.55;                              // m under the surface: anything
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
-/** The water at (x, z): { ground, level: its surface (-Infinity: none), depth (0: none), fx, fz: the current }. Fills and returns `out`. */
-export function waterAt(island, x, z, out = {}) {
+/** The water at (x, z): { ground, level: its surface (-Infinity: none), depth (0: none), fx, fz: the current }. Fills and returns `out`.
+ *  ground(x, z): how high the ground is, if not the island's own (world/ground.js: as it's drawn). */
+export function waterAt(island, x, z, out = {}, ground = null) {
+  const g = ground ? ground(x, z) : NaN;              // (first: it may sample the island itself)
   const s = island.sample(x, z), own = s.water.depth > 0;
   let level = own ? s.h + s.water.depth : -Infinity;
   out.fx = own ? s.water.fx || 0 : 0; out.fz = own ? s.water.fz || 0 : 0;
   if (s.h < 1) level = Math.max(level, sea.level(x, z, s.h));         // the surf reaches a little way up the beach
-  out.ground = s.h; out.depth = Math.max(level - s.h, 0);
+  out.ground = ground ? g : s.h; out.depth = Math.max(level - out.ground, 0);
   out.level = out.depth > 0 ? level : -Infinity;
   return out;
 }
@@ -35,9 +37,10 @@ export function waterAt(island, x, z, out = {}) {
 export const wading = (depth) => 1 / (1 + 1.15 * depth * Math.sqrt(depth));
 
 export class Swim {
-  constructor(island) {
-    this.island = island;
-    this.at = waterAt(island, 0, 0); this.ahead = {};
+  /** ground(x, z): how high the ground is, if not the island's own (world/ground.js). */
+  constructor(island, ground = null) {
+    this.island = island; this.ground = ground;
+    this.at = waterAt(island, 0, 0, {}, ground); this.ahead = {};
     this.onSplash = () => {};           // (m/s): dropped into the water
     this.reset();
   }
@@ -57,10 +60,10 @@ export class Swim {
   enter(y, vy) { this.y = y; this.vy = vy; this.wet = DRY; this.to = null; }
 
   /** The water at (x, z), as waterAt() (the same object each time). */
-  water(x, z) { return waterAt(this.island, x, z, this.ahead); }
+  water(x, z) { return waterAt(this.island, x, z, this.ahead, this.ground); }
 
   /** Where the feet would be, standing or floating at (x, z). */
-  footing(x, z) { const w = waterAt(this.island, x, z, this.ahead); return Math.max(w.ground, w.level - SINK); }
+  footing(x, z) { const w = waterAt(this.island, x, z, this.ahead, this.ground); return Math.max(w.ground, w.level - SINK); }
 
   /** How fast one can go: base, the speed on land; run: going hard; along: how much of the way is forward, -1..1. */
   pace(base, run, along) {
@@ -88,7 +91,7 @@ export class Swim {
 
   /** Moved to (x, z), speed m/s through the water: how high the feet are now. was: how high they were, if we weren't keeping count. */
   settle(x, z, dt, speed, was) {
-    const w = waterAt(this.island, x, z, this.at), hang = w.level - SINK;
+    const w = waterAt(this.island, x, z, this.at, this.ground), hang = w.level - SINK;
     const deep = w.depth > (this.on ? STANDS : FLOATS);
     this.wet = w.depth > 0.15 ? DRY : Math.max(this.wet - dt, 0);
     // the current: all of it afloat, some of it round the legs
@@ -120,7 +123,7 @@ export class Swim {
   /** The lowest the eyes may be, looking toward (fx, fz), so that no wave closes over them. */
   brim(x, z, fx, fz) {
     if (this.at.depth < 0.3) return -Infinity;
-    const a = waterAt(this.island, x + fx * 0.45, z + fz * 0.45, this.ahead);
+    const a = waterAt(this.island, x + fx * 0.45, z + fz * 0.45, this.ahead, this.ground);
     return Math.max(this.at.level, a.level) + CLEAR;
   }
 }

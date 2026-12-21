@@ -9,6 +9,8 @@ import GUI from 'three/addons/libs/lil-gui.module.min.js';
 
 import { createIsland, HALF } from './world/island.js';
 import { WorkerPool } from './world/workers.js';
+import { Ground } from './world/ground.js';
+import { FALL } from './world/rivers.js';
 import { riverMaterial } from './render/riverWater.js';
 import { Waterfalls } from './render/waterfalls.js';
 import { atmos, updateAtmosphere, AtmospherePass, SkyEnvironment, lighting, setValleyMap } from './render/atmosphere.js';
@@ -210,7 +212,10 @@ const state = {
 weather.set(state.weather);
 weather.now = { ...PRESETS[state.weather] };
 
-const controls = new Controls(camera, canvas, (x, z) => island.height(x, z));
+const ground = new Ground(island, FALL);       // the ground as it's drawn: what feet stand on
+const groundAt = (x, z) => ground.height(x, z);
+const controls = new Controls(camera, canvas, groundAt);
+controls.ground = ground;
 controls.sens = opt.sens; controls.invert = opt.invert;
 const ui = new UI({ canvas, onPause: (on) => controls.pause(on) });
 
@@ -245,7 +250,7 @@ const tents = new Tents({
 const fires = new Fires({ island, pack, people, net: lineFor('fires'), nearTent: (x, z) => tents.nearFire(x, z), spill: (item, n) => loose.net.request({ t: 'drop', item, n, ...loose.spot() }) });
 const felling = new Felling({ island, people, net: lineFor('trees'), fires: () => [...fires.all.values(), ...tents.spots()], lay: (item, x, z, rot) => loose.answer('host', { t: 'drop', item, n: 1, x, z, rot }) });
 sea.swell = swell; sea.level = seaLevel;
-controls.swim = new Swim(island);
+controls.swim = new Swim(island, groundAt);
 const lastOf = (id) => net.players.get(id)?.track.at(-1);
 const atvs = new Atvs({
   island, net: lineFor('atvs'), me: () => net.myId ?? 'host', nameOf: (id) => net.players.get(id)?.name, here: (id) => id === 'host' || net.players.has(id),
@@ -359,7 +364,7 @@ async function start() {
   say('Fueling the ATV made in Blender…');
   await atvView.load();
   avatars.afloat = (x, z) => controls.footing(x, z);
-  avatars.ground = (x, z) => island.height(x, z);
+  avatars.ground = groundAt;
   swimView = new SwimView({ scene, camera, controls, island, avatars, shadowed, compile, ui });
   await swimView.load(net.look);
   avatars.riding = (id) => !!atvs.riddenBy(id);

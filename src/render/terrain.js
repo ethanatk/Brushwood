@@ -7,10 +7,11 @@ import * as THREE from 'three';
 import { HALF } from '../world/island.js';
 import { FALL } from '../world/rivers.js';
 import { riverMesh } from './riverWater.js';
+import { TILE, fallBoxes, touches } from '../world/ground.js';
 
 const N = 64;                  // cells per tile side
 const ROOT = HALF * 2;         // the root tile covers the whole square
-const MIN_SIZE = 96;           // the finest tiles: 1.5 m cells
+const MIN_SIZE = TILE;         // the finest tiles: CELL (1.5 m) cells (world/ground.js works out the ground as drawn here)
 // (except round a waterfall, where they split once more, to 0.75 m, so the lip and the rock stay crisp)
 const SPLIT = 1.9;             // split when nearer than SPLIT × the tile's size
 const KEEP = 900;              // tiles kept in memory, at most
@@ -67,17 +68,14 @@ export class Terrain {
   }
 
   /** The waterfalls (rivers.js, `plan.falls`): the ground round them is drawn finer. */
-  setFalls(F) {
-    this.falls = [];
-    for (let f = 0; f < F.length; f += FALL) this.falls.push([Math.min(F[f], F[f + 3]) - 10, Math.min(F[f + 1], F[f + 4]) - 10, Math.max(F[f], F[f + 3]) + 10, Math.max(F[f + 1], F[f + 4]) + 10]);
-  }
+  setFalls(F) { this.falls = fallBoxes(F, FALL); }
 
   tile(level, i, j) {
     const k = `${level}:${i}:${j}`;
     let t = this.tiles.get(k);
     if (!t) {
       t = new Tile(level, i, j);
-      t.fine = t.size === MIN_SIZE && !!this.falls?.some(([a, b, c, d]) => c > t.x0 && a < t.x0 + t.size && d > t.z0 && b < t.z0 + t.size);
+      t.fine = t.size === MIN_SIZE && touches(this.falls, t.x0, t.z0, t.size);
       this.tiles.set(k, t);
     }
     return t;

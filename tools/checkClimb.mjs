@@ -12,17 +12,21 @@ const { Swim } = await import('../src/game/swim.js');
 const { STEEP } = await import('../src/game/jump.js');
 const { UP, DOWN, SEE, LET_GO, rock } = await import('../src/game/climb.js');
 const { createIsland } = await import('../src/world/island.js');
+const { Ground } = await import('../src/world/ground.js');
+const { FALL } = await import('../src/world/rivers.js');
 
 // ------------------------------------------------------------ made-up ground (all well above the sea)
 const land = (h) => ({ sample: (x, z) => ({ h: h(x, z), water: { depth: 0, fx: 0, fz: 0 } }), height: h });
 /** Flat at 10 m, then rock of slope s going up `tall` m toward +x from x = 0, then flat again on top. */
 const face = (s, tall) => (x) => 10 + Math.min(Math.max(x * s, 0), tall);
 
-/** The player at (x, z), facing yaw (-π/2: toward +x), on `island`. */
-function player(island, x, z, yaw) {
-  const c = new Controls(new Camera(), on, (x, z) => island.height(x, z));
+/** The player at (x, z), facing yaw (-π/2: toward +x), on `island`; on the ground as drawn, if `ground` (world/ground.js). */
+function player(island, x, z, yaw, ground = null) {
+  const h = ground ? (x, z) => ground.height(x, z) : (x, z) => island.height(x, z);
+  const c = new Controls(new Camera(), on, h);
   c.solids = { update() {}, push: () => false };
-  c.swim = new Swim(island);
+  c.swim = new Swim(island, ground ? h : null);
+  c.ground = ground;
   c.place(new Vector3(x, island.height(x, z) + 1.7, z), new Vector3(x - Math.sin(yaw), island.height(x, z) + 1.7, z - Math.cos(yaw)), 'walk');
   c.yaw = yaw;
   return c;
@@ -126,9 +130,12 @@ for (const [s, tall] of [[6, 20], [1.6, 10]]) {
   assert(t < 2, 'never took hold');
 }
 
-// the island's own rock (seed 1701): from below some steep faces, straight at them, up to the top
+// the island's own rock (seed 1701), as it's drawn: from below some steep faces, straight at them, up to the top
+const island = createIsland(1701);
+island.useWater(island.planWater());
+const ground = new Ground(island, FALL);
 {
-  const island = createIsland(1701), h = (x, z) => island.height(x, z), g = {};
+  const h = (x, z) => ground.height(x, z), g = {};
   const faces = [];
   for (let x = -3000; x < 3000 && faces.length < 400; x += 9) for (let z = -3000; z < 3000; z += 9) {
     if (h(x, z) < 3 || rock(h, x, z, 0.3, g).s < 3) continue;
@@ -139,13 +146,37 @@ for (const [s, tall] of [[6, 20], [1.6, 10]]) {
     const [x, z, ux, uz] = faces[i], sx = x - ux * 4, sz = z - uz * 4;
     if (island.sample(sx, sz).water.depth > 0) continue;
     tried++;
-    const c = player(island, sx, sz, Math.atan2(-ux, -uz)), ok = sound(h);
+    const c = player(island, sx, sz, Math.atan2(-ux, -uz), ground), ok = sound(h);
     let climbed = 0, high = -Infinity;
-    go(c, 120, ['KeyW'], (c) => { ok(c); if (c.climbing) climbed += 1 / 60; high = Math.max(high, c.base.y); return climbed > 0 && !c.climbing && rock(h, c.base.x, c.base.z, 0.3, g).s < 1; });
+    go(c, 240, ['KeyW'], (c) => { ok(c); if (c.climbing) climbed += 1 / 60; high = Math.max(high, c.base.y); return climbed > 0 && !c.climbing && rock(h, c.base.x, c.base.z, 0.3, g).s < 1; });
     if (climbed > 0 && !c.climbing) tops++;
     console.log(`  rock at ${x}, ${z}: ${climbed.toFixed(1)} s climbing, up ${(high - h(sx, sz)).toFixed(1)} m`);
   }
   assert(tried >= 8 && tops >= tried - 1, `${tops} of ${tried} climbed`);
   console.log(`the island's rock: ${tops} of ${tried} faces climbed to a place to stand`);
+}
+// the eyes never in the rock, nor near enough it to see through it, wherever the ground drawn and the island's own part
+// company most: round the sea cliff where the drawn face stands up to 7 m over the real foot of it (img/climbing_01.png)
+{
+  const h = (x, z) => ground.height(x, z), spots = [];
+  for (let x = 1100; x < 1200; x += 0.5) for (let z = 2940; z < 3000; z += 0.5) {
+    const d = h(x, z) - island.height(x, z);
+    if (d > 1.7 && island.sample(x, z).water.depth <= 0) spots.push([x, z]);
+  }
+  let near = Infinity, frames = 0;
+  const eyes = (c) => {
+    const p = c.camera.position, q = ground.nearest(p.x, p.y, p.z, 1);
+    assert(p.y > h(p.x, p.z), `eyes under the ground at ${p.x}, ${p.z}`);
+    near = Math.min(near, q.d); frames++;
+  };
+  for (let i = 0; i < spots.length; i += Math.max(1, Math.floor(spots.length / 16))) {
+    const [x, z] = spots[i], r = rock(h, x, z, 0.3, {}), sx = x - r.x * 1.5, sz = z - r.z * 1.5;
+    for (const keys of [['KeyW'], ['KeyA'], ['KeyD'], ['KeyW', 'KeyA']]) {
+      const c = player(island, sx, sz, Math.atan2(-r.x, -r.z), ground);
+      go(c, 6, keys, eyes);
+    }
+  }
+  assert(spots.length > 20 && near > 0.42, `${spots.length} spots; the eyes came to ${near} m of the ground`);
+  console.log(`by the sea cliff: ${spots.length} spots where the drawn face stands over the real foot; in ${frames} frames walking and climbing there the eyes kept ${near.toFixed(2)} m off it`);
 }
 console.log('climbing: all good');

@@ -9,6 +9,8 @@ const RUN = 6;                 // m/s, a hard run (about 13 mph)
 const AIRBORNE = 1.8;          // 1/s: how much say one has in where one goes, in the air (10 on the ground)
 const SCRAMBLE = 0.6;          // the slope (rise over run, about 31°) beyond which going up it slows you, more and more up to STEEP
 const PUSH = 2.2;              // m/s: letting go of rock, how hard one pushes off from it
+const CLEAR = 0.45;            // m the eyes are kept from the ground as drawn: the camera draws nothing nearer than 0.3 m,
+                               // and the corners of what it does draw reach 0.42 m, so any nearer and the rock shows a hole
 
 const smooth = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
 
@@ -40,6 +42,7 @@ export class Controls {
     this.lean = 0;             // 0..1: how far the view has gone toward leaning out from the rock
     this.out = { x: 0, y: 0, z: 0 };    // where it leans out to, from over the feet, on the rock last climbed
     this.g = {}; this.g2 = {};
+    this.ground = null;        // the ground as it's drawn (world/ground.js), to keep the eyes out of
     this.jolt = { pitch: 0, yaw: 0 };   // a knock to the view, which settles by itself
     this.tilt = null;          // a quaternion: how far what we're riding leans the view
     this.sens = 1;             // mouse speed, times the usual (Options)
@@ -172,7 +175,24 @@ export class Controls {
     }
     this.base.set(p.x, p.y - this.eye, p.z);
     if (!fly) this.leanOut(p, dt); else this.lean = 0;
+    if (foot) this.keepClear(p);
     this.settle(dt);
+  }
+
+  /** Keep the eyes CLEAR of the ground as drawn, wherever a steep face comes close by them, as at the foot of a cliff:
+   *  the view only (it moves back again next frame), the feet staying where they are. */
+  keepClear(p) {
+    const g = this.ground;
+    if (!g) return;
+    for (let n = 0; n < 3; n++) {
+      const under = g.height(p.x, p.z);
+      if (p.y < under + CLEAR) { this.off.y += under + CLEAR - p.y; p.y = under + CLEAR; }
+      const q = g.nearest(p.x, p.y, p.z, CLEAR);
+      if (!(q.d < CLEAR - 1e-3) || q.d < 1e-6) return;
+      const k = (CLEAR - q.d) / q.d, dx = (p.x - q.x) * k, dy = (p.y - q.y) * k, dz = (p.z - q.z) * k;
+      p.x += dx; p.y += dy; p.z += dz;
+      this.off.x += dx; this.off.y += dy; this.off.z += dz;
+    }
   }
 
   // ---- climbing (game/climb.js)
