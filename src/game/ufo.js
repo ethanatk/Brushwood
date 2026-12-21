@@ -17,7 +17,7 @@ import { ACT } from './bigfoot.js';
 import { nums } from './save.js';
 
 // how often
-const EVERY = 30 * 60;                  // s of clear night between visits, on average: some 75 min of play with the clock running, and few are noticed
+const EVERY = 30 * 60;                  // s of clear night between visits, on average: some 90 min of play with the clock running (8.2 h of 24 are full night), and few are noticed
 const TAKES = 1 / 12;                   // how often it comes for Bigfoot
 const IDLE = 180;                       // s: with nobody having moved for this long, its time stands still
 const NEED = 85;                        // s of night there must be left to take him in

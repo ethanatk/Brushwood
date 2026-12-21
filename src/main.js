@@ -13,7 +13,7 @@ import { Ground } from './world/ground.js';
 import { FALL } from './world/rivers.js';
 import { riverMaterial } from './render/riverWater.js';
 import { Waterfalls } from './render/waterfalls.js';
-import { atmos, updateAtmosphere, AtmospherePass, SkyEnvironment, lighting, setValleyMap } from './render/atmosphere.js';
+import { atmos, updateAtmosphere, AtmospherePass, SkyEnvironment, lighting, setValleyMap, nightHours } from './render/atmosphere.js';
 import { TAAPass } from './render/taa.js';
 import { PaintPass } from './render/paint.js';
 import { ScenePass } from './render/scenePass.js';
@@ -268,12 +268,14 @@ const bigfoot = new Bigfoot({
   clear: () => [...fires.all.values(), ...tents.spots(), ...vehicles.all.values()],
   dark: () => atmos.uNight.value > 0.5,
 });
+const NIGHT = nightHours();
+const clockText = (h) => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`;
 const ufo = new Ufo({
   island, net: lineFor('ufo'), bigfoot, people: () => bigfoot.people(), ready: () => ufoView.ready,
-  // full night is from 19:12 to 4:48 (atmosphere.js); by the clock and the forecast rather than what's drawn, for a host in the background
+  // full night, from 19:53 to 4:07 (atmosphere.js); by the clock and the forecast rather than what's drawn, for a host in the background
   night: () => {
-    const h = (state.hour + 4.8) % 24, w = PRESETS[state.weather], hour = state.timeRuns ? (state.dayMinutes * 60) / 24 : Infinity;
-    return { dark: h < 9.6 && w.cloud < 0.6 && w.fog < 0.01, left: (9.6 - h) * hour, long: 9.6 * hour };
+    const h = (state.hour - NIGHT.start + 24) % 24, w = PRESETS[state.weather], hour = state.timeRuns ? (state.dayMinutes * 60) / 24 : Infinity;
+    return { dark: h < NIGHT.length && w.cloud < 0.6 && w.fog < 0.01, left: (NIGHT.length - h) * hour, long: NIGHT.length * hour };
   },
 });
 const parts = { ground: loose, fires, trees: felling, tents, vehicles, bigfoot, ufo };     // everything the host decides about: answer, apply, snapshot, restore, save, load
@@ -645,7 +647,7 @@ function callBigfoot(kind) {
 /** From the panel: the light in the sky, or the saucer coming for Bigfoot, now. In play they come when they like, and nothing is said. */
 function callUfo(kind) {
   if (net.role === 'client') { ui.toast('Only the host can call the UFO.'); return; }
-  if (!ufo.night().dark) { ui.toast('It only comes on a clear night. Set the time of day past 19:12, and clear or partly cloudy weather.', { time: 7000 }); return; }
+  if (!ufo.night().dark) { ui.toast(`It only comes on a clear night. Set the time of day past ${clockText(NIGHT.start)}, and clear or partly cloudy weather.`, { time: 7000 }); return; }
   ufo.call(kind);
   if (kind === 'pass') { ui.toast('Look up.', { time: 3000 }); return; }
   const asked = ufo.plan.own, from = performance.now();
@@ -862,7 +864,7 @@ function frame(dt) {
   if (fpsTime > 0.5) {
     const p = camera.position;
     hud.fps.textContent = `${Math.round(frames / fpsTime)} fps · ${terrain.drawn} tiles · ${flora.counts.near} trees near, ${flora.counts.far} far · ${flora.counts.grass} grass · ${flora.counts.brush} brush · ${flora.counts.tall} tall grass · ${terrain.loading} jobs waiting`;
-    hud.where.textContent = `${rideHands.on ? (rideHands.on.kind === 'boat' ? 'boating' : 'riding') : controls.climbing ? 'climbing' : controls.swimming ? 'swimming' : controls.mode}${controls.mode === 'walk' && controls.capsLock ? ' (Caps: W walks)' : ''}${controls.autoRun ? ' (auto-run)' : ''} · x ${p.x.toFixed(0)} z ${p.z.toFixed(0)} · ${p.y.toFixed(0)} m up · ${String(Math.floor(state.hour)).padStart(2, '0')}:${String(Math.floor((state.hour % 1) * 60)).padStart(2, '0')}`;
+    hud.where.textContent = `${rideHands.on ? (rideHands.on.kind === 'boat' ? 'boating' : 'riding') : controls.climbing ? 'climbing' : controls.swimming ? 'swimming' : controls.mode}${controls.mode === 'walk' && controls.capsLock ? ' (Caps: W walks)' : ''}${controls.autoRun ? ' (auto-run)' : ''} · x ${p.x.toFixed(0)} z ${p.z.toFixed(0)} · ${p.y.toFixed(0)} m up · ${clockText(state.hour)}`;
     frames = 0; fpsTime = 0;
   }
 }

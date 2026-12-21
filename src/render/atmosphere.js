@@ -260,11 +260,26 @@ const tmp = { c: new THREE.Color(), d: new THREE.Color() };
 const smooth = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
 const mixC = (out, a, b, t) => out.setRGB(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t);
 
-/** Where the sun stands at a given hour (0..24). Rises in the east (+x), sets in the west. */
+// The island's one day, every day: 28 March, at 57° north (the outer coast of Southeast Alaska). The sun's
+// path is the real one for that date: up at 5:43, down at 18:17 (by its middle, the hour being local solar
+// time), 35.7° high at noon, due south; at midnight 30° below the northern horizon. No seasons.
+const LAT = (57 * Math.PI) / 180, DECL = (2.69 * Math.PI) / 180;
+const SL = Math.sin(LAT), CL = Math.cos(LAT), SD = Math.sin(DECL), CD = Math.cos(DECL);
+
+/** Where the sun stands at a given hour (0..24): east is +x, up +y, south +z. */
 export function sunDirection(hour, out = new THREE.Vector3()) {
-  const a = ((hour - 6) / 12) * Math.PI;              // 0 at sunrise, π at sunset
-  const tilt = 0.95 - 0.4 * lighting.drama;           // how high it climbs (about 55°; 33° painterly: it rakes)
-  return out.set(Math.cos(a), Math.sin(a) * tilt, 0.55).normalize();
+  const H = ((hour - 12) / 12) * Math.PI;             // the hour angle: 0 at noon
+  const up = SL * SD + CL * CD * Math.cos(H), north = CL * SD - SL * CD * Math.cos(H);
+  return out.set(-CD * Math.sin(H), up, -north);       // already of length 1
+}
+
+/** Full night: the sun this far below the horizon (as the sine of its height), with the stars out. */
+export const FULL_NIGHT = -0.22;
+
+/** When full night falls and how long it lasts, in hours: { start, length } (from 19:53, for 8.2 h). */
+export function nightHours() {
+  const H = Math.acos((FULL_NIGHT - SL * SD) / (CL * CD));   // the hour angle at which the sun gets that low
+  return { start: 12 + (H * 12) / Math.PI, length: 24 - (H * 24) / Math.PI };
 }
 
 /**
@@ -273,13 +288,10 @@ export function sunDirection(hour, out = new THREE.Vector3()) {
  */
 export function updateAtmosphere(hour, w) {
   const sun = sunDirection(hour, atmos.uSunDir.value);
-  // colours follow a sun between the natural and the low one: the painterly sun rakes (long shadows)
-  // without turning every afternoon into sunset
-  const eNat = (() => { const a = ((hour - 6) / 12) * Math.PI; const v = [Math.cos(a), Math.sin(a) * 0.95, 0.55]; return v[1] / Math.hypot(...v); })();
-  const e = sun.y + (eNat - sun.y) * 0.65;
+  const e = sun.y;                                     // how high it stands: the sine of its height
   const day = smooth(-0.1, 0.22, e);
-  const dusk = smooth(-0.22, 0.0, e) * (1 - smooth(0.05, 0.38, e));
-  const night = 1 - smooth(-0.22, -0.02, e);
+  const dusk = smooth(FULL_NIGHT, 0.0, e) * (1 - smooth(0.05, 0.38, e));
+  const night = 1 - smooth(FULL_NIGHT, -0.02, e);
   const cover = w.cloud, grey = Math.pow(cover, 1.4);
   const D = lighting.drama;
   atmos.uDrama.value = D;
