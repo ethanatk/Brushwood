@@ -206,8 +206,8 @@ let terrain, flora, waterfalls;
 
 const state = {
   hour: Number(params.get('hour') ?? 16.5),
-  timeRuns: false,
-  dayMinutes: 6,
+  timeRuns: true,
+  dayMinutes: 24,                 // a whole day and night: one in-game hour is a minute
   weather: params.get('weather') ?? 'Partly cloudy',
 };
 weather.set(state.weather);
@@ -408,7 +408,8 @@ async function start() {
 }
 
 // ---------------------------------------------------------------- keeping it all for next time
-const worldNow = () => ({ hour: state.hour, timeRuns: state.timeRuns, dayMinutes: state.dayMinutes, weather: state.weather });
+const CLOCK = 2;                          // 2: the clock runs from the start, 24 min a day; saves from before keep only their hour
+const worldNow = () => ({ hour: state.hour, timeRuns: state.timeRuns, dayMinutes: state.dayMinutes, weather: state.weather, clock: CLOCK });
 function setWorld(w) {
   state.hour = w.hour; state.timeRuns = w.timeRuns; state.dayMinutes = w.dayMinutes;
   if (w.weather !== state.weather) { state.weather = w.weather; weather.set(w.weather); }
@@ -452,7 +453,8 @@ async function comeBack() {
   }
   const w = isl?.world;
   if (w && Object.hasOwn(PRESETS, w.weather) && [w.hour, w.dayMinutes].every(Number.isFinite)) {
-    setWorld({ hour: params.has('hour') ? state.hour : w.hour, weather: params.has('weather') ? state.weather : w.weather, timeRuns: !!w.timeRuns, dayMinutes: w.dayMinutes });
+    const now = w.clock === CLOCK;
+    setWorld({ hour: params.has('hour') ? state.hour : w.hour, weather: params.has('weather') ? state.weather : w.weather, timeRuns: now ? !!w.timeRuns : state.timeRuns, dayMinutes: now ? w.dayMinutes : state.dayMinutes });
     weather.now = { ...PRESETS[state.weather] };
   }
   if (params.has('view') || !standAt(isl?.me)) goTo(params.get('view') ?? 'Cliff top');
