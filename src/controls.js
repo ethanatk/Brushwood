@@ -1,10 +1,16 @@
-// Walking, jumping (game/jump.js), swimming (game/swim.js) and flying. Click the view to take the mouse; Esc gives it back.
+// Walking, jumping (game/jump.js), swimming (game/swim.js), climbing (game/climb.js) and flying. Click the view to take
+// the mouse; Esc gives it back.
 import * as THREE from 'three';
-import { Jump } from './game/jump.js';
+import { Jump, STEEP } from './game/jump.js';
+import { ACROSS, DOWN, HOLD, LET_GO, SEE, UP, across, hang, rock } from './game/climb.js';
 
 const WALK = 3.6;              // m/s, an easy walking pace
 const RUN = 6;                 // m/s, a hard run (about 13 mph)
 const AIRBORNE = 1.8;          // 1/s: how much say one has in where one goes, in the air (10 on the ground)
+const SCRAMBLE = 0.6;          // the slope (rise over run, about 31°) beyond which going up it slows you, more and more up to STEEP
+const PUSH = 2.2;              // m/s: letting go of rock, how hard one pushes off from it
+
+const smooth = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
 
 export class Controls {
   constructor(camera, canvas, heightAt) {
@@ -24,6 +30,16 @@ export class Controls {
     this.swim = null;          // how water holds and slows us (game/swim.js)
     this.jump = new Jump();    // up in the air: jumped, or fallen off something
     this.feet = null;          // m: how high the feet were, last frame (null: just put here)
+    this.climbing = false;     // holding on to a rock face (game/climb.js)
+    this.face = { x: 0, z: 1, s: 0 };   // climbing: which way is up the rock, and how steep it is (rise over run)
+    this.climbSpeed = 0;       // m/s along the rock, climbing (less than 0: down it)
+    this.upward = 1;           // the way we last went on it: 1 up, -1 down
+    this.letGo = 0;            // s till we'll take hold of rock again
+    this.base = new THREE.Vector3();    // where the feet are: on a rock face, the view leans out from over them
+    this.off = new THREE.Vector3();     // how far the view is from over the feet just now
+    this.lean = 0;             // 0..1: how far the view has gone toward leaning out from the rock
+    this.out = { x: 0, y: 0, z: 0 };    // where it leans out to, from over the feet, on the rock last climbed
+    this.g = {}; this.g2 = {};
     this.jolt = { pitch: 0, yaw: 0 };   // a knock to the view, which settles by itself
     this.tilt = null;          // a quaternion: how far what we're riding leans the view
     this.sens = 1;             // mouse speed, times the usual (Options)
@@ -57,7 +73,7 @@ export class Controls {
   /** Stop where we are while a menu is open. */
   pause(on) { this.paused = on; this.keys.clear(); this.autoRun = false; }
 
-  setMode(m) { if (this.held) return; this.mode = m; this.vel.set(0, 0, 0); this.jump.stop(); this.feet = null; this.onChange(m); }
+  setMode(m) { if (this.held) return; this.mode = m; this.vel.set(0, 0, 0); this.jump.stop(); this.feet = null; this.climbing = false; this.onChange(m); }
 
   get swimming() { return !!this.swim?.on; }
 
@@ -71,11 +87,13 @@ export class Controls {
   place(p, at, mode = this.mode) {
     this.held = this.tilt = null; this.eye = 1.7;
     this.swim?.reset(); this.jump.stop(); this.feet = null;
+    this.climbing = false; this.off.set(0, 0, 0); this.lean = 0;
     this.camera.position.copy(p);
     const d = new THREE.Vector3().subVectors(at, p).normalize();
     this.yaw = Math.atan2(-d.x, -d.z);
     this.pitch = Math.asin(Math.max(-1, Math.min(1, d.y)));
     this.setMode(mode);
+    this.base.set(p.x, p.y - this.eye, p.z);
     this.apply();
   }
 
@@ -100,7 +118,9 @@ export class Controls {
   }
 
   update(dt) {
-    const k = this.keys, fly = this.mode === 'fly';
+    const k = this.keys, fly = this.mode === 'fly', p = this.camera.position;
+    p.sub(this.off); this.off.set(0, 0, 0);          // back over the feet: on a rock face, the view leans out from them
+    this.letGo = Math.max(this.letGo - dt, 0);
     const fwd = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
     const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
     if (fly) fwd.set(-Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch));
@@ -112,28 +132,156 @@ export class Controls {
     if (fly && k.has('Space')) want.y += 1;
     if (fly && k.has('KeyC')) want.y -= 1;
     if (want.lengthSq() > 0) want.normalize();
+    const dir = want.clone();
     const shift = k.has('ShiftLeft') || k.has('ShiftRight');
     // on foot W runs and Shift walks; Caps Lock swaps the two
     const running = shift === this.capsLock;
-    const land = running ? RUN : WALK;
+    const foot = !fly && !this.held && !!this.solids && !!this.swim;       // on our own two feet, where there's rock to climb
+    if (!foot) this.climbing = false;
+    if (this.climbing) this.stillOn(p, dt);
+    if (this.climbing && this.jump.want > 0) this.release();
+    let land = running ? RUN : WALK;
+    if (foot && !this.climbing && !this.jump.on && !this.swimming) land *= this.scramble(p, dir);
     const speed = fly ? (shift ? 260 : 45) : this.swim ? this.swim.pace(land, running, want.dot(fwd)) : land;
-    this.vel.lerp(want.multiplyScalar(speed), 1 - Math.exp(-dt * (fly ? 3 : this.swimming ? 2.4 : this.jump.on ? AIRBORNE : 10)));
-    const p = this.camera.position, x0 = p.x, z0 = p.z;
+    if (this.climbing) this.climb(dir, dt);
+    else this.vel.lerp(want.multiplyScalar(speed), 1 - Math.exp(-dt * (fly ? 3 : this.swimming ? 2.4 : this.jump.on ? AIRBORNE : 10)));
+    const x0 = p.x, z0 = p.z, y0 = this.feet;
     if (this.held) {
       this.vel.set(0, 0, 0);
-      this.swim?.reset(); this.jump.stop(); this.feet = null;
+      this.swim?.reset(); this.jump.stop(); this.feet = null; this.climbing = false; this.lean = 0;
       this.held.move(p, want.clampLength(0, 1), dt, this);
+      this.base.set(p.x, p.y - this.eye, p.z);
       this.settle(dt);
       return;
     }
     this.eye += ((this.kneel && !fly ? 1.05 : 1.7) - this.eye) * (1 - Math.exp(-dt * 8));
     if (fly || !this.solids) p.addScaledVector(this.vel, dt);
     else this.walk(p, dt);
+    if (foot && !this.climbing && !this.jump.on && !this.swimming && this.feet !== null) this.takeHold(p, x0, z0, fwd);
     const ground = this.heightAt(p.x, p.z);
     if (fly) { p.y = Math.max(p.y, Math.max(ground, 0) + 1.5); this.swim?.reset(); this.jump.stop(); this.feet = null; }
     else if (!this.swim) p.y = ground + this.eye;
-    else p.y = this.feetAt(p, dt, ground, Math.hypot(p.x - x0, p.z - z0)) + this.eye;
+    else if (this.climbing) {
+      this.swim.reset(); this.jump.stop();
+      this.feet = ground; p.y = ground + this.eye;
+      this.climbed(p.x - x0, ground - (y0 ?? ground), p.z - z0, dt);
+    } else {
+      p.y = this.feetAt(p, dt, ground, Math.hypot(p.x - x0, p.z - z0)) + this.eye;
+      if (foot && this.jump.on) this.grab(p, ground, dir);
+      if (foot && this.jump.on) this.slide(p, ground);
+    }
+    this.base.set(p.x, p.y - this.eye, p.z);
+    if (!fly) this.leanOut(p, dt); else this.lean = 0;
     this.settle(dt);
+  }
+
+  // ---- climbing (game/climb.js)
+
+  /** Going `dir` on foot from p: how much of one's pace is left, for how steeply that goes up. */
+  scramble(p, dir) {
+    if (!dir.x && !dir.z) return 1;
+    const g = rock(this.heightAt, p.x, p.z, 0.3, this.g), up = g.s * (dir.x * g.x + dir.z * g.z);
+    return 1 - 0.7 * smooth(SCRAMBLE, STEEP, up);
+  }
+
+  /** On foot, having just moved from (x0, z0) to p: if that was up into a rock face, or backward off the top of one,
+   *  take hold of it there. */
+  takeHold(p, x0, z0, fwd) {
+    const dx = p.x - x0, dz = p.z - z0, d = Math.hypot(dx, dz), h = this.heightAt;
+    if (this.letGo > 0 || d < 1e-5) return;
+    const ux = dx / d, uz = dz / d, back = ux * fwd.x + uz * fwd.z < -0.3, n = Math.max(1, Math.ceil(d / 0.05)), step = d / n;
+    let was = h(x0, z0);
+    for (let i = 1; i <= n; i++) {
+      const now = h(x0 + dx * (i / n), z0 + dz * (i / n)), grade = (now - was) / step;
+      was = now;
+      const way = grade > STEEP ? 1 : grade < -STEEP && back ? -1 : 0;
+      if (!way) continue;
+      const x = x0 + dx * ((i - 0.5) / n), z = z0 + dz * ((i - 0.5) / n);           // halfway into that bit of it
+      const g = rock(h, x + ux * 0.15, z + uz * 0.15, 0.3, this.g);
+      if (g.s < STEEP || way * (ux * g.x + uz * g.z) < 0.3 || this.swim.water(x, z).depth > 0.6) return;
+      p.x = x; p.z = z;
+      this.hold(g, way);
+      return;
+    }
+  }
+
+  /** In the air, just come down on rock too steep to stand on (and sliding down it): pushing into it, take hold. */
+  grab(p, ground, dir) {
+    const j = this.jump;
+    if (this.letGo > 0 || this.swimming || j.y > ground + 0.05) return;
+    const g = rock(this.heightAt, p.x, p.z, 0.3, this.g);
+    if (g.s < STEEP || dir.x * g.x + dir.z * g.z < 0.5) return;
+    j.stop();
+    this.feet = ground; p.y = ground + this.eye;
+    this.hold(g, 1);
+  }
+
+  /** In the air, but down on rock too steep to stand on: sliding down it, so going down it across the ground as well. */
+  slide(p, ground) {
+    const j = this.jump;
+    if (j.y > ground + 0.01) return;
+    const g = rock(this.heightAt, p.x, p.z, 0.3, this.g);
+    if (g.s < STEEP) return;
+    const down = -(this.vel.x * g.x + this.vel.z * g.z), want = Math.max(-j.vy, 1) / g.s;
+    if (down < want) { this.vel.x -= g.x * (want - down); this.vel.z -= g.z * (want - down); }
+  }
+
+  hold(g, way) {
+    this.climbing = true; this.upward = way;
+    this.face.x = g.x; this.face.z = g.z; this.face.s = g.s;
+    this.vel.set(0, 0, 0);
+  }
+
+  /** Climbing at p: still on the rock? (Not over the top of it, nor down at its foot, nor into deep water.) And
+   *  which way is up it here, and how steep it is, followed smoothly. Right under the feet, or just on the way
+   *  we're going: at the foot of a face, the feet are only just on it. */
+  stillOn(p, dt) {
+    const f = this.face, h = this.heightAt, w = this.upward * 0.3;
+    const a = rock(h, p.x, p.z, 0.1, this.g), b = rock(h, p.x + f.x * w, p.z + f.z * w, 0.3, this.g2), g = a.s >= b.s ? a : b;
+    if (g.s < HOLD || this.swim.water(p.x, p.z).depth > 0.9) { this.climbing = false; return; }
+    const k = 1 - Math.exp(-dt * 8), x = f.x + (g.x - f.x) * k, z = f.z + (g.z - f.z) * k, n = Math.hypot(x, z) || 1;
+    f.x = x / n; f.z = z / n; f.s += (g.s - f.s) * k;
+  }
+
+  /** Climbing, wanting to go `dir`: up the rock (W, if facing it), down it, or across it, slowly. */
+  climb(dir, dt) {
+    const f = this.face, up = dir.x * f.x + dir.z * f.z, ax = dir.x - up * f.x, az = dir.z - up * f.z;
+    const along = up * (up > 0 ? UP : DOWN) * across(f.s), k = 1 - Math.exp(-dt * 10);
+    this.vel.x += (f.x * along + ax * ACROSS - this.vel.x) * k;
+    this.vel.z += (f.z * along + az * ACROSS - this.vel.z) * k;
+    this.vel.y = 0;
+  }
+
+  /** Having climbed (dx, dy, dz) in dt: how fast that is along the rock, for the clip to keep up with. */
+  climbed(dx, dy, dz, dt) {
+    if (dt <= 0) return;
+    if (Math.abs(dy) > 0.002 * dt) this.upward = dy > 0 ? 1 : -1;
+    const v = (Math.hypot(dx, dy, dz) / dt) * (dy < -0.02 * dt ? -1 : 1);
+    this.climbSpeed += (Math.min(Math.max(v, -2), 2) - this.climbSpeed) * (1 - Math.exp(-dt * 12));
+  }
+
+  /** Space, climbing: let go, pushing off from the rock a little. */
+  release() {
+    const f = this.face;
+    this.climbing = false; this.letGo = LET_GO; this.jump.want = 0;
+    this.jump.take(this.feet ?? this.camera.position.y - this.eye, 1.0);
+    this.vel.set(-f.x * PUSH, 0, -f.z * PUSH);
+  }
+
+  /** On a rock face the view leans out from over the feet, to where the eyes are on someone leaning in to it, a little
+   *  way out from it; and back again after. */
+  leanOut(p, dt) {
+    if (this.climbing) {
+      const f = this.face, { lean, back } = hang(f.s, SEE), e = this.eye, ahead = e * Math.sin(lean) - back;
+      this.out.x = f.x * ahead; this.out.y = e * (Math.cos(lean) - 1); this.out.z = f.z * ahead;
+    }
+    this.lean += ((this.climbing ? 1 : 0) - this.lean) * (1 - Math.exp(-dt * 6));
+    if (this.lean < 1e-3) { this.lean = 0; return; }
+    const o = this.out, y = p.y + o.y * this.lean;
+    let k = this.lean;                                      // where the rock isn't flat, as at its foot or its top, never so far in as to be by the ground
+    while (k > 0.01 && y < this.heightAt(p.x + o.x * k, p.z + o.z * k) + 0.4) k *= 0.6;
+    this.off.set(o.x * k, o.y * this.lean, o.z * k);
+    p.add(this.off);
   }
 
   /** On foot: where the feet are now, having moved `moved` m to p over `ground`: in the air, on the ground or in the water. */

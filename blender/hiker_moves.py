@@ -1,5 +1,5 @@
 """How the hikers move: standing about, walking, jogging and running, chopping, sitting and crawling in a tent,
-riding the ATV, swimming, and in the air, worked out from where the feet and hands must be.
+riding the ATV, swimming, in the air and climbing rock, worked out from where the feet and hands must be.
 
 The same scheme as bigfoot_moves.py: each gait says where the feet touch and lift, the legs are bent to reach
 (so a planted foot stays put) and the rest follows. A hiker stands up straight where Bigfoot stoops, takes
@@ -48,6 +48,12 @@ LEAPS = (
     (0.5, dict(lift=(0.30, 0.22), ahead=(0.10, -0.05), point=22, arm=38, elbow=62, apart=18, lean=10)),     # at the top, knees up
     (1.0, dict(lift=(0.09, 0.05), ahead=(0.15, 0.05), point=10, arm=18, elbow=30, apart=34, lean=2)),       # reaching down for the ground
 )
+# climbing a rock face, its surface WALL ahead of the figure's origin (WALL in src/game/climb.js), straight up as far as the
+# figure goes: the game leans the whole figure into a face less steep than that. T: s for a round, in which each hand and
+# foot moves up once; rise: m each moves up the rock in it (so it goes rise / T up the rock); hold: the part of the round
+# each is on the rock; hand, foot: m up the rock the middle of their reach is; away: m a hand or foot comes off the rock
+CLIMB = dict(T=0.9, rise=0.60, hold=0.62, hand=1.70, foot=0.30, away=0.07)
+WALL = 0.30
 
 
 def smooth(a, b, x):
@@ -343,6 +349,41 @@ class Poser:
                    rot(X, g["lean"] * 0.4 + HUNCH[1] * 0.5), rot(X, g["lean"] * 0.5 + 2))
         return out, P - J["pelvis"]
 
+    def climb(self, u):
+        """Up a rock face WALL ahead: the right hand and the left foot move up together, then the left hand and the
+        right foot, the others holding on. Hips in to the rock, knees turned out, looking up at the hands."""
+        J, out, c = self.J, {}, CLIMB
+        k = J["neck"].z / 1.48                                   # their size
+        span = c["rise"] * self.k * c["hold"]                    # how far a held hand or foot goes down past the body
+
+        def limb(p, mid):
+            """A hand or foot, p of the way round from being put on the rock: how high, and how far off the rock."""
+            p %= 1.0
+            if p < c["hold"]:
+                return mid * k + span * (0.5 - p / c["hold"]), 0.0
+            q = (p - c["hold"]) / (1 - c["hold"])
+            return mid * k + span * (smooth(0, 1, q) - 0.5), c["away"] * math.sin(math.pi * q) ** 0.8
+
+        P = Vector((0.035 * sin(u), WALL - 0.25 * k, J["pelvis"].z - 0.12 * k + 0.018 * cos(2 * u)))
+        Qp = rot(Z, 5 * sin(u)) @ rot(Y, -4 * sin(u)) @ rot(X, 2)
+        out["pelvis"] = Qp
+        ball = (self.at("ball", 1) - self.at("ankle", 1)).y
+        for s, tag, ph in ((1, "R", 0.5 - 0.12), (-1, "L", -0.12)):          # each foot a little after the hand across from it
+            z, off = limb(u + ph, c["foot"])
+            turn = 32
+            ank = Vector((s * 0.17 * k, WALL - 0.02 - ball * math.cos(math.radians(turn)) - off, z))
+            self.leg(out, s, tag, P, Qp, ank, rot(Z, -turn * s) @ rot(X, 8), 58)
+            out["toes" + tag] = rot(X, 12)
+        look = 10 * sin(u - 0.1)
+        self.torso(out, rot(Z, -3 * sin(u)) @ rot(X, 1), rot(Z, -3 * sin(u)) @ rot(X, 2), rot(Z, look * 0.4) @ rot(X, 12), rot(Z, look * 0.6) @ rot(X, 14))
+        for s, tag, ph in ((1, "R", 0.0), (-1, "L", 0.5)):
+            z, off = limb(u + ph, c["hand"])
+            high = smooth(c["hand"] * k - span * 0.5, c["hand"] * k + span * 0.5, z)
+            out["clavicle" + tag] = rot(Z, s * SHOULDERS) @ rot(Y, -s * (6 + 10 * high))
+            at = Vector((s * (0.30 - 0.04 * high) * k, WALL - 0.07 - off, z))
+            self.reach(out, P, s, at, Vector((s, -0.35, -0.8)), hand=self.palm(s, 180, 90, 12), curl=40 - 25 * (off > 0.005))
+        return out, P - J["pelvis"]
+
     # ---- in the water: its surface WATER above the origin
 
     def afloat(self, out, Qp, neck):
@@ -456,6 +497,7 @@ class Poser:
         yield "breast", round(SWIMS["breast"]["T"] * FPS), self.breast
         yield "swim", round(SWIMS["swim"]["T"] * FPS), self.crawlstroke
         yield "jump", round(JUMP * FPS), self.leap
+        yield "climb", round(CLIMB["T"] * FPS), self.climb
 
 
 def rig(name, parents, heads, tails):

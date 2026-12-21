@@ -1,11 +1,13 @@
 // Other players: each as the hiker they chose (render/hikers.js), in their own jacket color, with their
 // name over them. They are drawn a moment in the past, between the last two places we heard they were,
-// so they move smoothly whatever the network does; how fast that is says how they move.
+// so they move smoothly whatever the network does; how fast that is says how they move. Someone climbing is sent
+// where their feet are on the rock, and hangs out from it, leaning in to it, as they do themselves (game/climb.js).
 import * as THREE from 'three';
 import { clean } from '../look.js';
 import { Net, modeName } from '../net/net.js';
 import { HikerKit } from './hikers.js';
 import { leapPose } from '../game/jump.js';
+import { WALL, facing, hang, rock } from '../game/climb.js';
 
 const TAG_FAR = 220;            // m: names further away than this are hidden
 const NEAR = 70;                // m: nearer than this they move every frame; further, a few times a second
@@ -35,7 +37,7 @@ export class Avatars {
     tag.querySelector('.name').textContent = p.name;
     this.tags.appendChild(tag);
     this.scene.add(root);
-    const f = { root, fig: null, look: null, tag, last: null, speed: 0, wait: 0, vy: 0 };
+    const f = { root, fig: null, look: null, tag, last: null, speed: 0, wait: 0, vy: 0, face: null };
     this.dress(f, p);
     return f;
   }
@@ -79,6 +81,17 @@ export class Avatars {
     this.figures.delete(id);
   }
 
+  /** Someone climbing, their feet at s: facing the rock, leaning in to it, a little way out from it. */
+  onRock(f, s, dt) {
+    const g = rock(this.ground, s.x, s.z, 0.3, (this.g ??= {}));
+    if (!f.face) f.face = { x: g.x, z: g.z, s: Math.max(g.s, 1) };
+    const q = f.face, k = 1 - Math.exp(-dt * 8), x = q.x + (g.x - q.x) * k, z = q.z + (g.z - q.z) * k, n = Math.hypot(x, z) || 1;
+    q.x = x / n; q.z = z / n; q.s += (Math.max(g.s, 1) - q.s) * k;
+    const { lean, back } = hang(q.s, WALL);
+    f.root.position.x -= q.x * back; f.root.position.z -= q.z * back;
+    f.root.rotation.set(-lean, facing(q.x, q.z), 0);
+  }
+
   /** Every frame: put each other player where they were at time t. */
   update(players, t, dt) {
     for (const id of this.figures.keys()) if (!players.has(id) || players.get(id).me) this.remove(id);
@@ -94,6 +107,7 @@ export class Avatars {
       const mode = modeName(s.mode), tent = mode === 'tent';
       f.root.position.set(s.x, mode === 'swim' && this.afloat ? this.afloat(s.x, s.z) : s.y, s.z);
       f.root.rotation.set(0, s.yaw, 0);
+      if (mode === 'climb' && this.ground && !riding) this.onRock(f, s, dt); else f.face = null;
       // how fast they're going, smoothed
       if (f.last && dt > 0) {
         const sp = Math.hypot(s.x - f.last.x, s.z - f.last.z) / dt;
@@ -106,7 +120,8 @@ export class Avatars {
       const d = f.root.position.distanceTo(this.camera.position);
       if (f.fig) {                                          // far off, a few updates a second is plenty
         f.wait += dt;
-        if (d < NEAR || f.wait > 0.12 + Math.min(d / 2000, 0.2)) { f.fig.update(f.wait, f.speed, riding ? 'atv' : mode, null, air); f.wait = 0; }
+        const climbing = mode === 'climb' && !riding, speed = climbing ? Math.hypot(f.speed, f.vy) * (f.vy < -0.05 ? -1 : 1) : f.speed;     // climbing: along the rock, and which way
+        if (d < NEAR || f.wait > 0.12 + Math.min(d / 2000, 0.2)) { f.fig.update(f.wait, speed, climbing ? 'climb' : riding ? 'atv' : mode, null, air); f.wait = 0; }
       }
       // the name, over their head
       v.set(s.x, f.root.position.y + (tent ? 1.35 : (f.fig?.info.height ?? 1.8) + 0.3), s.z);

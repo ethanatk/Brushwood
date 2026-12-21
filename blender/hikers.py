@@ -1087,7 +1087,8 @@ def export(hid, ob, hats_, rig, lengths, J):
 
 def paces(lengths, k):
     """How long each clip is, and how fast it goes over the ground or through the water."""
-    speed = lambda n, t: MV.GAITS[n]["v"] * MV.GAITS[n]["T"] * k / t if n in MV.GAITS else MV.SWIMS[n]["v"] if n in MV.SWIMS else 0  # noqa: E731
+    speed = lambda n, t: (MV.GAITS[n]["v"] * MV.GAITS[n]["T"] * k / t if n in MV.GAITS else MV.SWIMS[n]["v"] if n in MV.SWIMS  # noqa: E731
+                          else MV.CLIMB["rise"] * k / t if n == "climb" else 0)
     return {n: {"seconds": round(t, 4), "speed": round(speed(n, t), 3)} for n, t in lengths.items()}
 
 
@@ -1126,12 +1127,34 @@ def poses(hid, ob, hats_, rig, lengths, J, out, hat=None):
     sc, cam = stage((420, 600), 16)
     sc.render.fps = MV.FPS
     shots = (("idle", 0.15), ("walk", 0.12), ("jog", 0.12), ("run", 0.12), ("chop", 0.30), ("chop", MV.CHOP_AT), ("sit", 0.1), ("crawl", 0.25), ("ride", 0.1),
-             ("tread", 0.2), ("breast", 0.3), ("swim", 0.8), ("jump", 0.0), ("jump", 0.5), ("jump", 0.97))
+             ("tread", 0.2), ("breast", 0.3), ("swim", 0.8), ("jump", 0.0), ("jump", 0.5), ("jump", 0.97),
+             ("climb", 0.0), ("climb", 0.31), ("climb", 0.5), ("climb", 0.81))
+    only = os.environ.get("HIKER_SHOTS")                     # e.g. climb: only that clip's pictures
+    wall = None
     for clip, u in shots:
+        if only and clip != only:
+            continue
         rig.animation_data.action = bpy.data.actions[clip]
         sc.frame_set(round(u * lengths[clip] * MV.FPS))
+        if clip == "climb":                                   # with the rock it's on, from behind and from the side
+            if wall is None:
+                bpy.ops.mesh.primitive_plane_add(size=1, location=(0, MV.WALL + 0.01, H * 0.6), rotation=(math.pi / 2, 0, 0))
+                wall = bpy.context.active_object
+                wall.scale = (1.6, 3.0, 1)
+                wm = bpy.data.materials.new("rock")
+                wm.diffuse_color = (0.35, 0.33, 0.3, 1)
+                wall.data.materials.append(wm)
+            wall.hide_render = False
+            tag = f"climb_{round(u * 100):02d}"
+            shoot(sc, cam, f"{out}/{hid}_{tag}_back.png", (2.6, -3.6, H * 0.75), (0, 0.1, H * 0.55), 60)
+            shoot(sc, cam, f"{out}/{hid}_{tag}_side.png", (4.4, 0.0, H * 0.6), (0, 0.15, H * 0.55), 60)
+            continue
+        if wall is not None:
+            wall.hide_render = True
         tag = f"{clip}{'' if clip != 'chop' else ('_up' if u < 0.4 else '_hit')}"
         shoot(sc, cam, f"{out}/{hid}_{tag}.png", (4.2, 3.0, H * 0.62), (0, 0.1, H * 0.42), 60)
+    if only:
+        return
     # the run with the legs furthest apart, side on and from the front: where trouser legs that are stuck together show
     rig.animation_data.action = bpy.data.actions["run"]
     sc.frame_set(round(0.36 * lengths["run"] * MV.FPS))

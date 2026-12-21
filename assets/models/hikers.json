@@ -70,6 +70,10 @@
     "jump": {
      "seconds": 1.0,
      "speed": 0
+    },
+    "climb": {
+     "seconds": 0.9,
+     "speed": 0.683
     }
    }
   },
@@ -143,6 +147,10 @@
     "jump": {
      "seconds": 1.0,
      "speed": 0
+    },
+    "climb": {
+     "seconds": 0.9,
+     "speed": 0.656
     }
    }
   },
@@ -216,6 +224,10 @@
     "jump": {
      "seconds": 1.0,
      "speed": 0
+    },
+    "climb": {
+     "seconds": 0.9,
+     "speed": 0.644
     }
    }
   },
@@ -289,6 +301,10 @@
     "jump": {
      "seconds": 1.0,
      "speed": 0
+    },
+    "climb": {
+     "seconds": 0.9,
+     "speed": 0.616
     }
    }
   }

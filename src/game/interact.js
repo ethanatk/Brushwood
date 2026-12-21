@@ -27,6 +27,7 @@ export class Interact {
       if (ride.on) { if (e.code === 'KeyE' && !ui.busy) ride.use(e.repeat); return; }        // both hands on the bars
       if (e.code === 'KeyQ' && !e.repeat) this.drop(pack.selected, e.shiftKey ? Infinity : 1);
       if (ui.busy) return;
+      if (controls.climbing && (e.code === 'KeyB' || e.code === 'KeyE')) { if (!e.repeat) ui.toast('Not while you’re climbing.', { id: 'climb' }); return; }        // both hands are on the rock
       if (controls.swimming && (e.code === 'KeyB' || (e.code === 'KeyE' && !this.ride.target))) { if (e.code === 'KeyB' && !e.repeat) ui.toast('Not while you’re swimming.', { id: 'swim' }); return; }        // both hands are busy
       if (e.code === 'KeyE' && !tent.use(e.repeat) && !ride.use(e.repeat) && !(e.repeat ? fire.target || fire.placing : fire.use())) {
         if (axe.target) axe.swing(); else this.take();
@@ -60,7 +61,8 @@ export class Interact {
   drop(slot, n) {
     if (!this.pack.slots[slot] || this.waiting()) return;
     const feet = this.camera.position.y - this.controls.eye, s = this.spot();
-    if (this.controls.swimming) this.ui.toast('It would float away. Find dry ground.');
+    if (this.controls.climbing) this.ui.toast('Not while you’re climbing.', { id: 'climb' });
+    else if (this.controls.swimming) this.ui.toast('It would float away. Find dry ground.');
     else if (feet - this.island.height(s.x, s.z) > 4) this.ui.toast('You’re too high up to drop that.');
     else if (!this.loose.drop(slot, n, s.x, s.z, s.rot)) this.ui.toast('It would float away. Find dry ground.');
   }
@@ -98,6 +100,14 @@ export class Interact {
       this.target = this.ride.target = this.fire.target = this.axe.target = this.tent.target = null;
       this.view.light(null);
       if (!this.ui.busy) { if (this.ride.on) this.sayRide(); else this.sayTent(); }
+      return;
+    }
+    if (this.controls.climbing) {                            // both hands are on the rock: nothing can be got at
+      this.target = this.ride.target = this.fire.target = this.axe.target = this.tent.target = null;
+      this.view.light(null);
+      if (this.tent.placing) this.tent.stop();
+      if (this.fire.placing) this.fire.stop();
+      this.ui.prompt.hide();
       return;
     }
     if (this.controls.swimming) {                            // only an ATV can be got at, to climb on

@@ -1,5 +1,5 @@
 // What swimming looks like: your own arms as you swim, and what everyone's hands and feet do to the water: rings
-// and froth on it (ripples.js), and drops thrown up.
+// and froth on it (ripples.js), and drops thrown up. Your arms are drawn the same way climbing, on the rock ahead.
 //
 // Your arms are your own hiker's, in the jacket you chose, moving as everyone else sees them move: the same figure, of
 // which only the arms are drawn. The water would hide them the moment they went under, so they're drawn after it, and
@@ -9,6 +9,7 @@ import { atmos } from './atmosphere.js';
 import { MOTION_NONE, MOTION_OUT, carried } from './motion.js';
 import { ring, updateRings } from './ripples.js';
 import { SINK, waterAt } from '../game/swim.js';
+import { WALL, facing, hang } from '../game/climb.js';
 import { clean } from '../look.js';
 import { modeName, Net } from '../net/net.js';
 
@@ -17,6 +18,7 @@ const DROPS = 220;              // drops in the air at once
 const ARMS = /^(foreArm|hand|fingers|upperArm)[LR]$/;
 const REACH = 0.20, LIFT = 0.015;               // m your own arms are drawn ahead of where they are, and higher: your eyes are held above a swimmer's, and would miss them
 const REACH_CRAWL = 0.13;                       // less at a crawl, where they swing past your face
+const FADE = [0.46, 0.64], FADE_CLIMB = [0.36, 0.48];      // m from your eyes over which your arms fade out, nearer (the shoulders): swimming, climbing
 
 /** Drops of water, thrown up and falling back. */
 class Spray {
@@ -87,7 +89,7 @@ export class SwimView {
     this.stirs = new Map();             // who → where their hands were, and what they're about to do to the water
     this.fig = null; this.out = 0;      // your own; 0 out of sight .. 1 swimming
     this.v = new THREE.Vector3(); this.w = {};
-    this.uniforms = { uTop: { value: 0 }, uTint: { value: new THREE.Color() } };
+    this.uniforms = { uTop: { value: 0 }, uTint: { value: new THREE.Color() }, uFade: { value: new THREE.Vector2(...FADE) } };
     controls.swim.onSplash = (v) => {
       const p = camera.position, y = controls.swim.at.level;
       const fx = -Math.sin(controls.yaw), fz = -Math.cos(controls.yaw);
@@ -134,13 +136,13 @@ export class SwimView {
       Object.assign(s.uniforms, this.uniforms);
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vHigh, vOff;')
         .replace('#include <fog_vertex>', '#include <fog_vertex>\nvHigh = (modelMatrix * vec4(transformed, 1.0)).y; vOff = length(mvPosition.xyz);');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vHigh, vOff; uniform float uTop; uniform vec3 uTint;')
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vHigh, vOff; uniform float uTop; uniform vec3 uTint; uniform vec2 uFade;')
         // nearer than anything else, but still in order among themselves: the water mustn't cover them
         .replace('#include <logdepthbuf_fragment>', '#include <logdepthbuf_fragment>\ngl_FragDepth *= 0.2;')
         .replace('#include <opaque_fragment>', `#include <opaque_fragment>
           float under = uTop - vHigh;
           gl_FragColor.rgb = mix(gl_FragColor.rgb * mix(1.0, 0.72, smoothstep(-0.03, 0.0, under)), uTint, under > 0.0 ? 1.0 - 0.72 * exp(-under * 5.5) : 0.0);
-          gl_FragColor.a = (under > 0.0 ? exp(-max(under - 0.10, 0.0) * 5.0) : 1.0) * smoothstep(0.46, 0.64, vOff);      // the shoulders, right by your eyes, fade out
+          gl_FragColor.a = (under > 0.0 ? exp(-max(under - 0.10, 0.0) * 5.0) : 1.0) * smoothstep(uFade.x, uFade.y, vOff);      // the shoulders, right by your eyes, fade out
           if (gl_FragColor.a < 0.01) discard;`);
     };
     m.customProgramCacheKey = () => 'swimarms';
@@ -151,10 +153,13 @@ export class SwimView {
   update(dt, time, players) {
     const { controls, camera, fig } = this, s = controls.swim, p = camera.position;
     if (s.on && !this.taught) { this.taught = true; this.ui.toast('You’re swimming. W swims, Shift goes easy, and stopping treads water.', { id: 'swim', time: 5500 }); }
-    this.out += ((s.on ? 1 : 0) - this.out) * (1 - Math.exp(-dt * (s.on ? 4 : 9)));
+    if (controls.climbing && !this.taughtClimb) { this.taughtClimb = true; this.ui.toast('You’re climbing. W climbs, S climbs down, A and D go across, and Space lets go.', { id: 'climb', time: 6000 }); }
+    if (controls.climbing) this.climbing = true; else if (s.on) this.climbing = false;
+    const on = s.on || controls.climbing;
+    this.out += ((on ? 1 : 0) - this.out) * (1 - Math.exp(-dt * (on ? 4 : 9)));
     if (fig) {
       fig.root.visible = this.out > 0.03;
-      if (fig.root.visible) this.pose(dt, s, p);
+      if (fig.root.visible) { if (this.climbing) this.onRock(dt); else this.pose(dt, s, p); }
     }
     if (controls.mode === 'walk' && !controls.held) this.stir('me', dt, s.on ? fig : null, p.x, p.z, controls.yaw, s.on, s.speed, s.at); else this.stirs.delete('me');
     for (const id of this.stirs.keys()) if (id !== 'me' && !players.has(id)) this.stirs.delete(id);
@@ -169,6 +174,20 @@ export class SwimView {
     this.spray.update(dt, innerHeight / Math.tan((camera.fov * Math.PI) / 360) / 2);
   }
 
+  /** Your arms on the rock: the figure hung from it as others see you (avatars.js), your eyes a little further out. */
+  onRock(dt) {
+    const { fig, controls: c } = this, root = fig.root, f = c.face, b = c.base;
+    for (const m of fig.meshes) (m.userData.was ??= new THREE.Matrix4()).copy(m.matrixWorld);
+    fig.update(dt, c.climbSpeed, 'climb');
+    const { lean, back } = hang(Math.max(f.s, 1), WALL);
+    root.rotation.order = 'YXZ';
+    root.rotation.set(-lean, facing(f.x, f.z), 0);
+    root.position.set(b.x - f.x * back, b.y - (1 - this.out) * 0.4, b.z - f.z * back);         // coming up from below as you take hold, and going back down after
+    root.updateMatrixWorld(true);
+    this.uniforms.uTop.value = -1e9;
+    this.uniforms.uFade.value.set(...FADE_CLIMB);
+  }
+
   /** Your arms: the figure put where its neck is under your eyes, at the height the water holds it. */
   pose(dt, s, p) {
     const { fig, controls } = this, root = fig.root;
@@ -176,6 +195,7 @@ export class SwimView {
     fig.update(dt, s.speed, 'swim', s.phase);
     const top = Number.isFinite(s.at.level) ? s.at.level : p.y - 0.34, fx = -Math.sin(controls.yaw), fz = -Math.cos(controls.yaw);
     root.rotation.set(0, controls.yaw, 0);
+    this.uniforms.uFade.value.set(...FADE);
     root.position.set(p.x, top - SINK + LIFT - (1 - this.out) * 0.5, p.z);
     root.updateMatrixWorld(true);
     const n = (fig.neck ??= root.getObjectByName('neck')).getWorldPosition(this.v);

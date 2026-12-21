@@ -230,7 +230,7 @@ const optionsMenu = options.menu(ui);
 
 // what you carry, and what lies about to be picked up
 const pack = new Pack();
-const onFoot = () => (controls.swimming ? 'swim' : controls.mode);
+const onFoot = () => (controls.climbing ? 'climb' : controls.swimming ? 'swim' : controls.mode);
 const people = () => [camera.position, ...[...net.players.values()].filter((p) => !p.me && p.track.length).map((p) => p.track[p.track.length - 1])];
 /** The line to the host for one part of the game: its messages go out marked with its name (see `parts`). */
 const lineFor = (part) => ({ request: (m) => net.request({ in: part, m }), event: (m, to) => net.event({ in: part, m }, to) });
@@ -407,7 +407,7 @@ const saves = new Save({
 });
 
 function whereYouAre() {
-  const p = camera.position, r = (v) => Math.round(v * 1000) / 1000;
+  const b = controls.base, p = controls.lean ? { x: b.x, y: b.y + controls.eye, z: b.z } : camera.position, r = (v) => Math.round(v * 1000) / 1000;     // over your feet, on a rock face
   return { x: r(p.x), y: r(p.y), z: r(p.z), yaw: r(controls.yaw), pitch: r(controls.pitch), mode: controls.mode, on: tentHands.inside ? 'tent' : rideHands.on && !rideHands.to ? 'atv' : null };
 }
 
@@ -465,7 +465,7 @@ const minimap = new Minimap({ ui, pool, me: () => ({ x: camera.position.x, z: ca
 let avatars;
 const net = new Net({
   seed: SEED, key: playerKey, bigfoot,
-  self: () => { const p = camera.position; return rideHands?.self() ?? { x: p.x, y: p.y - controls.eye, z: p.z, yaw: controls.yaw, mode: controls.held ? 'tent' : onFoot() }; },
+  self: () => { const p = controls.base; return rideHands?.self() ?? { x: p.x, y: p.y, z: p.z, yaw: controls.yaw, mode: controls.held ? 'tent' : onFoot() }; },      // where your feet are
   world: worldNow,
   setWorld: (w) => { if (!away) { if (started) saves.write(); away = { world: worldNow(), me: whereYouAre() }; } setWorld(w); },      // the first of these is on the way in: your own island is put by
   answer: (from, m) => { if (Object.hasOwn(parts, m?.in)) parts[m.in].answer(from, m.m); },
@@ -696,6 +696,7 @@ ui.menu({
     body.classList.add('ui-columns');
     const part = (title, rows) => body.append(h('section', {}, h('h3', { class: 'ui-sub' }, title), keys(rows)));
     part('Getting about', [[['W', 'A', 'S', 'D'], 'Move'], [['Shift'], 'Walk'], [['Caps'], 'Swap run and walk'], [['R'], 'Keep running'], [['Space'], 'Jump'], [['F'], 'Walk or fly'], [['Space', 'C'], 'Fly up or down'], [['Shift'], 'Fly faster']]);
+    part('On rock', [[['W'], 'Climb a face too steep to walk up'], [['S'], 'Climb down; walk backward off the top to start down'], [['A', 'D'], 'Climb across'], [['Space'], 'Let go']]);
     part('In the water', [[['W'], 'Swim; you float once it’s deep enough'], [['Shift'], 'An easy breaststroke'], [['R'], 'Keep swimming']]);
     part('Gathering', [[['E'], 'Pick up; hold to keep going'], [['Q'], 'Drop one'], [['Shift', 'Q'], 'Drop the whole stack'], [['1–8'], 'Choose a slot'], [['Wheel'], 'Next slot'], [['I'], 'Open your pack']]);
     part('Dead trees', [[['E'], 'Chop; hold to keep going']]);
@@ -842,7 +843,7 @@ function frame(dt) {
   if (fpsTime > 0.5) {
     const p = camera.position;
     hud.fps.textContent = `${Math.round(frames / fpsTime)} fps · ${terrain.drawn} tiles · ${flora.counts.near} trees near, ${flora.counts.far} far · ${flora.counts.grass} grass · ${flora.counts.brush} brush · ${flora.counts.tall} tall grass · ${terrain.loading} jobs waiting`;
-    hud.where.textContent = `${rideHands.on ? 'riding' : controls.swimming ? 'swimming' : controls.mode}${controls.mode === 'walk' && controls.capsLock ? ' (Caps: W walks)' : ''}${controls.autoRun ? ' (auto-run)' : ''} · x ${p.x.toFixed(0)} z ${p.z.toFixed(0)} · ${p.y.toFixed(0)} m up · ${String(Math.floor(state.hour)).padStart(2, '0')}:${String(Math.floor((state.hour % 1) * 60)).padStart(2, '0')}`;
+    hud.where.textContent = `${rideHands.on ? 'riding' : controls.climbing ? 'climbing' : controls.swimming ? 'swimming' : controls.mode}${controls.mode === 'walk' && controls.capsLock ? ' (Caps: W walks)' : ''}${controls.autoRun ? ' (auto-run)' : ''} · x ${p.x.toFixed(0)} z ${p.z.toFixed(0)} · ${p.y.toFixed(0)} m up · ${String(Math.floor(state.hour)).padStart(2, '0')}:${String(Math.floor((state.hour % 1) * 60)).padStart(2, '0')}`;
     frames = 0; fpsTime = 0;
   }
 }

@@ -59,6 +59,9 @@ where they are.
 | [ ] | MOV-18 | Climbing out: water streaming off | Leaving the water after a swim | Hit ×3 | Place | 3 |
 | [ ] | MOV-19 | Jump: a push off the ground and a short breath | Space, on foot | Hit ×4 | Place | 2 |
 | [ ] | MOV-20 | Landing: a thud and a scuff, heavier from higher; on each kind of ground | Coming down from a jump or a fall | Hit ×6 | Place | 1 |
+| [ ] | MOV-21 | Climbing: a hand slapping onto rock, a boot scraping up it | Each move of a hand or foot, climbing a rock face | Hit ×8 | Place | 1 |
+| [ ] | MOV-22 | Grit and small stones trickling down the rock | Now and then while climbing; more climbing down | Hit ×4 | Place | 3 |
+| [ ] | MOV-23 | Sliding down rock: a long scrape | Letting go of a face, or sliding down one too steep to stand on | Loop | Place | 2 |
 
 ## 3. Gathering and the pack
 

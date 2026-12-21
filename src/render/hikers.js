@@ -9,7 +9,8 @@
 // Moving: walk, jog and run blend by speed, all on one stride, so the feet never skip between them;
 // in the water they tread it, or swim breaststroke or a front crawl by speed;
 // in a tent they sit, or crawl when moving; on an ATV they ride; in the air they're posed by how fast they're
-// rising or falling; a chop plays over whatever else.
+// rising or falling; on rock they climb, the clip going round as far as they go up it (backward, going down);
+// a chop plays over whatever else.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
@@ -17,7 +18,7 @@ import { inks } from '../look.js';
 
 const GAITS = ['walk', 'jog', 'run'];
 const STROKES = ['breast', 'swim'];
-const LOOPS = ['idle', ...GAITS, 'sit', 'crawl', 'ride', 'tread', ...STROKES, 'jump'];
+const LOOPS = ['idle', ...GAITS, 'sit', 'crawl', 'ride', 'tread', ...STROKES, 'jump', 'climb'];
 const BLEND = 7;                 // 1/s: how fast one way of moving gives way to another
 const SPRING = 16;               // 1/s: and how fast leaving the ground and coming down are
 const CRAWL = 0.4;               // m/s a crawl is drawn at, at its own pace
@@ -75,11 +76,11 @@ export class Figure {
       a.play(); a.setEffectiveWeight(0);
       this.actions[clip.name] = a;
     }
-    for (const n of [...GAITS, ...STROKES, 'chop', 'jump']) this.actions[n].timeScale = 0;     // these are moved by hand, below
+    for (const n of [...GAITS, ...STROKES, 'chop', 'jump', 'climb']) this.actions[n].timeScale = 0;     // these are moved by hand, below
     this.w = Object.fromEntries(LOOPS.map((n) => [n, n === 'idle' ? 1 : 0]));
     this.actions.idle.setEffectiveWeight(1);
     this.actions.idle.time = Math.random() * this.actions.idle.getClip().duration;
-    this.stride = this.stroke = 0; this.chopT = null;
+    this.stride = this.stroke = this.reach = 0; this.chopT = null;
     this.mixer.update(0);
     this.setLook(look);
   }
@@ -129,12 +130,13 @@ export class Figure {
     tool.visible = false;
   }
 
-  /** Every frame. speed: m/s over the ground; mode: walk, fly, tent, atv or swim; stroke: how far through one they are (0..1), if it's kept elsewhere;
+  /** Every frame. speed: m/s over the ground (climbing: along the rock, less than 0 going down it); mode: walk, fly, tent, atv, swim or climb; stroke: how far through one they are (0..1), if it's kept elsewhere;
    *  air: in the air on foot, how far through a jump they look (0..1, game/jump.js leapPose), else null. */
   update(dt, speed = 0, mode = 'walk', stroke = null, air = null) {
     const clips = this.info.clips, want = Object.fromEntries(LOOPS.map((n) => [n, 0]));
     if (mode === 'tent') want[speed > 0.25 ? 'crawl' : 'sit'] = 1;
     else if (mode === 'atv') want.ride = 1;
+    else if (mode === 'climb') want.climb = 1;
     else if (mode === 'swim') want[speed < 0.5 ? 'tread' : speed < (clips.breast.speed + clips.swim.speed) / 2 ? 'breast' : 'swim'] = 1;
     else if (air !== null && mode === 'walk') want.jump = 1;
     else if (mode === 'fly' || speed < 0.12) want.idle = 1;
@@ -161,6 +163,9 @@ export class Figure {
     this.stroke = stroke ?? (this.stroke + (dt / s.seconds) * Math.min(Math.max(speed / s.speed, 0.6), 1.25)) % 1;
     for (const n of STROKES) this.actions[n].time = this.stroke * this.actions[n].getClip().duration;
     this.actions.crawl.timeScale = Math.min(Math.max(speed / CRAWL, 0.4), 2);
+    // climbing: round once for each rise of the hands up the rock; holding still, held still
+    if (mode === 'climb') { const c = clips.climb; this.reach = (((this.reach + (speed * dt) / (c.speed * c.seconds)) % 1) + 1) % 1; }
+    this.actions.climb.time = this.reach * this.actions.climb.getClip().duration;
     if (air !== null) this.air = air;
     const j = this.actions.jump.getClip().duration;
     this.actions.jump.time = (this.air ?? 1) * j * (1 - 1 / 30 / j);         // (its last frame is its first again)
