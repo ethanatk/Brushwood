@@ -171,6 +171,7 @@ def plane(p0, n):
     return lambda x, y, z: (x - p0[0]) * n[0] + (y - p0[1]) * n[1] + (z - p0[2]) * n[2]
 
 
+GAP = 0.014           # m between the trouser legs, below the crotch: enough for the mesher (vox ≈ 6 mm) to keep them apart
 KEEP = 6e-4           # how strongly the thinning spares the points marked to keep (Blender adds edge length × this to a squared distance)
 
 
@@ -339,6 +340,12 @@ def body(h, J):
         if h["jacket"] == "fleece":                                  # cargo pockets on the thighs
             c.add(box(mix(hipz, q["knee"], 0.55) + (s * 0.072 * f, 0.004, 0), (0.016, 0.060, 0.085), 0.014, S.turn("Z", 4 * s)), 0.02)
     c.add(ell((0, 0.004, 0.476 * H), (0.070, 0.070, 0.040)), 0.04)                                                    # crotch
+    # The legs are two legs: a slot between them from just under the crotch to the ground, so the mesh has a surface
+    # down each inner leg and they part when they swing, instead of a web between the knees like a skirt. Nothing at
+    # the crotch (a crease runs into it), widening to GAP; smoothed, so the inner sides read as cloth pressed together.
+    top, full = 0.452 * H, 0.405 * H
+    half = lambda z: -0.015 + (GAP / 2 + 0.015) * np.clip((top - z) / (top - full), 0, 1)    # noqa: E731
+    c.add(((lambda x, y, z: (np.abs(x) - half(z)) * np.ones_like(y)), (-0.03, -0.30, 0.0), (0.03, 0.30, top + 0.02)), 0.012, cut=True)
     # ---- the jacket
     c.of = JACKET
     lower = (max(sw, ww) + 0.010, max(sd, wd) + 0.008, 0.074 * H)
@@ -1018,6 +1025,15 @@ def build(hid, tint=None):
             back = np.isin(L, (PACK, ROLL_OF)) | (np.isin(L, (STRAP_OF,)) & (P[:, 1] < -h["chest"][1] * 0.8))
             W[back] = 0
             W[back, names.index("chest")], W[back, names.index("spine")] = 0.8, 0.2    # the pack rides on the back
+            # below the crotch each leg moves with its own bones only, or the other leg would drag its inside along
+            # (faded in from where the slot between them opens: above it, where they still meet, a hard line down the
+            # middle would tear the crotch into a zigzag)
+            apart = np.clip((0.440 * h["H"] - P[:, 2]) / (0.025 * h["H"]), 0, 1)
+            for tag, wrong in (("L", P[:, 0] > 0), ("R", P[:, 0] < 0)):
+                for bn in ("thigh", "shin", "foot", "toes"):
+                    if bn + tag in names:
+                        j = names.index(bn + tag)
+                        W[wrong, j] *= 1 - apart[wrong]
             lost = W.sum(1) < 0.01
             W[lost, names.index("spine")] = 1
         else:
@@ -1091,6 +1107,11 @@ def poses(hid, ob, hats_, rig, lengths, J, out, hat=None):
         sc.frame_set(round(u * lengths[clip] * MV.FPS))
         tag = f"{clip}{'' if clip != 'chop' else ('_up' if u < 0.4 else '_hit')}"
         shoot(sc, cam, f"{out}/{hid}_{tag}.png", (4.2, 3.0, H * 0.62), (0, 0.1, H * 0.42), 60)
+    # the run with the legs furthest apart, side on and from the front: where trouser legs that are stuck together show
+    rig.animation_data.action = bpy.data.actions["run"]
+    sc.frame_set(round(0.36 * lengths["run"] * MV.FPS))
+    shoot(sc, cam, f"{out}/{hid}_run_split.png", (4.6, 0.25, H * 0.50), (0, 0.05, H * 0.40), 60)
+    shoot(sc, cam, f"{out}/{hid}_run_front.png", (2.4, 3.9, H * 0.40), (0, 0.05, H * 0.40), 60)
 
 
 # ---------------------------------------------------------------- pictures, to judge the sculpt
