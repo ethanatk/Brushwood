@@ -6,6 +6,7 @@ import { RING } from './fires.js';
 
 const BODY = 0.28;              // m: half a walker's width
 const STEP = 0.45;              // m: anything lower than this is stepped over
+const RIM = 0.3;                // m: how high a campfire's ring of stones (and what's in it) stands
 const AROUND = 12;              // m gathered round the player at a time
 const SIDES = 16;
 
@@ -45,9 +46,12 @@ export class Solids {
         if (R[t + 1] + b.top * k - this.island.height(R[t], R[t + 2]) > STEP) out.push({ x: R[t], z: R[t + 2], r: Math.max(...b.reach) * k, top: R[t + 1] + b.top * k, reach: b.reach, k, rot: R[t + 4] });
       }
     }
-    for (const t of this.snags.around(x, z, AROUND)) if (!this.felling.down.has(t.id) || CUT * t.scale > STEP) out.push({ x: t.x, z: t.z, r: SNAGS[t.look].radius * 1.05 * t.scale });
+    for (const t of this.snags.around(x, z, AROUND)) {
+      const down = this.felling.down.has(t.id);                       // a stump can be jumped over; a dead tree can't
+      if (!down || CUT * t.scale > STEP) out.push({ x: t.x, z: t.z, r: SNAGS[t.look].radius * 1.05 * t.scale, top: down ? this.island.height(t.x, t.z) + CUT * t.scale : undefined });
+    }
     for (const w of this.walls()) if (close(w.x, w.z)) out.push(w);
-    for (const f of this.fires.all.values()) if (close(f.x, f.z)) out.push({ x: f.x, z: f.z, r: RING - 0.12 });
+    for (const f of this.fires.all.values()) if (close(f.x, f.z)) out.push({ x: f.x, z: f.z, r: RING - 0.12, top: this.island.height(f.x, f.z) + RIM });
   }
 
   /** How wide a thing is toward world direction (dx, dz). */
@@ -80,7 +84,7 @@ export class Solids {
   }
 
   /** Move p out of anything it is inside. True if it was. body: m, half its width, if it isn't someone walking.
-   *  over: anything that doesn't reach this height is passed over (someone swimming, over a sunken boulder). */
+   *  over: anything that doesn't reach this height is passed over (someone swimming over a sunken boulder, or jumping a stump). */
   push(p, body = BODY, over = -Infinity) {
     let hit = false;
     for (let pass = 0; pass < 2; pass++) for (const o of this.near) {

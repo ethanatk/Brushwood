@@ -8,7 +8,8 @@
 //
 // Moving: walk, jog and run blend by speed, all on one stride, so the feet never skip between them;
 // in the water they tread it, or swim breaststroke or a front crawl by speed;
-// in a tent they sit, or crawl when moving; on an ATV they ride; a chop plays over whatever else.
+// in a tent they sit, or crawl when moving; on an ATV they ride; in the air they're posed by how fast they're
+// rising or falling; a chop plays over whatever else.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
@@ -16,8 +17,9 @@ import { inks } from '../look.js';
 
 const GAITS = ['walk', 'jog', 'run'];
 const STROKES = ['breast', 'swim'];
-const LOOPS = ['idle', ...GAITS, 'sit', 'crawl', 'ride', 'tread', ...STROKES];
+const LOOPS = ['idle', ...GAITS, 'sit', 'crawl', 'ride', 'tread', ...STROKES, 'jump'];
 const BLEND = 7;                 // 1/s: how fast one way of moving gives way to another
+const SPRING = 16;               // 1/s: and how fast leaving the ground and coming down are
 const CRAWL = 0.4;               // m/s a crawl is drawn at, at its own pace
 const GRIP_LEAN = 0.45;         // rad a handle leans from square across the fist toward the fingertips, as in a real grip
 
@@ -73,7 +75,7 @@ export class Figure {
       a.play(); a.setEffectiveWeight(0);
       this.actions[clip.name] = a;
     }
-    for (const n of [...GAITS, ...STROKES, 'chop']) this.actions[n].timeScale = 0;     // these are moved by hand, below
+    for (const n of [...GAITS, ...STROKES, 'chop', 'jump']) this.actions[n].timeScale = 0;     // these are moved by hand, below
     this.w = Object.fromEntries(LOOPS.map((n) => [n, n === 'idle' ? 1 : 0]));
     this.actions.idle.setEffectiveWeight(1);
     this.actions.idle.time = Math.random() * this.actions.idle.getClip().duration;
@@ -127,12 +129,14 @@ export class Figure {
     tool.visible = false;
   }
 
-  /** Every frame. speed: m/s over the ground; mode: walk, fly, tent, atv or swim; stroke: how far through one they are (0..1), if it's kept elsewhere. */
-  update(dt, speed = 0, mode = 'walk', stroke = null) {
+  /** Every frame. speed: m/s over the ground; mode: walk, fly, tent, atv or swim; stroke: how far through one they are (0..1), if it's kept elsewhere;
+   *  air: in the air on foot, how far through a jump they look (0..1, game/jump.js leapPose), else null. */
+  update(dt, speed = 0, mode = 'walk', stroke = null, air = null) {
     const clips = this.info.clips, want = Object.fromEntries(LOOPS.map((n) => [n, 0]));
     if (mode === 'tent') want[speed > 0.25 ? 'crawl' : 'sit'] = 1;
     else if (mode === 'atv') want.ride = 1;
     else if (mode === 'swim') want[speed < 0.5 ? 'tread' : speed < (clips.breast.speed + clips.swim.speed) / 2 ? 'breast' : 'swim'] = 1;
+    else if (air !== null && mode === 'walk') want.jump = 1;
     else if (mode === 'fly' || speed < 0.12) want.idle = 1;
     else {
       const v = GAITS.map((n) => clips[n].speed);
@@ -141,7 +145,7 @@ export class Figure {
       else if (speed <= v[2]) { const t = (speed - v[1]) / (v[2] - v[1]); want.jog = 1 - t; want.run = t; }
       else want.run = 1;
     }
-    const k = 1 - Math.exp(-dt * (mode === 'swim' ? BLEND * 0.6 : BLEND));
+    const k = 1 - Math.exp(-dt * (mode === 'swim' ? BLEND * 0.6 : want.jump || this.w.jump > 0.5 ? SPRING : BLEND));
     for (const n of LOOPS) this.w[n] += (want[n] - this.w[n]) * k;
     // one stride for all three gaits: each would go round at its own rate at this speed; go at their blend
     let rate = 0, sum = 0;
@@ -157,6 +161,9 @@ export class Figure {
     this.stroke = stroke ?? (this.stroke + (dt / s.seconds) * Math.min(Math.max(speed / s.speed, 0.6), 1.25)) % 1;
     for (const n of STROKES) this.actions[n].time = this.stroke * this.actions[n].getClip().duration;
     this.actions.crawl.timeScale = Math.min(Math.max(speed / CRAWL, 0.4), 2);
+    if (air !== null) this.air = air;
+    const j = this.actions.jump.getClip().duration;
+    this.actions.jump.time = (this.air ?? 1) * j * (1 - 1 / 30 / j);         // (its last frame is its first again)
     // a chop, over all of that
     let c = 0;
     if (this.chopT !== null) {

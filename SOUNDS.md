@@ -57,6 +57,8 @@ where they are.
 | [ ] | MOV-16 | Treading water: small, slow swirls | Afloat and still | Loop | Place | 2 |
 | [ ] | MOV-17 | Splash: dropping into water, small and big | Falling or stepping off into deep water; bigger from higher | Hit ×4 | Place | 1 |
 | [ ] | MOV-18 | Climbing out: water streaming off | Leaving the water after a swim | Hit ×3 | Place | 3 |
+| [ ] | MOV-19 | Jump: a push off the ground and a short breath | Space, on foot | Hit ×4 | Place | 2 |
+| [ ] | MOV-20 | Landing: a thud and a scuff, heavier from higher; on each kind of ground | Coming down from a jump or a fall | Hit ×6 | Place | 1 |
 
 ## 3. Gathering and the pack
 

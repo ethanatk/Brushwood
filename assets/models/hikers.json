@@ -66,6 +66,10 @@
     "swim": {
      "seconds": 1.1333,
      "speed": 2.1
+    },
+    "jump": {
+     "seconds": 1.0,
+     "speed": 0
     }
    }
   },
@@ -135,6 +139,10 @@
     "swim": {
      "seconds": 1.1333,
      "speed": 2.1
+    },
+    "jump": {
+     "seconds": 1.0,
+     "speed": 0
     }
    }
   },
@@ -204,6 +212,10 @@
     "swim": {
      "seconds": 1.1333,
      "speed": 2.1
+    },
+    "jump": {
+     "seconds": 1.0,
+     "speed": 0
     }
    }
   },
@@ -273,6 +285,10 @@
     "swim": {
      "seconds": 1.1333,
      "speed": 2.1
+    },
+    "jump": {
+     "seconds": 1.0,
+     "speed": 0
     }
    }
   }

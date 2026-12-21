@@ -5,9 +5,11 @@ import * as THREE from 'three';
 import { clean } from '../look.js';
 import { Net, modeName } from '../net/net.js';
 import { HikerKit } from './hikers.js';
+import { leapPose } from '../game/jump.js';
 
 const TAG_FAR = 220;            // m: names further away than this are hidden
 const NEAR = 70;                // m: nearer than this they move every frame; further, a few times a second
+const OFF = 0.12;               // m above the ground: someone this high on foot is in the air
 const TENT = 0.92;              // in a tent they're drawn a little smaller, to clear the canvas
 
 export class Avatars {
@@ -18,6 +20,7 @@ export class Avatars {
     this.tags = document.getElementById('tags');
     this.riding = () => false;  // (id): on an ATV, which carries their figure (atvView.js, seat)
     this.afloat = null;         // (x, z): how high someone's feet are, swimming there: the waves are each player's own
+    this.ground = null;         // (x, z): how high the ground is there
     this.axe = null;            // the axe they chop with (main.js)
   }
 
@@ -32,7 +35,7 @@ export class Avatars {
     tag.querySelector('.name').textContent = p.name;
     this.tags.appendChild(tag);
     this.scene.add(root);
-    const f = { root, fig: null, look: null, tag, last: null, speed: 0, wait: 0 };
+    const f = { root, fig: null, look: null, tag, last: null, speed: 0, wait: 0, vy: 0 };
     this.dress(f, p);
     return f;
   }
@@ -95,13 +98,15 @@ export class Avatars {
       if (f.last && dt > 0) {
         const sp = Math.hypot(s.x - f.last.x, s.z - f.last.z) / dt;
         f.speed += (Math.min(sp, 30) - f.speed) * (1 - Math.exp(-dt * 6));
+        f.vy += (Math.min(Math.max((s.y - f.last.y) / dt, -30), 30) - f.vy) * (1 - Math.exp(-dt * 20));     // and how fast up
       }
-      f.last = { x: s.x, z: s.z };
+      f.last = { x: s.x, y: s.y, z: s.z };
+      const air = mode === 'walk' && !riding && this.ground && s.y - this.ground(s.x, s.z) > OFF ? leapPose(f.vy) : null;
       f.root.scale.setScalar(tent ? TENT : 1);
       const d = f.root.position.distanceTo(this.camera.position);
       if (f.fig) {                                          // far off, a few updates a second is plenty
         f.wait += dt;
-        if (d < NEAR || f.wait > 0.12 + Math.min(d / 2000, 0.2)) { f.fig.update(f.wait, f.speed, riding ? 'atv' : mode); f.wait = 0; }
+        if (d < NEAR || f.wait > 0.12 + Math.min(d / 2000, 0.2)) { f.fig.update(f.wait, f.speed, riding ? 'atv' : mode, null, air); f.wait = 0; }
       }
       // the name, over their head
       v.set(s.x, f.root.position.y + (tent ? 1.35 : (f.fig?.info.height ?? 1.8) + 0.3), s.z);

@@ -1,5 +1,5 @@
 """How the hikers move: standing about, walking, jogging and running, chopping, sitting and crawling in a tent,
-riding the ATV, and swimming, worked out from where the feet and hands must be.
+riding the ATV, swimming, and in the air, worked out from where the feet and hands must be.
 
 The same scheme as bigfoot_moves.py: each gait says where the feet touch and lift, the legs are bent to reach
 (so a planted foot stays put) and the rest follows. A hiker stands up straight where Bigfoot stoops, takes
@@ -40,6 +40,14 @@ SWIMS = {                       # v: m/s; T: s for a full stroke
 TREAD = 1.7                     # s for one round of the hands and feet, treading water
 WATER = 1.36                    # m: how high the water's surface is over the figure's origin, swimming (SINK in src/game/swim.js)
 ATV_LEAN = -9                                # and the rider's lean (degrees, back)
+JUMP = 1.0                      # s: the in-air clip, played through by how fast they're rising or falling (src/game/jump.js leapPose)
+# in the air: lift: m each foot is drawn up (right, left); ahead: m forward of where it stands; point: degrees the
+# toes point down; arm: swing forward; elbow; apart: degrees out from the side; lean: forward
+LEAPS = (
+    (0.0, dict(lift=(0.04, 0.02), ahead=(-0.12, -0.03), point=42, arm=58, elbow=32, apart=12, lean=7)),     # just off the ground
+    (0.5, dict(lift=(0.30, 0.22), ahead=(0.10, -0.05), point=22, arm=38, elbow=62, apart=18, lean=10)),     # at the top, knees up
+    (1.0, dict(lift=(0.09, 0.05), ahead=(0.15, 0.05), point=10, arm=18, elbow=30, apart=34, lean=2)),       # reaching down for the ground
+)
 
 
 def smooth(a, b, x):
@@ -313,6 +321,28 @@ class Poser:
             self.reach(out, P, s, grip, Vector((0.7 * s, -0.4, -0.6)), hand=rot(Y, 90 * s) @ rot(X, -10), curl=85)
         return out, P - J["pelvis"]
 
+    def leap(self, u):
+        """In the air, from leaving the ground (u = 0) over the top (0.5) to reaching down to land (1): the knees
+        drawn up and the arms swung forward and up, then out for balance as the feet go down."""
+        J, out = self.J, {}
+        i = 0 if u < LEAPS[1][0] else 1
+        (u0, a), (u1, b) = LEAPS[i], LEAPS[i + 1]
+        t = smooth(0, 1, (u - u0) / (u1 - u0))
+        mix = lambda k: tuple(x + (y - x) * t for x, y in zip(a[k], b[k])) if isinstance(a[k], tuple) else a[k] + (b[k] - a[k]) * t  # noqa: E731
+        g = {k: mix(k) for k in a}
+        P = J["pelvis"] + Vector((0, 0, 0.01 * sin(u)))
+        Qp = rot(X, -g["lean"] * 0.4)
+        out["pelvis"] = Qp
+        for s, tag, n in ((1, "R", 0), (-1, "L", 1)):
+            Qf = rot(Z, -6 * s) @ rot(X, -g["point"])
+            self.leg(out, s, tag, P, Qp, self.at("ankle", s) + Vector((0.01 * s, g["ahead"][n], g["lift"][n])), Qf, 4)
+            out["toes" + tag] = rot(X, g["point"] * 0.3)
+            self.arm(out, s, tag, g["arm"] + 4 * s * (1 - t), g["elbow"], apart=g["apart"], turn=8, wrist=-6, curl=24)
+            out["clavicle" + tag] = rot(Z, s * (SHOULDERS + 0.08 * g["arm"]))
+        self.torso(out, rot(X, -g["lean"] * 0.3 - HUNCH[0]), rot(X, -g["lean"] * 0.3 - HUNCH[1]),
+                   rot(X, g["lean"] * 0.4 + HUNCH[1] * 0.5), rot(X, g["lean"] * 0.5 + 2))
+        return out, P - J["pelvis"]
+
     # ---- in the water: its surface WATER above the origin
 
     def afloat(self, out, Qp, neck):
@@ -425,6 +455,7 @@ class Poser:
         yield "tread", round(TREAD * FPS), self.tread
         yield "breast", round(SWIMS["breast"]["T"] * FPS), self.breast
         yield "swim", round(SWIMS["swim"]["T"] * FPS), self.crawlstroke
+        yield "jump", round(JUMP * FPS), self.leap
 
 
 def rig(name, parents, heads, tails):

@@ -53,6 +53,12 @@ export class Swim {
     this.at.depth = 0;
   }
 
+  /** Come down into the water from a jump or a fall: feet at y, going up at vy (so, down). It falls on from there. */
+  enter(y, vy) { this.y = y; this.vy = vy; this.wet = DRY; this.to = null; }
+
+  /** The water at (x, z), as waterAt() (the same object each time). */
+  water(x, z) { return waterAt(this.island, x, z, this.ahead); }
+
   /** Where the feet would be, standing or floating at (x, z). */
   footing(x, z) { const w = waterAt(this.island, x, z, this.ahead); return Math.max(w.ground, w.level - SINK); }
 

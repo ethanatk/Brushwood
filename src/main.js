@@ -359,6 +359,7 @@ async function start() {
   say('Fueling the ATV made in Blender…');
   await atvView.load();
   avatars.afloat = (x, z) => controls.footing(x, z);
+  avatars.ground = (x, z) => island.height(x, z);
   swimView = new SwimView({ scene, camera, controls, island, avatars, shadowed, compile, ui });
   await swimView.load(net.look);
   avatars.riding = (id) => !!atvs.riddenBy(id);
@@ -694,7 +695,7 @@ ui.menu({
   build: (body) => {
     body.classList.add('ui-columns');
     const part = (title, rows) => body.append(h('section', {}, h('h3', { class: 'ui-sub' }, title), keys(rows)));
-    part('Getting about', [[['W', 'A', 'S', 'D'], 'Move'], [['Shift'], 'Walk'], [['Caps'], 'Swap run and walk'], [['R'], 'Keep running'], [['F'], 'Walk or fly'], [['Space', 'C'], 'Fly up or down'], [['Shift'], 'Fly faster']]);
+    part('Getting about', [[['W', 'A', 'S', 'D'], 'Move'], [['Shift'], 'Walk'], [['Caps'], 'Swap run and walk'], [['R'], 'Keep running'], [['Space'], 'Jump'], [['F'], 'Walk or fly'], [['Space', 'C'], 'Fly up or down'], [['Shift'], 'Fly faster']]);
     part('In the water', [[['W'], 'Swim; you float once it’s deep enough'], [['Shift'], 'An easy breaststroke'], [['R'], 'Keep swimming']]);
     part('Gathering', [[['E'], 'Pick up; hold to keep going'], [['Q'], 'Drop one'], [['Shift', 'Q'], 'Drop the whole stack'], [['1–8'], 'Choose a slot'], [['Wheel'], 'Next slot'], [['I'], 'Open your pack']]);
     part('Dead trees', [[['E'], 'Chop; hold to keep going']]);

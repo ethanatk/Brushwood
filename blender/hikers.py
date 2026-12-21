@@ -1126,7 +1126,7 @@ def poses(hid, ob, hats_, rig, lengths, J, out, hat=None):
     sc, cam = stage((420, 600), 16)
     sc.render.fps = MV.FPS
     shots = (("idle", 0.15), ("walk", 0.12), ("jog", 0.12), ("run", 0.12), ("chop", 0.30), ("chop", MV.CHOP_AT), ("sit", 0.1), ("crawl", 0.25), ("ride", 0.1),
-             ("tread", 0.2), ("breast", 0.3), ("swim", 0.8))
+             ("tread", 0.2), ("breast", 0.3), ("swim", 0.8), ("jump", 0.0), ("jump", 0.5), ("jump", 0.97))
     for clip, u in shots:
         rig.animation_data.action = bpy.data.actions[clip]
         sc.frame_set(round(u * lengths[clip] * MV.FPS))
