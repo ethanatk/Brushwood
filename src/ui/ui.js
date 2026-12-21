@@ -17,7 +17,7 @@
 //   ui.dock({ el, key, … })   a side panel that leaves the game running
 //   ui.toast(text, { icon })  a line that comes and goes
 //   ui.prompt.show({ … })     what a key would do to the thing you're looking at
-//   h, button, key, keys, meter, swatches, SlotGrid   the parts
+//   h, button, key, keys, meter, swatches, check, range, SlotGrid   the parts
 //
 // A menu may also have   aside: true   to stand at the side and leave the view clear, for things you
 // want to watch change; and   gate: () => bool   asked before its key opens it.
@@ -71,6 +71,26 @@ export function swatches({ label, options, other, onPick }) {
     said.textContent = is ? is.o.name : 'Your own';
   }
   return { el, show, focus: () => (dots.find((d) => d.input.checked) ?? dots[0]).input };
+}
+
+/** On or off, with its words beside it. Returns { el, show(on) }. */
+export function check({ label, value, onChange, note }) {
+  const input = h('input', { type: 'checkbox', checked: !!value, onchange: (e) => onChange(e.target.checked) });
+  const el = h('label', { class: 'ui-check' }, input, h('span', {}, label, note && h('span', { class: 'ui-dim ui-small ui-note' }, note)));
+  return { el, show: (on) => { input.checked = !!on; } };
+}
+
+/** A slider: label above, the value said beside it by say(v). Returns { el, show(v) }. */
+export function range({ label, min, max, step, value, say = String, onChange }) {
+  const id = `rg-${label.replace(/\W/g, '')}`, out = h('output', { for: id, class: 'ui-dim' });
+  const input = h('input', {
+    id, type: 'range', class: 'ui-range', min, max, step, value,
+    oninput: (e) => { const v = Number(e.target.value); out.textContent = say(v); input.setAttribute('aria-valuetext', say(v)); onChange(v); },
+  });
+  const el = h('div', { class: 'ui-ranged' }, h('div', { class: 'ui-row ui-range-head' }, h('label', { for: id }, label), out), input);
+  const show = (v) => { input.value = v; out.textContent = say(v); input.setAttribute('aria-valuetext', say(v)); };
+  show(value);
+  return { el, show };
 }
 
 /** Is this key press going into a text field? Then it isn't for the game. */

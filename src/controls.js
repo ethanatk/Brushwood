@@ -21,12 +21,15 @@ export class Controls {
     this.solids = null;        // what can't be walked through (game/solids.js)
     this.jolt = { pitch: 0, yaw: 0 };   // a knock to the view, which settles by itself
     this.tilt = null;          // a quaternion: how far what we're riding leans the view
+    this.sens = 1;             // mouse speed, times the usual (Options)
+    this.invert = false;       // mouse up looks down (Options)
 
     canvas.addEventListener('click', () => { if (document.pointerLockElement !== canvas) canvas.requestPointerLock(); });
     document.addEventListener('mousemove', (e) => {
       if (document.pointerLockElement !== canvas) return;
-      this.yaw -= e.movementX * 0.0022;
-      this.pitch = Math.max(-1.5, Math.min(1.5, this.pitch - e.movementY * 0.0022));
+      const k = 0.0022 * this.sens;
+      this.yaw -= e.movementX * k;
+      this.pitch = Math.max(-1.5, Math.min(1.5, this.pitch - e.movementY * k * (this.invert ? -1 : 1)));
     });
     // Caps Lock's real state rides on every key and mouse event, so it stays right even if it was on at load
     const caps = (e) => { if (e.getModifierState) this.capsLock = e.getModifierState('CapsLock'); };

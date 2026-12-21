@@ -4,7 +4,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d141a; fon
 /* ---------------------------------------------------------------- loading screen: the logo by a campfire at night */
 #loading {
   position: fixed; inset: 0; z-index: 2000; overflow: hidden;
-  display: grid; place-content: center; justify-items: center; gap: 22px; text-align: center;
+  display: grid; align-content: start; justify-content: center; justify-items: center; gap: 22px; text-align: center;
+  box-sizing: border-box; padding-top: clamp(32px, 15vh, 170px);     /* the logo stays put as the menu under it changes */
   background: linear-gradient(180deg, #111a24 0%, #1d2a3a 55%, #2a2622 100%);
   color: var(--ui-paper); transition: opacity 0.8s;
 }
@@ -26,6 +27,21 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d141a; fon
 .load-track { opacity: 0.16; }     /* the part of the brushstroke still to fill */
 .load-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 #loading-text { position: relative; margin: 0; font: 400 var(--ui-m)/1.4 var(--ui-text); letter-spacing: 0.02em; color: var(--ui-paper-dim); }
+#loading:focus { outline: none; }
+
+/* the main menu, under the logo (src/ui/title.js); it keeps clear of the fire below */
+.title-menu { position: relative; display: grid; justify-items: center; gap: var(--ui-3); width: min(330px, 88vw); margin-top: var(--ui-2); text-align: left; }
+.title-main { width: min(250px, 80vw); }
+.title-main .ui-button { min-height: 40px; font-size: var(--ui-l); }
+.title-sheet { width: 100%; }
+.title-sheet .ui-button.main { margin-top: var(--ui-2); }
+.title-sheet .ui-label { margin-bottom: 0; }
+.title-status { margin: 0; min-height: 1.45em; text-align: center; font: 400 var(--ui-m)/1.45 var(--ui-text); color: var(--ui-paper); text-shadow: 0 1px 3px rgb(0 0 0 / 0.6); }
+@media (max-height: 640px) { #loading { gap: var(--ui-3); padding-top: 24px; } .load-title { width: min(56vw, 460px); } }
+
+/* options */
+.options-part { align-content: start; }
+.options-foot { justify-content: flex-end; margin-top: var(--ui-4); }
 
 
 #hud {

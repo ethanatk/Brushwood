@@ -54,9 +54,16 @@ import { UI, button, h, keys } from './ui/ui.js';
 import { packView } from './ui/packView.js';
 import { Minimap } from './ui/minimap.js';
 import { showLoad, endLoad } from './ui/loading.js';
+import { Options } from './ui/options.js';
+import { Title } from './ui/title.js';
 
 const params = new URLSearchParams(location.search);
 const SEED = Number(params.get('seed') ?? 1701);
+// your own island, to come back to from the main menu: not the one a friend's game took this tab to
+if (!params.has('join')) sessionStorage.setItem('camping.home', String(SEED));
+const HOME = Number(sessionStorage.getItem('camping.home') ?? 1701);
+const options = new Options();
+const opt = options.values;
 // Loading screen: each say() is one stage of start(); the brushstroke under the logo fills a step at a time,
 // and reaches the end once the island is drawn (see the end of loop()). The stroke itself is src/ui/loading.js.
 const LOAD_STAGES = 9;
@@ -77,12 +84,12 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.3, 40000);
+const camera = new THREE.PerspectiveCamera(opt.fov, innerWidth / innerHeight, 0.3, 40000);
 scene.add(camera);
 
 // Multisampling 2x: with TAA on top it measured the same as 4x in the woods (no sparkle, same error
 // against a supersampled frame) and is ~1.8 ms a frame cheaper. Off saves more but lets some sparkle back.
-const quality = { scale: 1.0, shadows: true, bloom: true, taa: true, msaa: 2 };
+const quality = { scale: opt.scale, shadows: opt.shadows, bloom: opt.bloom, taa: true, msaa: 2 };
 // the scene into its own multisampled target (picture, depth, and the plants' motion for TAA);
 // everything after works in plain half-float buffers
 const scenePass = new ScenePass(scene, camera, quality.msaa);
@@ -96,11 +103,12 @@ composer.addPass(taa);
 const firePass = new FirePass(camera, () => scenePass.depth, () => (taa.jittered ? taa.cleanProj : camera.projectionMatrix));
 composer.addPass(firePass);
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.22, 0.6, 1.6);
+bloom.enabled = quality.bloom;
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
-// the painted look (paint.js), the one the game starts in; ?look=current, the menu or P for the plain one
+// the painted look (paint.js), the one the game starts in; Options, P, or ?look=current (once) for the plain one
 const paint = new PaintPass(camera, () => scenePass.depth, () => (firePass.any ? firePass.target.texture : null));
-paint.enabled = params.get('look') !== 'current';
+paint.enabled = params.has('look') ? params.get('look') !== 'current' : opt.painted;
 composer.addPass(paint);
 const look = { name: paint.enabled ? 'Painted' : 'Current' };
 // the light: natural or painterly (atmosphere.js, "Painterly light"); ?light=natural for the old light
@@ -109,9 +117,9 @@ else if (params.get('light') === 'natural') lighting.drama = 0;
 function setLook(name) {
   look.name = name;
   paint.enabled = name === 'Painted';
+  options.set('painted', paint.enabled, { quiet: true });       // kept for next time
   const q = new URLSearchParams(location.search);
-  if (paint.enabled) q.delete('look'); else q.set('look', 'current');
-  history.replaceState(null, '', location.pathname + (q.size ? '?' + q : ''));
+  if (q.has('look')) { q.delete('look'); history.replaceState(null, '', location.pathname + (q.size ? '?' + q : '')); }
 }
 addEventListener('keydown', (e) => {
   if (e.code !== 'KeyP' || e.target instanceof HTMLInputElement) return;
@@ -147,6 +155,13 @@ const csm = new CSM({
   lightDirection: new THREE.Vector3(-1, -1, -1).normalize(), camera, lightNear: 1, lightFar: 6000, lightMargin: 500,
 });
 csm.fade = true;
+function setShadows(on) {
+  quality.shadows = on;
+  renderer.shadowMap.enabled = on;
+  csm.lights.forEach((l) => { l.castShadow = on; });
+  scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
+}
+if (!quality.shadows) setShadows(false);
 
 // The far shadow maps hold most of the scenery yet barely change from frame to frame, so they are
 // redrawn in turns: the near one every frame, the middle every 2nd, the far every 4th (never both
@@ -192,7 +207,22 @@ weather.set(state.weather);
 weather.now = { ...PRESETS[state.weather] };
 
 const controls = new Controls(camera, canvas, (x, z) => island.height(x, z));
+controls.sens = opt.sens; controls.invert = opt.invert;
 const ui = new UI({ canvas, onPause: (on) => controls.pause(on) });
+
+// ---------------------------------------------------------------- options (src/ui/options.js): each made so here
+options.apply = (k, v) => {
+  if (k === 'painted') setLook(v ? 'Painted' : 'Current');
+  else if (k === 'scale') { quality.scale = v; resize(); }
+  else if (k === 'shadows') setShadows(v);
+  else if (k === 'bloom') { quality.bloom = v; bloom.enabled = v; }
+  else if (k === 'fov') { camera.fov = v; camera.updateProjectionMatrix(); if (rideHands) rideHands.fov = v; taa.reset = true; }
+  else if (k === 'sens') controls.sens = v;
+  else if (k === 'invert') controls.invert = v;
+  else if (k === 'readouts') document.getElementById('hud').hidden = !v;
+};
+document.getElementById('hud').hidden = !opt.readouts;
+const optionsMenu = options.menu(ui);
 
 // what you carry, and what lies about to be picked up
 const pack = new Pack();
@@ -456,7 +486,7 @@ setInterval(() => {
 /** The world's own time, apart from drawing: the sky's clock, and what burns, grows back or falls. A host in the
  *  background must keep its clock going, or every 3 s it would set everyone else's back to where it stopped. */
 function tick(dt) {
-  if (state.timeRuns) state.hour = (state.hour + (dt * 24) / (state.dayMinutes * 60)) % 24;
+  if (state.timeRuns && started) state.hour = (state.hour + (dt * 24) / (state.dayMinutes * 60)) % 24;
   if (started) for (const p of Object.values(parts)) p.update(dt, state.dayMinutes, net.role !== 'client');
 }
 
@@ -473,7 +503,9 @@ net.onWelcome = ({ seed, near }) => {
   const x = near.x + Math.cos(a) * 3, z = near.z + Math.sin(a) * 3;
   controls.place(new THREE.Vector3(x, Math.max(island.height(x, z), -0.9) + controls.eye, z), new THREE.Vector3(near.x, near.y + 1.6, near.z), 'walk');
   rideHands?.bring(true);
+  title.welcomed();
 };
+net.onEnded = (why) => title.ended(why);
 
 function setUpNetPanel() {
   const $ = (id) => document.getElementById(id);
@@ -514,11 +546,9 @@ function setUpNetPanel() {
     }));
     // the host sets the time and weather for everyone
     for (const c of worldControls) c.enable(net.role !== 'client');
+    title.netChanged();
   };
   net.onChange();
-
-  const code = params.get('join');
-  if (code) net.join(code, name()).catch(fail);
 }
 
 // ---------------------------------------------------------------- viewpoints
@@ -621,9 +651,9 @@ function buildPanel() {
   const s = gui.addFolder('UFO (to try it out)');
   for (const [name, kind] of [['A light in the sky', 'pass'], ['Come for Bigfoot', 'take']]) s.add({ go: () => callUfo(kind) }, 'go').name(name);
   const q = gui.addFolder('Quality');
-  q.add(quality, 'scale', 0.5, 1, 0.05).name('Render scale').onChange(resize);
-  q.add(quality, 'shadows').name('Shadows').onChange((on) => { renderer.shadowMap.enabled = on; csm.lights.forEach((l) => { l.castShadow = on; }); scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; }); });
-  q.add(quality, 'bloom').name('Bloom').onChange((on) => { bloom.enabled = on; });
+  q.add(quality, 'scale', 0.5, 1, 0.05).name('Render scale').listen().onChange((v) => options.set('scale', v));
+  q.add(quality, 'shadows').name('Shadows').listen().onChange((on) => options.set('shadows', on));
+  q.add(quality, 'bloom').name('Bloom').listen().onChange((on) => options.set('bloom', on));
   q.add(quality, 'taa').name('Temporal AA').onChange((on) => { taa.enabled = on; taa.reset = true; });
   q.add(quality, 'msaa', { Off: 0, '2×': 2, '4×': 4 }).name('Multisampling').onChange(applyMsaa);
   q.add(flora.settings, 'near', 50, 200, 5).name('Full-detail trees (m)').onChange(() => { flora.dirty = true; });
@@ -637,7 +667,7 @@ function buildPanel() {
 const help = document.getElementById('help');
 const keeping = h('p', { class: 'ui-dim ui-small' }), startOver = button('Start over…', () => over.show());
 const overHost = h('p', { class: 'ui-dim' }, 'Your game will end for everyone in it.');
-help.append(keys([[['E'], 'Pick up, or chop'], [['B'], 'Build a fire'], [['T'], 'Tent'], [['V'], 'Bring your ATV'], [['I'], 'Pack'], [['M'], 'Map and compass'], [['N'], 'Play together'], [['K'], 'All controls'], [['H'], 'Hide this']]));
+help.append(keys([[['E'], 'Pick up, or chop'], [['B'], 'Build a fire'], [['T'], 'Tent'], [['V'], 'Bring your ATV'], [['I'], 'Pack'], [['M'], 'Map and compass'], [['N'], 'Play together'], [['O'], 'Options'], [['K'], 'All controls'], [['H'], 'Hide this']]));
 ui.menu({
   id: 'controls', title: 'Controls', key: 'KeyK',
   build: (body) => {
@@ -650,8 +680,8 @@ ui.menu({
     part('Your tent', [[['T'], 'Choose a spot; again to stop'], [['E'], 'Lay it out, then do each job; hold to hammer'], [['E'], 'At the door: crawl in or out'], [['T'], 'Once it’s laid out: color, door, pack up']]);
     part('Your ATV', [[['V'], 'Bring it to you'], [['E'], 'Get on, or off once stopped'], [['W', 'S'], 'Go, slow down, back up'], [['A', 'D'], 'Steer'], [['Space'], 'Hand brake, to skid'], [['R'], 'Keep going']]);
     part('The map', [[['M'], 'Show or hide it'], [['+', '−'], 'Closer, or more of the island']]);
-    part('The game', [[['N'], 'Play together'], [['P'], 'Painted look'], [['H'], 'Hide the keys and sliders'], [['K'], 'This list'], [['Esc'], 'Let go of the mouse']]);
-    body.append(h('section', { class: 'ui-stack' }, h('h3', { class: 'ui-sub' }, 'Your island'), keeping, startOver));
+    part('The game', [[['N'], 'Play together'], [['O'], 'Options'], [['P'], 'Painted look'], [['H'], 'Hide the keys and sliders'], [['K'], 'This list'], [['Esc'], 'Let go of the mouse']]);
+    body.append(h('section', { class: 'ui-stack' }, h('h3', { class: 'ui-sub' }, 'Your island'), keeping, startOver, button('Main menu', () => (net.role === 'solo' ? toTitle() : leave.show()))));
   },
   refresh: () => {
     keeping.textContent = away ? 'You’re on a friend’s island. Yours is saved as you left it.' : saves.on ? 'Your camp and pack are saved in this browser as you play.' : 'Not being saved: Brushwood is open in another tab.';
@@ -666,12 +696,28 @@ const over = ui.menu({
     h('div', { class: 'ui-row' }, button('Keep my camp', () => over.close(), { main: true }), button('Start over', () => { net.leave(true); saves.clear(); location.reload(); })))),
   refresh: () => { overHost.hidden = net.role !== 'host'; },
 });
+/** Back to the main menu: the page again, on your own island, with the title screen up while it loads. */
+function toTitle() {
+  if (started && !away) saves.write();
+  net.leave(true);
+  location.href = location.pathname + (HOME !== 1701 ? `?seed=${HOME}` : '');
+}
+const leaveSays = h('p', {});
+const leave = ui.menu({
+  id: 'leave', title: 'Leave this game?',
+  build: (body) => body.append(h('div', { class: 'ui-stack over' }, leaveSays,
+    h('div', { class: 'ui-row' }, button('Stay', () => leave.close(), { main: true }), button('Main menu', toTitle)))),
+  refresh: () => { leaveSays.textContent = net.role === 'host' ? 'Your game will end for everyone in it. Your camp is saved.' : 'You’ll leave your friend’s game and go back to your own island.'; },
+});
 ui.dock({ el: help, key: 'KeyH', onToggle: (on) => { if (gui) gui.domElement.style.display = on ? '' : 'none'; } });
 
 // ---------------------------------------------------------------- the loop
 let drawn = null, opened = 0;     // ms: when the last frame was for, and the first
 let time = 0;
-let lightDirty = true, lastHour = -1, envTimer = 0, frames = 0, fpsTime = 0, started = false;
+let lightDirty = true, lastHour = -1, envTimer = 0, frames = 0, fpsTime = 0;
+let started = false;                    // stepped in from the title screen: the world's time runs, and it's saved
+let drawnOnce = false, markReady;       // the island is drawn and can be played
+const ready = new Promise((r) => { markReady = r; });
 const hud = { fps: document.getElementById('fps'), where: document.getElementById('where') };
 
 /** at: the moment the display means this frame for. Go by that, not by when the code gets round to running: that
@@ -679,6 +725,7 @@ const hud = { fps: document.getElementById('fps'), where: document.getElementByI
 function loop(at) {
   requestAnimationFrame(loop);
   if (pace.behind()) return;
+  if (title.up && drawnOnce && at - drawn < 100) return;      // behind the title screen: only enough to go on loading
   const dt = drawn === null ? 0 : Math.min(Math.max(at - drawn, 0) / 1000, 0.1);
   if (drawn === null) opened = at;
   drawn = at;
@@ -710,8 +757,8 @@ function frame(dt) {
   if (rideHands) rideHands.update(dt);
   camera.updateMatrixWorld();
   avatars.update(net.players, net.renderTime(), dt);
-  if (net.role !== 'client') bigfoot.step(dt);
-  ufo.step(dt, net.role !== 'client');
+  if (started && net.role !== 'client') bigfoot.step(dt);
+  if (started) ufo.step(dt, net.role !== 'client');
   bigfootView.update(camera, dt, bigfoot.where(net.role === 'client', net.renderTime()));
 
   const changing = weather.update(dt, camera, time);
@@ -761,10 +808,11 @@ function frame(dt) {
   composer.render(dt);
   taa.end();
 
-  if (!started && terrain.drawn > 0 && (terrain.loading < 4 || drawn - opened > 12000)) {
-    started = true;
-    endLoad();
-    news.splice(0).forEach(tell);
+  if (!drawnOnce && terrain.drawn > 0 && (terrain.loading < 4 || drawn - opened > 12000)) {
+    drawnOnce = true;
+    showLoad(1);
+    document.getElementById('loading-text').textContent = 'The island is ready.';
+    markReady();
   }
   frames++; fpsTime += dt;
   if (fpsTime > 0.5) {
@@ -775,7 +823,24 @@ function frame(dt) {
   }
 }
 
-start().catch((e) => { console.error(e); say(`Something went wrong: ${e.message}`); });
+// ---------------------------------------------------------------- the title screen, and stepping in
+/** Everything but the title screen and menus is out of reach while it's up: the keyboard can't wander behind it. */
+function quietBehind(on) { for (const el of document.body.children) if (el.id !== 'loading' && el.tagName !== 'DIALOG') el.inert = on; }
+// keys pressed on the title screen are its own: none reach the game (whose listeners are on the window)
+document.addEventListener('keydown', (e) => { if (title.up) e.stopPropagation(); });
+const title = new Title({
+  ready, net, options: optionsMenu, join: params.get('join'), name: params.get('name'),
+  enter: () => {
+    started = true;
+    quietBehind(false);
+    endLoad();
+    news.splice(0).forEach(tell);
+    ui.takeMouse();
+  },
+});
+quietBehind(true);
+
+start().then(() => { if (title.up) quietBehind(true); }).catch((e) => { console.error(e); say(`Something went wrong: ${e.message}`); });
 /** Render n frames back to back, waiting for the GPU each time: ms per frame, draw calls, triangles. */
 function bench(n = 40) {
   const gl = renderer.getContext(), px = new Uint8Array(4);
