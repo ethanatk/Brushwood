@@ -1,55 +1,238 @@
-// Weather presets, eased from one to the next, and the rain or snow round the camera.
+// The weather as it's drawn. Natural weather comes from the island's weather model (world/weatherModel.js): Pacific
+// fronts that can be watched coming in over the sea. A picture of it 96 km wide is kept round the camera for the
+// shaders (the cloud deck and the high cloud in the sky, cloud shadows on the land, veils of rain and snow, fog
+// banks, cloud lying on the hills: atmosphere.js), and the weather where the camera is becomes the few numbers the
+// rest of the game reads (`now`). The presets can still be forced, from the dev panel or the address.
 import * as THREE from 'three';
 import { atmos } from './atmosphere.js';
 import { MOTION_OUT, MOTION_NONE } from './motion.js';
 import { SHELTER, SHELTER_PARS, shelter } from './tentView.js';
+import { WeatherModel, CLOUD_BASE, dayHour } from '../world/weatherModel.js';
 
+export const NATURAL = 'Natural';
+
+// map: what the weather picture says when a preset is forced (rain, fog lying on the ground, low and high cloud)
 export const PRESETS = {
-  'Clear':          { cloud: 0.1,  sunK: 1.0, dark: 1.0,  fog: 0.0001,  fogFalloff: 0.012, haze: 0.000022, wet: 0, wave: 0.8, chop: 0.1, wind: 0.6, rain: 0, snow: 0, snowCover: 0, storm: 0 },
-  'Partly cloudy':  { cloud: 0.42, sunK: 1.0, dark: 1.0,  fog: 0.00014, fogFalloff: 0.010, haze: 0.000035, wet: 0, wave: 1.0, chop: 0.25, wind: 1.0, rain: 0, snow: 0, snowCover: 0, storm: 0 },
-  'Overcast':       { cloud: 0.9,  sunK: 1.0, dark: 0.85, fog: 0.00028, fogFalloff: 0.008, haze: 0.00008, wet: 0, wave: 1.1, chop: 0.35, wind: 1.2, rain: 0, snow: 0, snowCover: 0, storm: 0 },
-  'Morning fog':    { cloud: 0.5,  sunK: 1.0, dark: 1.0,  fog: 0.025,   fogFalloff: 0.045, haze: 0.00018, wet: 0.25, wave: 0.6, chop: 0.05, wind: 0.3, rain: 0, snow: 0, snowCover: 0, storm: 0 },
-  'Rain':           { cloud: 0.97, sunK: 1.0, dark: 0.62, fog: 0.0018,  fogFalloff: 0.004, haze: 0.00045, wet: 1, wave: 1.5, chop: 0.65, wind: 1.7, rain: 1, snow: 0, snowCover: 0, storm: 0 },
-  'Storm':          { cloud: 1.0,  sunK: 1.0, dark: 0.42, fog: 0.0026,  fogFalloff: 0.004, haze: 0.0007,  wet: 1, wave: 2.6, chop: 1.0, wind: 2.8, rain: 1.6, snow: 0, snowCover: 0, storm: 1 },
-  'Snow':           { cloud: 0.88, sunK: 1.0, dark: 0.92, fog: 0.0014,  fogFalloff: 0.005, haze: 0.00035, wet: 0, wave: 1.0, chop: 0.3, wind: 0.8, rain: 0, snow: 1, snowCover: 1, storm: 0 },
+  'Clear':          { cloud: 0.1,  sunK: 1.0, dark: 1.0,  fog: 0.0001,  fogFalloff: 0.012, haze: 0.000022, wet: 0, wave: 0.8, chop: 0.1, wind: 0.6, rain: 0, snow: 0, snowCover: 0, storm: 0, map: [0, 0, 0.1, 0.05] },
+  'Partly cloudy':  { cloud: 0.42, sunK: 1.0, dark: 1.0,  fog: 0.00014, fogFalloff: 0.010, haze: 0.000035, wet: 0, wave: 1.0, chop: 0.25, wind: 1.0, rain: 0, snow: 0, snowCover: 0, storm: 0, map: [0, 0, 0.42, 0.2] },
+  'Overcast':       { cloud: 0.9,  sunK: 1.0, dark: 0.85, fog: 0.00028, fogFalloff: 0.008, haze: 0.00008, wet: 0, wave: 1.1, chop: 0.35, wind: 1.2, rain: 0, snow: 0, snowCover: 0, storm: 0, map: [0, 0, 0.9, 0.6] },
+  'Morning fog':    { cloud: 0.5,  sunK: 1.0, dark: 1.0,  fog: 0.025,   fogFalloff: 0.045, haze: 0.00018, wet: 0.25, wave: 0.6, chop: 0.05, wind: 0.3, rain: 0, snow: 0, snowCover: 0, storm: 0, map: [0, 0, 0.5, 0.2] },
+  'Thick fog':      { cloud: 0.6,  sunK: 1.0, dark: 0.95, fog: 0.0002,  fogFalloff: 0.01,  haze: 0.0001,  wet: 0.4, wave: 0.6, chop: 0.04, wind: 0.3, rain: 0, snow: 0, snowCover: 0, storm: 0, map: [0, 1, 0.4, 0.1], lid: 150 },
+  'Rain':           { cloud: 0.97, sunK: 1.0, dark: 0.62, fog: 0.0018,  fogFalloff: 0.004, haze: 0.00045, wet: 1, wave: 1.5, chop: 0.65, wind: 1.7, rain: 1, snow: 0, snowCover: 0, storm: 0, map: [0, 0, 0.97, 0.8] },
+  'Storm':          { cloud: 1.0,  sunK: 1.0, dark: 0.42, fog: 0.0026,  fogFalloff: 0.004, haze: 0.0007,  wet: 1, wave: 2.6, chop: 1.0, wind: 2.8, rain: 1.6, snow: 0, snowCover: 0, storm: 1, map: [0, 0, 1, 0.8] },
+  'Windstorm':      { cloud: 0.75, sunK: 1.0, dark: 0.8,  fog: 0.0004,  fogFalloff: 0.006, haze: 0.00012, wet: 0.6, wave: 3.3, chop: 1.25, wind: 4.0, rain: 0.15, snow: 0, snowCover: 0, storm: 0, map: [0.1, 0, 0.75, 0.3] },
+  'Snow':           { cloud: 0.88, sunK: 1.0, dark: 0.92, fog: 0.0014,  fogFalloff: 0.005, haze: 0.00035, wet: 0, wave: 1.0, chop: 0.3, wind: 0.8, rain: 0, snow: 1, snowCover: 1, storm: 0, map: [0, 0, 0.88, 0.6] },
 };
+/** What natural weather adds to a preset's numbers (presets leave these as they are). */
+const EXTRA = { sunCloud: -1, snowLine: 470, spray: 0, fogLid: 120, ceil: CLOUD_BASE, hill: 0, veilSnow: 0, conv: 0 };
+const forcedNow = (name) => { const p = PRESETS[name]; const o = { ...EXTRA }; for (const k of Object.keys(p)) if (k !== 'map' && k !== 'lid') o[k] = p[k]; if (p.lid) o.fogLid = p.lid; o.spray = smooth(2.4, 3.6, p.wind); return o; };
+
+const MAP = 128, SPAN = 96000, STEP = SPAN / MAP;   // the picture: 750 m a texel
+const DECK = 1600;                                   // m: where the sky draws the low cloud (atmosphere.js)
+const WRAP = 1.3e6;                                  // m: the clouds' shapes repeat (and jump once) this far downwind
+
+const clamp = (x, a = 0, b = 1) => Math.min(Math.max(x, a), b);
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+const lerp = (a, b, t) => a + (b - a) * t;
 
 export class Weather {
-  constructor(scene) {
-    this.name = 'Partly cloudy';
-    this.now = { ...PRESETS[this.name] };
-    this.target = this.now;
+  constructor(scene, seed) {
+    this.model = new WeatherModel(seed);
+    this.name = NATURAL;
+    this.forced = null; this.forceK = 0;
+    this.now = forcedNow('Partly cloudy');
+    this.target = { ...this.now };
+    this.local = {}; this.sun = {}; this.ground = { wet: 0, cover: 0, line: 470, sea: 0.8 };
+    this.clock = { t: 0, shift: 0 };
     this.flash = 0; this.nextFlash = 5;
     this.rain = makePrecip(scene, 9000, false);
     this.snow = makePrecip(scene, 9000, true);
+    // the picture of the weather round the camera: r rain or snow, g fog on the ground, b low cloud, a high cloud
+    this.data = new Uint8Array(MAP * MAP * 4);
+    const t = this.tex = new THREE.DataTexture(this.data, MAP, MAP, THREE.RGBAFormat);
+    t.minFilter = t.magFilter = THREE.LinearFilter;
+    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+    t.needsUpdate = true;
+    atmos.tWx.value = t;
+    this.next = null; this.row = MAP; this.painted = false;
+    this.dir = new THREE.Vector2(0.85, 0.53);
+    this.words = '';
   }
 
-  set(name) { this.name = name; this.target = PRESETS[name]; }
+  /** Natural weather, or force a preset. */
+  set(name) {
+    this.name = Object.hasOwn(PRESETS, name) ? name : NATURAL;
+    if (this.name !== NATURAL) this.forced = this.name;
+  }
 
-  /** Ease toward the chosen weather. Returns true while it is still changing. */
-  update(dt, camera, time) {
+  /** The weather over the island's middle at a clock (as for update()), as the model has it: for the host's UFO,
+   *  which goes by the clock rather than by what's drawn (a host in the background draws nothing). */
+  forecast(clock) {
+    if (this.name !== NATURAL) { const p = PRESETS[this.name]; return { cloud: p.cloud, fog: p.fog > 0.01 || this.name === 'Thick fog' ? 1 : 0 }; }
+    const s = this.model.sample(0, 0, clock.t, dayHour(clock.t, clock.shift));
+    return { cloud: 1 - (1 - s.low) * (1 - 0.45 * s.high), fog: s.fog };
+  }
+
+  /** The soonest weather hour when the island gets `what` (front, windstorm, fog, snow, snowToRain); clock as for update(). */
+  find(what, clock) { return this.model.find(what, clock.t, dayHour(clock.t, clock.shift)); }
+
+  /**
+   * Every frame. clock: { t, shift }: the weather's hour, and how far the sky's clock is behind it (the dev panel
+   * can bring weather on sooner without moving the clock). Returns true while the weather is changing.
+   */
+  update(dt, camera, time, clock) {
+    const jumped = Math.abs(clock.t - this.clock.t) > 0.5 || clock.shift !== this.clock.shift;
+    this.clock.t = clock.t; this.clock.shift = clock.shift;
+    const t = clock.t, hod = dayHour(t, clock.shift), cam = camera.position;
+    const toK = this.name === NATURAL ? 0 : 1;
+    if (toK !== this.forceK) { this.forceK = clamp(this.forceK + Math.sign(toK - this.forceK) * dt / 4); if (!this.painted) this.forceK = toK; }
+    if (this.forceK === 0 && this.name === NATURAL) this.forced = null;
+
+    // the weather here, and toward the sun
+    const s = this.model.sample(cam.x, cam.z, t, hod, this.local);
+    const sd = atmos.uSunDir.value;
+    let sunCover = 1 - (1 - s.low) * (1 - 0.35 * s.high);
+    if (sd.y > 0.03) {
+      const r = Math.min(Math.max(DECK - cam.y, 100) / sd.y, 25000);
+      const q = this.model.sample(cam.x + sd.x * r, cam.z + sd.z * r, t, hod, this.sun);
+      sunCover = 1 - (1 - q.low) * (1 - 0.35 * q.high);
+    }
+    this.ground = this.model.ground(t, clock.shift);
+    const natural = this.natural(s, sunCover, cam.y);
+    const target = this.forced ? lerpNow(natural, forcedNow(this.forced), this.forceK) : natural;
+    if (jumped) Object.assign(this.now, target);
+    this.target = target;
+
+    // ease toward it
     let moving = false;
     const k = 1 - Math.exp(-dt * 0.6);
     for (const key of Object.keys(this.now)) {
-      const d = this.target[key] - this.now[key];
-      if (Math.abs(d) > 1e-5 * (1 + Math.abs(this.target[key]))) { this.now[key] += d * k; moving = true; } else this.now[key] = this.target[key];
+      const d = target[key] - this.now[key];
+      if (Math.abs(d) > 1e-5 * (1 + Math.abs(target[key]))) { this.now[key] += d * k; moving = true; } else this.now[key] = target[key];
     }
+    const n = this.now;
+    // the way the wind blows, turning slowly
+    this.dir.lerp(new THREE.Vector2(s.dir[0], s.dir[1]), 1 - Math.exp(-dt * 0.5)).normalize();
+    atmos.uWindDir.value.copy(this.dir);
+
+    // the picture, a couple of rows a frame (all at once when the weather jumps)
+    this.paint(t, hod, cam, jumped || !this.painted);
+    const [cx, cz] = this.model.carry(t), w = (v) => ((v % WRAP) + WRAP) % WRAP;
+    atmos.uWxCarry.value.set(w(cx), w(cz));
+    atmos.uWxCam.value.copy(cam);
+    atmos.uWxAir.value.set(1, n.veilSnow, n.fogLid, n.ceil);
+    atmos.uWxAir2.value.set(n.spray, n.hill, 0, n.conv);
+
     // lightning: a few flickers, now and then
-    if (this.now.storm > 0.5) {
+    if (n.storm > 0.5) {
       this.nextFlash -= dt;
       if (this.nextFlash < 0) { this.flash = 1; this.nextFlash = 4 + Math.random() * 10; }
     }
     this.flash = Math.max(0, this.flash - dt * 2.5);
     atmos.uFlash.value = this.flash > 0 ? this.flash * (0.6 + 0.4 * Math.sin(time * 60)) : 0;
-    this.rain.update(camera, time, this.now.rain, this.now.wind);
-    this.snow.update(camera, time, this.now.snow, this.now.wind);
+    this.rain.update(camera, time, n.rain, n.wind);
+    this.snow.update(camera, time, n.snow, n.wind);
+    this.words = this.say();
     return moving;
   }
+
+  /** The model's weather where the camera is, as the numbers the game reads. */
+  natural(s, sunCover, y) {
+    const g = this.ground, p = s.precip;
+    const snowAt = (h) => smooth(s.snowLevel - 80, s.snowLevel + 80, h);
+    const cover = 1 - (1 - s.low) * (1 - 0.45 * s.high);
+    const wind = s.wind * (1 + 0.4 * smooth(60, 500, y));            // stronger up on the tops
+    return {
+      cloud: clamp(Math.max(cover, s.fog * 0.85)),
+      sunK: 1,
+      sunCloud: clamp(Math.max(sunCover, s.fog * 0.9)),
+      dark: 1 - 0.15 * smooth(0.6, 1, s.low) - 0.3 * Math.min(p, 1.3) / 1.3 - 0.2 * s.storm - 0.1 * s.fog,
+      fog: 0.0001 + 0.00018 * s.low,          // fog banks, veils of rain and cloud on the hills are drawn from the picture
+      fogFalloff: 0.01,
+      haze: 0.000022 + 0.00005 * s.low,
+      wet: g.wet,
+      wave: 0.45 + 0.75 * g.sea,              // the sea takes hours to rise and to go down
+      chop: clamp((s.wind - 0.35) / 2.4, 0.05, 1.25),
+      wind,
+      rain: p * (1 - snowAt(y)),
+      snow: p * snowAt(y),
+      snowCover: g.cover,
+      storm: s.storm,
+      snowLine: g.line,
+      spray: smooth(2.4, 3.6, s.wind),
+      fogLid: s.lid,
+      ceil: s.ceil,
+      hill: smooth(0.6, 0.95, s.low) * (1 - smooth(900, 1100, s.ceil)),
+      veilSnow: snowAt(150),
+      conv: s.conv,
+    };
+  }
+
+  /** The picture of the weather round the camera, MAP rows over a few dozen frames. */
+  paint(t, hod, cam, all) {
+    if (this.row >= MAP || all) {
+      const x0 = Math.floor(cam.x / STEP) * STEP - SPAN / 2, z0 = Math.floor(cam.z / STEP) * STEP - SPAN / 2;
+      this.next = { x: x0, z: z0, t, hod, data: this.next?.data ?? new Uint8Array(MAP * MAP * 4) };
+      this.row = 0;
+    }
+    const N = this.next, d = N.data, s = {}, fk = this.forceK, F = this.forced ? PRESETS[this.forced].map : null;
+    const rows = all ? MAP : 2;
+    for (let k = 0; k < rows && this.row < MAP; k++, this.row++) {
+      const j = this.row;
+      for (let i = 0; i < MAP; i++) {
+        this.model.sample(N.x + (i + 0.5) * STEP, N.z + (j + 0.5) * STEP, N.t, N.hod, s);
+        let r = s.precip / 1.6, g = s.fog, b = s.low, a = s.high;
+        if (F && fk > 0) { r = lerp(r, F[0], fk); g = lerp(g, F[1], fk); b = lerp(b, F[2], fk); a = lerp(a, F[3], fk); }
+        const o = (j * MAP + i) * 4;
+        d[o] = Math.round(255 * clamp(r)); d[o + 1] = Math.round(255 * clamp(g)); d[o + 2] = Math.round(255 * clamp(b)); d[o + 3] = Math.round(255 * clamp(a));
+      }
+    }
+    if (this.row >= MAP) {                                   // done: show it
+      this.data.set(d);
+      const m = [0, 0, 0, 0];
+      for (let i = 0; i < d.length; i++) m[i & 3] += d[i];
+      atmos.uWxMean.value.set(...m.map((v) => v / (255 * MAP * MAP)));
+      atmos.uWxRect.value.set(N.x, N.z, 1 / SPAN, 0);
+      this.tex.needsUpdate = true;
+      this.painted = true;
+    }
+  }
+
+  /** The weather here in words, for the dev panel. */
+  say() {
+    const n = this.now, s = this.local, fog = this.forced ? (this.forced === 'Thick fog' ? 1 : 0) : s.fog;
+    const fall = n.rain + n.snow;
+    let name;
+    if (n.wind >= 3) name = 'Windstorm' + (fall > 0.3 ? (n.snow > n.rain ? ' with snow' : ' with rain') : '');
+    else if (fog > 0.7) name = 'Thick fog';
+    else if (fog > 0.35) name = 'Fog';
+    else if (n.snow > 0.06 && n.rain > 0.06) name = 'Sleet';
+    else if (n.snow > 0.06) name = n.conv > 0.5 ? 'Snow showers' : n.snow > 0.8 ? 'Heavy snow' : 'Snow';
+    else if (n.rain > 1.05) name = 'Heavy rain';
+    else if (n.rain > 0.22) name = n.conv > 0.5 ? 'Showers' : 'Rain';
+    else if (n.rain > 0.05) name = 'Drizzle';
+    else if (n.wind >= 2.2) name = 'Gale';
+    else if (n.cloud > 0.85) name = 'Overcast';
+    else if (!this.forced && s.high > 0.5 && s.low < 0.4) name = 'High cloud';
+    else if (n.cloud > 0.35) name = 'Partly cloudy';
+    else name = 'Clear';
+    if (this.forced) return `${name} (forced)`;
+    const from = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(((Math.atan2(-this.dir.x, this.dir.y) * 180) / Math.PI + 360) % 360 / 45) % 8];
+    const snowLine = s.snowLevel < 20 ? 'snow to the shore' : s.snowLevel > 900 ? 'no snow' : `snow above ${Math.round(s.snowLevel / 10) * 10} m`;
+    return `${name}: ${s.phase}. ${s.temp.toFixed(0)}°C, ${snowLine}, wind ${from} ${n.wind.toFixed(1)}`;
+  }
 }
+
+/** Between two sets of weather numbers. */
+function lerpNow(a, b, k) { const o = {}; for (const key of Object.keys(a)) o[key] = lerp(a[key], b[key] ?? a[key], k); return o; }
+
+/** m/s the wind carries rain or snow sideways. */
+const windSpeed = (k, flakes) => 1.1 * k * (0.6 + 0.4 * k) * (flakes ? 0.9 : 1.6);
 
 /** Rain as streaks, snow as flakes, in a box round the camera that they fall through and wrap. */
 function makePrecip(scene, count, flakes) {
   const BOX = flakes ? 40 : 34;
+  const WIND_K = `1.1 * uWindK * (0.6 + 0.4 * uWindK) * ${flakes ? '0.9' : '1.6'}`;
   const pos = new Float32Array(count * 2 * 3), seed = new Float32Array(count * 2 * 4);
   for (let i = 0; i < count; i++) {
     const s = [Math.random(), Math.random(), Math.random(), Math.random()];
@@ -61,19 +244,19 @@ function makePrecip(scene, count, flakes) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('aSeed', new THREE.BufferAttribute(seed, 4));
-  const u = { uCam: { value: new THREE.Vector3() }, uT: { value: 0 }, uWindK: { value: 1 }, uBox: { value: BOX }, uAmbient: atmos.uAmbient, uSunColor: atmos.uSunColor, uFlash: atmos.uFlash, ...shelter };
+  const u = { uCam: { value: new THREE.Vector3() }, uT: { value: 0 }, uWindK: { value: 1 }, uBox: { value: BOX }, uDrift: { value: new THREE.Vector2() }, uAmbient: atmos.uAmbient, uSunColor: atmos.uSunColor, uFlash: atmos.uFlash, uWindDir: atmos.uWindDir, ...shelter };
   const mat = new THREE.ShaderMaterial({
     uniforms: u, transparent: true, depthWrite: false,
     vertexShader: /* glsl */ `
       #include <common>
       #include <logdepthbuf_pars_vertex>
-      attribute vec4 aSeed; uniform vec3 uCam; uniform float uT, uWindK, uBox; varying float vA; ${SHELTER_PARS}
+      attribute vec4 aSeed; uniform vec3 uCam; uniform float uT, uWindK, uBox; uniform vec2 uWindDir, uDrift; varying float vA; ${SHELTER_PARS}
       void main() {
         float speed = ${flakes ? '1.3 + aSeed.w * 0.8' : '9.0 + aSeed.w * 3.0'};
-        vec3 wind = vec3(1.0, 0.0, 0.45) * uWindK * ${flakes ? '0.9' : '1.6'};
+        vec3 wind = vec3(uWindDir.x, 0.0, uWindDir.y) * ${WIND_K};   // in a gale, nearly sideways
         vec3 p = aSeed.xyz * uBox;
         p.y -= uT * speed;
-        p.xz += wind.xz * uT;
+        p.xz += uDrift;                                              // how far the wind has carried them
         ${flakes ? 'p.x += sin(uT * 1.3 + aSeed.w * 30.0) * 0.4; p.z += cos(uT * 1.1 + aSeed.x * 30.0) * 0.4;' : ''}
         p = mod(p - uCam + uBox * 0.5, uBox) + uCam - uBox * 0.5;   // wrap round the camera
         vec3 fall = normalize(vec3(wind.x, -speed, wind.z));
@@ -99,6 +282,7 @@ function makePrecip(scene, count, flakes) {
       }`,
   });
   const obj = flakes ? new THREE.Points(g, mat) : new THREE.LineSegments(g, mat);
+  let last = null;
   obj.frustumCulled = false;
   obj.renderOrder = 3;
   obj.visible = false;
@@ -108,8 +292,12 @@ function makePrecip(scene, count, flakes) {
       obj.visible = k > 0.01;
       if (!obj.visible) return;
       u.uCam.value.copy(camera.position);
+      const dt = last === null ? 0 : Math.min(Math.max(t - last, 0), 0.25);
+      last = t;
       u.uT.value = t;
       u.uWindK.value = wind;
+      const w = windSpeed(wind, flakes) * dt, d = u.uDrift.value;     // carried on, a frame at a time: a turning wind turns them
+      d.set((d.x + atmos.uWindDir.value.x * w) % BOX, (d.y + atmos.uWindDir.value.y * w) % BOX);
       g.setDrawRange(0, Math.floor(count * Math.min(k, 1)) * 2);
     },
   };

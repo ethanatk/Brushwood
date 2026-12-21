@@ -49,10 +49,10 @@ const PRESS_PARS = /* glsl */ `
 function tallGrassMaterial() {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.85, side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uTime: atmos.uTime, uWindK: floraUniforms.uWindK, uPress: floraUniforms.uPress, uPressN: floraUniforms.uPressN, uWet: terrainUniforms.uWet, uSnowCover: terrainUniforms.uSnowCover, uSunDir2: atmos.uLightDir, uSunCol2: atmos.uSunColor, uDrama: atmos.uDrama }, motion);
+    Object.assign(s.uniforms, { uTime: atmos.uTime, uWindK: floraUniforms.uWindK, uWindDir: atmos.uWindDir, uPress: floraUniforms.uPress, uPressN: floraUniforms.uPressN, uWet: terrainUniforms.uWet, uSnowCover: terrainUniforms.uSnowCover, uSunDir2: atmos.uLightDir, uSunCol2: atmos.uSunColor, uDrama: atmos.uDrama }, motion);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
-        attribute vec4 color; attribute float aDry; uniform float uTime, uWindK, uSnowCover;
+        attribute vec4 color; attribute float aDry; uniform float uTime, uWindK, uSnowCover; uniform vec2 uWindDir;
         varying float vH; varying float vOcc; varying float vTint; varying float vDry; varying vec3 vTWPos;
         ${MOTION_VERTEX_PARS}
         ${PRESS_PARS}
@@ -69,7 +69,7 @@ function tallGrassMaterial() {
         vec3 transformed = position * (1.0 - smoothstep(${(TALL_FAR * 0.7).toFixed(1)}, ${TALL_FAR.toFixed(1)}, d));
         float flat_ = pressed(ip.xz);
         transformed.y *= (1.0 - 0.8 * uSnowCover) * (1.0 - 0.93 * flat_);
-        vec2 wdir = vec2(0.85, 0.53);
+        vec2 wdir = uWindDir;
         float bend = tallBend(uTime, ip.xz, wdir) * (1.0 - flat_), bendP = tallBend(uTimePrev, ip.xz, wdir) * (1.0 - flat_);
         // the wind blows one way in the world: turn it into this clump's own frame
         mat3 tgIM = mat3(instanceMatrix);
@@ -158,15 +158,15 @@ export function fadeOut(shader, far) {
  *  by leaves standing still, every leaf would slip in and out of its own shadow as it swayed,
  *  and specks of sunlight would flash on and off all through the woods. */
 function foliageSway(s, withMotion = false) {
-  Object.assign(s.uniforms, { uTime: atmos.uTime, uWindK: floraUniforms.uWindK, uShake: floraUniforms.uShake }, motion);
+  Object.assign(s.uniforms, { uTime: atmos.uTime, uWindK: floraUniforms.uWindK, uWindDir: atmos.uWindDir, uShake: floraUniforms.uShake }, motion);
   s.vertexShader = s.vertexShader
     .replace('#include <common>', `#include <common>
-      attribute vec4 color; uniform float uTime, uWindK; uniform vec3 uShake;
+      attribute vec4 color; uniform float uTime, uWindK; uniform vec3 uShake; uniform vec2 uWindDir;
       ${MOTION_VERTEX_PARS}
       vec3 foliageSwayAt(float t, vec3 ip) {
         float ph = color.b * 6.2831 + ip.x * 0.07 + ip.z * 0.05;
         float sway = sin(t * 1.1 + ph) * 0.6 + sin(t * 2.3 + ph * 1.7) * 0.25;
-        vec3 o = vec3(0.7, 0.0, 0.4) * sway * color.r * 0.35 * uWindK;
+        vec3 o = vec3(uWindDir.x, 0.0, uWindDir.y) * 0.8 * sway * color.r * 0.35 * uWindK;
         o.y += sin(t * 4.1 + ph * 3.0) * color.r * 0.05 * uWindK;
         if (uShake.z > 0.0 && distance(ip.xz, uShake.xy) < 0.5)
           o += vec3(sin(t * 21.0 + ph), 0.6 * sin(t * 25.0 + ph * 2.0), cos(t * 18.0 + ph)) * uShake.z * (0.06 + 0.55 * color.r);

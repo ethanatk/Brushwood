@@ -18,7 +18,6 @@ const NEAR = 28, MID = 70, FAR = 420;   // m: cloth moves fully; at half the rat
 const ROLL = 1.8, RAISE = 1.25, FALL = 1.3, GATHER = 0.5;      // s to unroll, to raise a pole, to come down, to be straightened for rolling
 const SINK = 0.15;                      // m a peg is driven
 const GUY_ROPE = 1.86, GUY_PARTS = 10;  // m, and the parts it's simulated in
-const WIND = [0.912, 0.41];             // the way the wind blows (x, z), as it does on the rain
 const HELP = 9;                         // m: the next jobs light up for anyone this near
 
 /** m/s of wind down here among the trees, for a weather's wind (weather.js: 0.6 clear, 1 fair, 1.7 rain, 2.8 storm). Pressure goes as its square. */
@@ -421,7 +420,8 @@ class Rig {
     // the wind here, in the tent's own frame
     this.aloft = toward(this.aloft, this.when[4] === null && this.when[5] === null ? 0 : 1, dt, 0.8);
     const U = breeze(windK) * mix(0.3, 1, this.aloft), t = time, s1 = Math.sin(t * 0.43 + f.o[0]) + Math.sin(t * 0.91 + f.o[2] * 0.7), push = U * (0.8 + 0.24 * s1 + 0.14 * Math.sin(t * 2.3 + s1 * 2));
-    const wx = WIND[0] * push, wz = WIND[1] * push;
+    const WIND = atmos.uWindDir.value;                                // the way the wind blows, as it does on the rain
+    const wx = WIND.x * push, wz = WIND.y * push;
     const air = (this.air = [f.across, f.up, f.along].map((e) => e[0] * wx + e[2] * wz)), dx = air[0] / (push || 1), dz = air[2] / (push || 1);
     const g = (this.blown += U * dt);                               // m of wind gone by: the gusts ride on it, whatever the weather is turning to
     const calm = d > MID && this.busy <= 0;

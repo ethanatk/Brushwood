@@ -21,7 +21,7 @@ import { LAYERS, loadLayerArray, makeTerrainMaterial, terrainUniforms } from './
 import { Terrain } from './render/terrain.js';
 import { Ocean, oceanUniforms, seaLevel, swell } from './render/ocean.js';
 import { Flora, floraUniforms } from './render/flora.js';
-import { Weather, PRESETS } from './render/weather.js';
+import { Weather, PRESETS, NATURAL } from './render/weather.js';
 import { Controls } from './controls.js';
 import { findViewpoints } from './viewpoints.js';
 import { COLORS, Net, modeName } from './net/net.js';
@@ -200,18 +200,22 @@ function shadowed(mat) {
 const island = createIsland(SEED);
 const pool = new WorkerPool(SEED);
 const env = new SkyEnvironment(renderer);
-const weather = new Weather(scene);
+const weather = new Weather(scene, SEED);
 const ocean = new Ocean(scene);
 let terrain, flora, waterfalls;
 
+const asked = params.get('weather');
 const state = {
   hour: Number(params.get('hour') ?? 16.5),
   timeRuns: true,
   dayMinutes: 24,                 // a whole day and night: one in-game hour is a minute
-  weather: params.get('weather') ?? 'Partly cloudy',
+  day: 0,                         // days gone by since the island began: the weather's clock runs on through them
+  weather: Object.hasOwn(PRESETS, asked) ? asked : NATURAL,   // natural, or a preset forced from the panel
+  wx: 0,                          // h the weather has been brought on ahead of the clock, from the panel
 };
 weather.set(state.weather);
-weather.now = { ...PRESETS[state.weather] };
+/** The weather's clock: game hours since the island began, and how far the sky's clock is behind it. */
+const weatherClock = () => ({ t: state.day * 24 + state.hour + state.wx, shift: state.wx });
 
 const ground = new Ground(island, FALL);       // the ground as it's drawn: what feet stand on
 const groundAt = (x, z) => ground.height(x, z);
@@ -274,8 +278,8 @@ const ufo = new Ufo({
   island, net: lineFor('ufo'), bigfoot, people: () => bigfoot.people(), ready: () => ufoView.ready,
   // full night, from 19:53 to 4:07 (atmosphere.js); by the clock and the forecast rather than what's drawn, for a host in the background
   night: () => {
-    const h = (state.hour - NIGHT.start + 24) % 24, w = PRESETS[state.weather], hour = state.timeRuns ? (state.dayMinutes * 60) / 24 : Infinity;
-    return { dark: h < NIGHT.length && w.cloud < 0.6 && w.fog < 0.01, left: (NIGHT.length - h) * hour, long: NIGHT.length * hour };
+    const h = (state.hour - NIGHT.start + 24) % 24, w = weather.forecast(weatherClock()), hour = state.timeRuns ? (state.dayMinutes * 60) / 24 : Infinity;
+    return { dark: h < NIGHT.length && w.cloud < 0.6 && w.fog < 0.05, left: (NIGHT.length - h) * hour, long: NIGHT.length * hour };
   },
 });
 const parts = { ground: loose, fires, trees: felling, tents, vehicles, bigfoot, ufo };     // everything the host decides about: answer, apply, snapshot, restore, save, load
@@ -409,10 +413,13 @@ async function start() {
 
 // ---------------------------------------------------------------- keeping it all for next time
 const CLOCK = 2;                          // 2: the clock runs from the start, 24 min a day; saves from before keep only their hour
-const worldNow = () => ({ hour: state.hour, timeRuns: state.timeRuns, dayMinutes: state.dayMinutes, weather: state.weather, clock: CLOCK });
+const worldNow = () => ({ hour: state.hour, timeRuns: state.timeRuns, dayMinutes: state.dayMinutes, weather: state.weather, day: state.day, wx: state.wx, clock: CLOCK });
 function setWorld(w) {
   state.hour = w.hour; state.timeRuns = w.timeRuns; state.dayMinutes = w.dayMinutes;
-  if (w.weather !== state.weather) { state.weather = w.weather; weather.set(w.weather); }
+  state.day = Number.isFinite(w.day) ? w.day : 0;
+  state.wx = Number.isFinite(w.wx) ? w.wx : 0;
+  const name = Object.hasOwn(PRESETS, w.weather) ? w.weather : NATURAL;
+  if (name !== state.weather) { state.weather = name; weather.set(name); }
   lightDirty = true;
 }
 let away = null;                          // while you're in someone else's game: { world, me }, your own island's time and weather, and where you were
@@ -452,11 +459,14 @@ async function comeBack() {
     try { p.load(got); } catch (e) { console.warn(`loading ${k}:`, e); saves.setAside('island'); }
   }
   const w = isl?.world;
-  if (w && Object.hasOwn(PRESETS, w.weather) && [w.hour, w.dayMinutes].every(Number.isFinite)) {
+  if (w && [w.hour, w.dayMinutes].every(Number.isFinite)) {
     const now = w.clock === CLOCK;
-    setWorld({ hour: params.has('hour') ? state.hour : w.hour, weather: params.has('weather') ? state.weather : w.weather, timeRuns: now ? !!w.timeRuns : state.timeRuns, dayMinutes: now ? w.dayMinutes : state.dayMinutes });
-    weather.now = { ...PRESETS[state.weather] };
+    // (a save from before the weather changed by itself kept a preset: the weather is natural now)
+    const kept = Number.isFinite(w.wx) ? w.weather : NATURAL;
+    setWorld({ hour: params.has('hour') ? state.hour : w.hour, weather: params.has('weather') ? state.weather : kept, timeRuns: now ? !!w.timeRuns : state.timeRuns, dayMinutes: now ? w.dayMinutes : state.dayMinutes, day: w.day, wx: params.has('weather') ? 0 : w.wx });
   }
+  // ?weather=front (windstorm, fog, snow, snowToRain): bring that weather on now
+  if (BRING[asked]) bring(asked, true);
   if (params.has('view') || !standAt(isl?.me)) goTo(params.get('view') ?? 'Cliff top');
   if (!vehicles.mine('atv')) rideHands.start();  // your ATV is there beside you from the start
   const q = new URLSearchParams(location.search);
@@ -528,7 +538,11 @@ setInterval(() => {
 /** The world's own time, apart from drawing: the sky's clock, and what burns, grows back or falls. A host in the
  *  background must keep its clock going, or every 3 s it would set everyone else's back to where it stopped. */
 function tick(dt) {
-  if (state.timeRuns && started) state.hour = (state.hour + (dt * 24) / (state.dayMinutes * 60)) % 24;
+  if (state.timeRuns && started) {
+    const h = state.hour + (dt * 24) / (state.dayMinutes * 60);
+    if (h >= 24) state.day++;
+    state.hour = h % 24;
+  }
   if (started) for (const p of Object.values(parts)) p.update(dt, state.dayMinutes, net.role !== 'client');
 }
 
@@ -649,7 +663,7 @@ function callBigfoot(kind) {
 /** From the panel: the light in the sky, or the saucer coming for Bigfoot, now. In play they come when they like, and nothing is said. */
 function callUfo(kind) {
   if (net.role === 'client') { ui.toast('Only the host can call the UFO.'); return; }
-  if (!ufo.night().dark) { ui.toast(`It only comes on a clear night. Set the time of day past ${clockText(NIGHT.start)}, and clear or partly cloudy weather.`, { time: 7000 }); return; }
+  if (!ufo.night().dark) { ui.toast(`It only comes on a clear night. Set the time of day past ${clockText(NIGHT.start)}, and a clear or partly cloudy sky (the weather panel can bring a clear spell sooner).`, { time: 7000 }); return; }
   ufo.call(kind);
   if (kind === 'pass') { ui.toast('Look up.', { time: 3000 }); return; }
   const asked = ufo.plan.own, from = performance.now();
@@ -660,6 +674,29 @@ function callUfo(kind) {
     else if (performance.now() - from > 30000) { ufo.drop(); ui.toast('There’s no meadow in sight from here. Try on foot, looking over open ground.', { time: 6000 }); } else return;
     clearInterval(wait);
   }, 250);
+}
+
+// ---------------------------------------------------------------- bringing weather on sooner
+// The weather keeps to its own course; these move it along to the next time that weather comes (natural again).
+const BRING = {
+  front: { label: 'Bring the next front', say: 'A front is on its way: look to the southwest and west. Its rain arrives in a few hours (minutes of play).' },
+  windstorm: { label: 'Bring a windstorm', say: 'A windstorm is coming: it blows hardest in an hour or three.' },
+  fog: { label: 'Bring thick fog', say: 'Fog is rolling in.' },
+  snow: { label: 'Bring snow to the shore', say: 'Snow, down to the shore.' },
+  snowToRain: { label: 'Bring snow turning to rain', say: 'Snow at first, turning to rain as the warm front comes through.' },
+};
+function bring(what, quiet = false) {
+  if (net.role === 'client') { ui.toast('Only the host can change the weather.'); return; }
+  const clock = weatherClock(), now = clock.t, to = weather.find(what, clock);
+  if (to === null) {
+    if (!quiet) ui.toast(what === 'fog' ? 'No thick fog in the next two months at this hour. Morning fog comes on calm, clear mornings: try around 6:00.' : 'Not in the next two months.', { time: 7000 });
+    return;
+  }
+  state.wx += to - now;
+  state.weather = NATURAL; weather.set(NATURAL);
+  lightDirty = true;
+  net.worldChanged();
+  if (!quiet) ui.toast(BRING[what].say, { time: 6000 });
 }
 
 // ---------------------------------------------------------------- the panel
@@ -674,7 +711,9 @@ function buildPanel() {
     t.add(state, 'timeRuns').name('Time passes').listen().onChange(told),
     t.add(state, 'dayMinutes', 1, 30, 1).name('Minutes per day').listen().onChange(told));
   const w = gui.addFolder('Weather');
-  worldControls.push(w.add(state, 'weather', Object.keys(PRESETS)).name('Weather').listen().onChange((n) => { weather.set(n); told(); }));
+  w.add(weather, 'words').name('Now').listen().disable();
+  worldControls.push(w.add(state, 'weather', [NATURAL, ...Object.keys(PRESETS)]).name('Weather').listen().onChange((n) => { weather.set(n); told(); }));
+  for (const [what, b] of Object.entries(BRING)) worldControls.push(w.add({ go: () => bring(what) }, 'go').name(b.label));
   const lk = gui.addFolder('Look');
   lk.add(look, 'name', ['Current', 'Painted']).name('Style (P)').listen().onChange(setLook);
   lk.add(lighting, 'drama', 0, 1.5, 0.05).name('Dramatic light').onChange(() => { lightDirty = true; envTimer = 0; });
@@ -808,11 +847,12 @@ function frame(dt) {
   swimView.update(dt, time, net.players);
   bigfootView.update(camera, dt, bigfoot.where(net.role === 'client', net.renderTime()));
 
-  const changing = weather.update(dt, camera, time);
+  const changing = weather.update(dt, camera, time, weatherClock());
   if (changing) lightDirty = true;
   const w = weather.now;
   terrainUniforms.uWet.value = w.wet;
   terrainUniforms.uSnowCover.value = w.snowCover;
+  terrainUniforms.uSnowLine.value = w.snowLine;
   oceanUniforms.uWaveK.value = w.wave;
   oceanUniforms.uChop.value = w.chop;
   floraUniforms.uWindK.value = w.wind;
@@ -913,4 +953,4 @@ function bench(n = 40) {
 function play(s) { for (let i = 0; i < s * 30; i++) { tick(1 / 30); frame(1 / 30); } }
 
 // for checking from the console
-Object.assign(window, { app: { bench, play, pace, shadowTurns, csm, lighting, renderer, scene, camera, composer, atmosPass, taa, controls, state, weather, island, net, ui, saves, minimap, pack, loose, fires, felling, tents, tentView, get tentHands() { return tentHands; }, vehicles, atvView, boatView, bigfoot, bigfootView, ufo, ufoView, ufoPass, get rideHands() { return rideHands; }, Net, looseView, get snagView() { return snagView; }, get axe() { return axe; }, get swimView() { return swimView; }, fireView, firePass, get fireShadows() { return fireShadows; }, get hands() { return hands; }, get avatars() { return avatars; }, get terrain() { return terrain; }, get flora() { return flora; }, get waterfalls() { return waterfalls; }, paint, setLook, goTo, HALF } });
+Object.assign(window, { app: { bench, play, pace, shadowTurns, csm, lighting, renderer, scene, camera, composer, atmosPass, taa, controls, state, weather, island, net, ui, saves, minimap, pack, loose, fires, felling, tents, tentView, get tentHands() { return tentHands; }, vehicles, atvView, boatView, bigfoot, bigfootView, ufo, ufoView, ufoPass, get rideHands() { return rideHands; }, Net, looseView, get snagView() { return snagView; }, get axe() { return axe; }, get swimView() { return swimView; }, fireView, firePass, get fireShadows() { return fireShadows; }, get hands() { return hands; }, get avatars() { return avatars; }, get terrain() { return terrain; }, get flora() { return flora; }, get waterfalls() { return waterfalls; }, paint, setLook, goTo, bring, weatherClock, HALF } });

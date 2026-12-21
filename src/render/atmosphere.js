@@ -41,6 +41,16 @@ export const atmos = {
   uRays: { value: 0 },                     // light shafts toward the sun
   uSunScreen: { value: new THREE.Vector2(0.5, 0.5) },
   uMoonGlow: { value: C3(0, 0, 0) },       // the halo round the moon
+  // the weather (weather.js): a picture of it round the camera, r rain or snow, g fog on the ground, b low
+  // cloud, a high cloud; where it lies (x, z of its corner, 1 / its width); its mean, for past its edge
+  tWx: { value: null },
+  uWxRect: { value: new THREE.Vector4(-48000, -48000, 1 / 96000, 0) },
+  uWxMean: { value: new THREE.Vector4(0, 0, 0.4, 0.2) },
+  uWxCam: { value: V3() },                 // the camera (the passes that draw the sky have no camera of their own)
+  uWxCarry: { value: new THREE.Vector2() },  // how far the air has carried the clouds' shapes (m, wrapped)
+  uWxAir: { value: new THREE.Vector4(1, 0, 120, 1100) },   // veils (on/off), how much the veils are snow, fog's top (m), cloud base (m)
+  uWxAir2: { value: new THREE.Vector4(0, 0, 0, 0) },       // sea spray blowing, cloud down on the hills, -, how showery
+  uWindDir: { value: new THREE.Vector2(0.85, 0.53) },      // the way the wind blows (x, z)
 };
 
 // ------------------------------------------------------------------- layered haze
@@ -105,6 +115,7 @@ uniform float uDrama, uCloudShade, uRays;
 uniform vec3 uShadeTint, uMoonGlow;
 uniform vec2 uSunScreen;
 uniform vec2 uWind;
+uniform sampler2D tWx; uniform vec4 uWxRect, uWxMean, uWxAir, uWxAir2; uniform vec3 uWxCam; uniform vec2 uWxCarry, uWindDir;
 
 float aHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float aNoise(vec2 p) {
@@ -117,6 +128,13 @@ float aFbm(vec2 p) {
   mat2 r = mat2(1.6, 1.2, -1.2, 1.6);
   for (int i = 0; i < 6; i++) { s += a * aNoise(p); p = r * p; a *= 0.5; }
   return s;
+}
+
+/** The weather picture at a spot (scene x, z): past its edge, its mean, faded in before the edge. */
+vec4 wxAt(vec2 q) {
+  vec2 uv = (q - uWxRect.xy) * uWxRect.z;
+  float e = max(abs(uv.x - 0.5), abs(uv.y - 0.5)) * 2.0;
+  return mix(textureLod(tWx, clamp(uv, 0.004, 0.996), 0.0), uWxMean, smoothstep(0.82, 0.98, e));
 }
 
 /** The clear sky's colour (no clouds, no sun disc). */
@@ -136,22 +154,50 @@ vec3 skyGradient(vec3 d) {
   return col;
 }
 
-/** Clouds over the sky: rgb colour, a cover. */
+/** Clouds over the sky: rgb colour, a cover. Two layers, where the weather picture puts them: the low deck
+    (drawn 1.6 km up, its shapes carried on the wind), and high cloud (7.5 km), drawn out in streaks along the
+    flow. Seen far off, toward the horizon, the deck of a front coming in shows as a dark band. */
 vec4 cloud(vec3 d) {
-  if (d.y < 0.005 || uCloudCover < 0.01) return vec4(0.0);
-  vec2 p = d.xz / (d.y + 0.06) * 0.9 + uWind * uTime;
-  float n = aFbm(p);
-  float edge = 1.0 - uCloudCover;
-  float a = smoothstep(edge - 0.12, edge + 0.22, n + 0.18 * uCloudCover);
-  float n2 = aFbm(p + uSunDir.xz * 0.12);
-  float lit = clamp(0.55 + (n - n2) * 3.5, 0.0, 1.0);
+  if (d.y < 0.0) return vec4(0.0);
+  float H = max(1600.0 - uWxCam.y, 200.0);
+  float r = H / (d.y + 0.058 * H / 1600.0);                       // (flattened toward the horizon: it ends some 27 km off)
+  vec2 q = uWxCam.xz + d.xz * r;
+  vec4 w = wxAt(q);
+  vec4 lo = vec4(0.0);
   float mu = max(dot(d, uSunDir), 0.0);
-  vec3 c = mix(uCloudShadow, uCloudLight, lit);
-  c += uSunGlow * pow(mu, 6.0) * (1.0 - a) * 1.5;              // bright edges toward the sun
-  if (uNight > 0.01) c += uMoonGlow * pow(max(dot(d, -uSunDir), 0.0), 10.0) * (1.3 - a);   // and the moon
-  c += vec3(0.6, 0.65, 0.8) * uFlash * 2.0;
-  a *= smoothstep(0.005, 0.14, d.y);
-  return vec4(c, a);
+  if (w.b > 0.01) {
+    vec2 p = (q - uWxCarry) / 1300.0;
+    float n = aFbm(p);
+    float edge = 1.0 - w.b, conv = uWxAir2.w;
+    float a = smoothstep(edge - mix(0.12, 0.05, conv), edge + mix(0.22, 0.12, conv), n + 0.18 * w.b);
+    float n2 = aFbm(p + uSunDir.xz * 0.12);
+    float lit = clamp(0.55 + (n - n2) * (3.5 + 2.5 * conv), 0.0, 1.0);   // heaped shower clouds: brighter tops, darker bases
+    lit *= 1.0 - 0.55 * smoothstep(0.65, 1.0, w.b) * (1.0 - conv);       // a thick deck: its underside, in its own shade
+    vec3 c = mix(uCloudShadow, uCloudLight, lit);
+    c *= (1.0 - 0.38 * smoothstep(0.05, 0.6, w.r)) * (1.0 - 0.25 * smoothstep(0.75, 1.0, w.b) * (1.0 - conv));   // dark under rain, and under a thick deck
+    c += uSunGlow * pow(mu, 6.0) * (1.0 - a) * 1.5;              // bright edges toward the sun
+    if (uNight > 0.01) c += uMoonGlow * pow(max(dot(d, -uSunDir), 0.0), 10.0) * (1.3 - a);   // and the moon
+    c += vec3(0.6, 0.65, 0.8) * uFlash * 2.0;
+    c = mix(c, skyGradient(normalize(vec3(d.x, 0.03, d.z))), 0.22 * smoothstep(12000.0, 27000.0, r));   // far off, into the haze
+    lo = vec4(c, a);
+  }
+  float rh = (7500.0 - uWxCam.y) / (d.y + 0.1);
+  vec2 qh = uWxCam.xz + d.xz * rh;
+  float hc = wxAt(qh).a;
+  vec4 hi = vec4(0.0);
+  if (hc > 0.01) {
+    vec2 ph = (qh - uWxCarry * 1.5) / 5000.0;
+    ph = vec2(dot(ph, vec2(0.906, -0.423)), dot(ph, vec2(0.423, 0.906))) * vec2(0.3, 2.4);   // long streaks along the flow
+    float nh = aFbm(ph) * 0.75 + aFbm(ph * 3.1 + 7.0) * 0.25;
+    float ah = smoothstep(0.95 - 0.55 * hc, 1.25 - 0.55 * hc, nh) * (0.18 + 0.3 * hc);   // fibres, never a solid sheet
+    ah = max(ah, 0.16 * smoothstep(0.55, 1.0, hc) * (0.7 + 0.3 * nh));                   // and the milky veil before a front
+    vec3 ch = mix(skyGradient(d), uCloudLight, 0.6) * 1.05 + uSunGlow * (pow(mu, 10.0) * 0.5 + pow(mu, 60.0) * 1.2);
+    if (uNight > 0.01) ch += uMoonGlow * pow(max(dot(d, -uSunDir), 0.0), 8.0) * 1.5;
+    hi = vec4(ch, ah * smoothstep(0.0, 0.06, d.y));
+  }
+  float a = 1.0 - (1.0 - lo.a) * (1.0 - hi.a);
+  vec3 c = (lo.rgb * lo.a + hi.rgb * hi.a * (1.0 - lo.a)) / max(a, 1e-4);
+  return vec4(c, a * smoothstep(0.0, 0.012, d.y));
 }
 
 /** Stars of every brightness, most of them faint, crowding toward the Milky Way; and its glow. */
@@ -219,14 +265,17 @@ vec3 fogColor(vec3 d) {
 /** Shadow of the clouds on the ground at p (0 lit, 1 shaded): a layer of cloud 1.2 km up,
     drifting with the wind, the same cover as the sky's. */
 float cloudShadow(vec3 p) {
-  if (uCloudShade < 0.001 || uCloudCover < 0.02) return 0.0;
+  if (uCloudShade < 0.001) return 0.0;
   vec3 s = normalize(vec3(uLightDir.x, max(uLightDir.y, 0.12), uLightDir.z));
-  vec2 q = (p.xz + s.xz / s.y * max(1200.0 - p.y, 0.0)) / 1400.0 + uWind * uTime * 1.5;
+  vec2 at = p.xz + s.xz / s.y * max(1600.0 - p.y, 0.0);
+  float cover = wxAt(at).b;                                       // the same deck the sky shows, the same shapes
+  if (cover < 0.02) return 0.0;
+  vec2 q = (at - uWxCarry) / 1300.0;
   float n = 0.0, a = 0.5;
   mat2 r = mat2(1.6, 1.2, -1.2, 1.6);
   for (int i = 0; i < 4; i++) { n += a * aNoise(q); q = r * q; a *= 0.5; }
-  float edge = 1.0 - uCloudCover;
-  return smoothstep(edge - 0.02, edge + 0.08, n + 0.12 * uCloudCover);
+  float edge = 1.0 - cover;
+  return smoothstep(edge - 0.06, edge + 0.1, n + 0.15 * cover);
 }
 
 /** Painters' grade, in linear light: big lights and big darks, shade toward the cool tint,
@@ -242,6 +291,41 @@ vec3 paintGrade(vec3 col, float tintK) {
   c *= mix(vec3(1.0), tint, uDrama * tintK);
   float lc2 = dot(c, vec3(0.2126, 0.7152, 0.0722));
   return max(mix(vec3(lc2), c, 1.0 + 0.22 * uDrama), 0.0);
+}
+
+/** The weather's air along a ray of length tEnd from ro, over col: veils of rain and snow under the cloud, fog
+    lying on the ground (under its top, uWxAir.z), cloud down on the hills (above uWxAir.w), sea spray blowing in
+    a windstorm. Marched in 20 steps growing with distance, through the weather picture. j: a jitter, 0..1. */
+vec3 weatherAir(vec3 col, vec3 ro, vec3 rd, float tEnd, float j) {
+  tEnd = min(tEnd, 30000.0);
+  float ratio = pow(max(tEnd, 12.0) / 6.0, 1.0 / 19.0);
+  float r0 = 0.0, r1 = 6.0, T = 1.0, accR = 0.0, accW = 0.0;
+  float snowK = 1.0 + 2.0 * uWxAir.y;
+  for (int i = 0; i < 20; i++) {
+    float m = mix(r0, r1, 0.2 + 0.6 * j);
+    vec3 q = ro + rd * m;
+    vec4 w = wxAt(q.xz);
+    float veil = 0.0012 * w.r * sqrt(w.r) * snowK * (1.0 - smoothstep(1000.0, 1400.0, q.y));
+    if (veil > 0.0) {                                               // in shafts and curtains, carried with the cloud
+      vec2 sq = (q.xz - uWxCarry) / vec2(900.0, 900.0) + q.y * vec2(0.0006, 0.0004) * vec2(uWindDir.x, uWindDir.y) * 3.0;
+      veil *= 0.25 + 1.5 * smoothstep(0.25, 0.8, aNoise(sq) * 0.65 + aNoise(sq * 3.7 + 5.0) * 0.35);
+    }
+    float bank = 0.026 * w.g * w.g * (1.0 - smoothstep(uWxAir.z - 25.0, uWxAir.z + 45.0, q.y));
+    float hill = 0.012 * uWxAir2.y * smoothstep(0.7, 0.97, w.b) * smoothstep(uWxAir.w - 60.0, uWxAir.w + 50.0, q.y) * (1.0 - smoothstep(1250.0, 1450.0, q.y));
+    float spray = 0.0028 * uWxAir2.x * exp(-max(q.y, 0.0) / 9.0);
+    float dens = veil + bank + hill + spray;
+    if (dens > 1e-7) {
+      float o = T * (1.0 - exp(-dens * (r1 - r0)));
+      accR += o * veil / dens; accW += o * (bank + hill + spray) / dens;
+      T -= o;
+    }
+    if (T < 0.004 || r1 >= tEnd) break;
+    r0 = r1; r1 = min(r1 * ratio, tEnd);
+  }
+  vec3 fc = fogColor(rd);
+  vec3 veilC = fc * mix(0.6, 1.0, uWxAir.y);                       // rain dark grey, snow paler
+  vec3 whiteC = fc * 1.04 + uSunColor * 0.035 * (1.0 - uCloudCover * 0.7);   // fog, lit
+  return col * T + veilC * accR + whiteC * accW + vec3(0.7, 0.75, 0.9) * uFlash * (accR + accW) * 0.6;
 }
 
 /** Height fog and distance haze along a ray of length t from ro. */
@@ -299,8 +383,9 @@ export function updateAtmosphere(hour, w) {
   // sunlight through the air: redder the lower the sun (a rough airmass)
   const air = 1 / Math.max(e + 0.035, 0.02);
   const tr = [Math.exp(-0.06 * air), Math.exp(-0.14 * air), Math.exp(-0.32 * air)];
-  const sunK = day * (1 - 0.9 * grey) * w.sunK;
-  atmos.uSunDisc.value.setRGB(tr[0] * 60 * day, tr[1] * 60 * day, tr[2] * 60 * day).multiplyScalar(1 - grey);
+  const greySun = w.sunCloud >= 0 ? Math.pow(w.sunCloud, 1.4) : grey;   // the cloud between here and the sun
+  const sunK = day * (1 - 0.92 * greySun) * w.sunK;
+  atmos.uSunDisc.value.setRGB(tr[0] * 60 * day, tr[1] * 60 * day, tr[2] * 60 * day).multiplyScalar(1 - greySun);
   atmos.uSunGlow.value.setRGB(tr[0] * 1.3 + 0.35 * dusk, tr[1] * 1.1, tr[2] * 0.9).multiplyScalar((day * 0.9 + dusk * 0.6) * (1 - 0.85 * grey));
 
   mixC(atmos.uZenith.value, [0.006, 0.012, 0.034], [0.07 - 0.03 * D, 0.19 - 0.05 * D, 0.58 + 0.04 * D], day);
@@ -350,7 +435,7 @@ export function updateAtmosphere(hour, w) {
   // painterly: shade toward the sky's cool colour (violet at dusk, deep blue at night), cloud shadows, shafts
   if (useMoon) atmos.uShadeTint.value.setRGB(0.78, 0.86, 1.18);
   else atmos.uShadeTint.value.setRGB(0.88 + 0.04 * dusk, 0.92 - 0.04 * dusk, 1.1);
-  atmos.uCloudShade.value = D * 0.72 * day * (1 - grey) * w.sunK;
+  atmos.uCloudShade.value = D * 0.72 * day * (1 - grey) * (1 - greySun) * w.sunK;
   atmos.uRays.value = D * (0.35 + 0.65 * dusk) * day * (1 - 0.9 * grey);
 
   // air
@@ -417,16 +502,19 @@ export class AtmospherePass extends Pass {
           vec3 vdir = normalize(vp.xyz / vp.w);
           vec3 rd = normalize((uCamWorld * vec4(vdir, 0.0)).xyz);
           vec3 col;
+          float wj = aHash(gl_FragCoord.xy * 0.73 + fract(uTime * 3.17) * 37.0);   // the weather march's jitter (TAA smooths it)
           if (d < 1.0) {
             float t = viewDist(d, vdir);
             vec3 c = texture2D(tColor, vUv).rgb;
             float cs = cloudShadow(uCamPos + rd * t) * uCloudShade;
             c *= mix(vec3(1.0), uShadeTint * 0.42, cs);
             col = layeredHaze(applyFog(c, uCamPos, rd, t), uCamPos + rd * t, rd, t);
+            col = weatherAir(col, uCamPos, rd, t, wj);
             float muS = max(dot(rd, uSunDir), 0.0);
             col += uSunGlow * uDrama * (1.0 - uCloudCover * 0.7) * (0.02 + 0.12 * pow(muS, 3.0)) * (1.0 - exp(-t / 60.0)) * exp(-t / 600.0);   // near air only: far off, the fog glows instead
           } else {
             col = skyColor(rd, true);
+            col = weatherAir(col, uCamPos, rd, rd.y > 0.002 ? (1450.0 - uCamPos.y) / rd.y : 30000.0, wj);
             // A gap in the leaves a pixel or so wide: the depth comes from one sample of the pixel,
             // so as the branches sway these pixels flip between leaf and full sky, and bright sky
             // (or the sun) behind them flares in the glow (bloom) like fireflies. Where most of the

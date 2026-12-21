@@ -335,7 +335,7 @@ export class FirePass extends Pass {
     this.any = full.length > 0 || n > 0;
     this.enabled = this.any;
     const gust = 1 + 0.35 * Math.sin(atmos.uTime.value * 0.7) + 0.2 * Math.sin(atmos.uTime.value * 1.9 + 1);
-    u.uWind.value.set(0.85, 0, 0.53).multiplyScalar(0.16 * Math.min(wind, 2.4) * gust);
+    u.uWind.value.set(atmos.uWindDir.value.x, 0, atmos.uWindDir.value.y).multiplyScalar(0.16 * Math.min(wind, 2.4) * gust);
     u.uGain.value = (0.8 + 0.4 * night) / exposure;                  // a flame looks as bright by night as by day: the eye opens, it doesn't
     u.uDark.value = 0.25 + 0.75 * night;
     u.uAir.value = atmos.uFogDensity.value * 0.8 + 0.0002;
