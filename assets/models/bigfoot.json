@@ -1,5 +1,5 @@
 {
- "height": 2.673,
+ "height": 2.672,
  "moment": {
   "knock": 0.56,
   "throw": 1.083
@@ -19,6 +19,10 @@
   },
   "throw": {
    "seconds": 1.9,
+   "speed": 0
+  },
+  "lifted": {
+   "seconds": 4.0,
    "speed": 0
   },
   "walk": {

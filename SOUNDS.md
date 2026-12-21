@@ -184,6 +184,8 @@ priorities count only within this group. Wildlife should go quiet in heavy rain 
    splashing.
 - **Bigfoot (added 20DEC2026) is silent for now**, by choice. When sounds start he needs: his knock on a
    tree (the main one; it must carry about 60 m), a thrown rock's whoosh, and its thud on the ground.
+- **The UFO (added 21DEC2026) is silent for now** too. When sounds start: a low, wavering hum near the
+   saucer, the beam coming on and going off, and the rush as it leaves. The far-off light stays silent.
 
 ## Notes for whoever builds it
 

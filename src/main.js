@@ -29,6 +29,8 @@ import { SnagView } from './render/snagView.js';
 import { TentView } from './render/tentView.js';
 import { AtvView } from './render/atvView.js';
 import { BigfootView } from './render/bigfootView.js';
+import { UfoView } from './render/ufoView.js';
+import { UfoPass } from './render/ufoPass.js';
 import { CampfireView } from './render/campfireView.js';
 import { FireShadows, takeFirelight } from './render/fireLight.js';
 import { FirePass } from './render/firePass.js';
@@ -42,6 +44,7 @@ import { TentHands } from './game/tentHands.js';
 import { Atvs } from './game/atvs.js';
 import { AtvHands } from './game/atvHands.js';
 import { Bigfoot } from './game/bigfoot.js';
+import { Ufo } from './game/ufo.js';
 import { sea } from './game/drive.js';
 import { Axe } from './game/axe.js';
 import { Save } from './game/save.js';
@@ -223,7 +226,15 @@ const bigfoot = new Bigfoot({
   clear: () => [...fires.all.values(), ...tents.spots(), ...atvs.all.values()],
   dark: () => atmos.uNight.value > 0.5,
 });
-const parts = { ground: loose, fires, trees: felling, tents, atvs, bigfoot };     // everything the host decides about: answer, apply, snapshot, restore, save, load
+const ufo = new Ufo({
+  island, net: lineFor('ufo'), bigfoot, people: () => bigfoot.people(), ready: () => ufoView.ready,
+  // full night is from 19:12 to 4:48 (atmosphere.js); by the clock and the forecast rather than what's drawn, for a host in the background
+  night: () => {
+    const h = (state.hour + 4.8) % 24, w = PRESETS[state.weather], hour = state.timeRuns ? (state.dayMinutes * 60) / 24 : Infinity;
+    return { dark: h < 9.6 && w.cloud < 0.6 && w.fog < 0.01, left: (9.6 - h) * hour, long: 9.6 * hour };
+  },
+});
+const parts = { ground: loose, fires, trees: felling, tents, atvs, bigfoot, ufo };     // everything the host decides about: answer, apply, snapshot, restore, save, load
 const looseView = new LooseView(scene, pool, loose);
 const fireView = new CampfireView(scene, fires, island);
 const tentView = new TentView(scene, tents, island, shadowed);
@@ -231,11 +242,15 @@ const atvView = new AtvView(scene, atvs, island, shadowed, {
   riderNow: (id) => { const p = net.players.get(id), s = p && Net.sample(p.track, net.renderTime()); return s?.mode === 3 ? s : null; },
   color: (id) => net.players.get(id)?.color ?? COLORS[0], mine: () => (rideHands?.drive ? { atv: rideHands.on, drive: rideHands.drive } : null),
 });
+/** Have the shaders of something still to come made ready in the background, just as the scene will ask for them. */
+const compile = (root) => { const was = renderer.getRenderTarget(); renderer.setRenderTarget(scenePass.target); const done = renderer.compileAsync(root, camera, scene); renderer.setRenderTarget(was); return done; };
 const bigfootView = new BigfootView(scene, bigfoot, island, shadowed, {
   boulders: () => flora?.rocks,
-  // his shaders, made ready in the background, just as the scene will ask for them
-  compile: (root) => { const was = renderer.getRenderTarget(); renderer.setRenderTarget(scenePass.target); const done = renderer.compileAsync(root, camera, scene); renderer.setRenderTarget(was); return done; },
+  compile,
 });
+const ufoView = new UfoView(scene, ufo, shadowed, compile);
+const ufoPass = new UfoPass(camera, ufo, ufoView, () => scenePass.depth, () => (taa.jittered ? taa.cleanProj : camera.projectionMatrix));
+composer.insertPass(ufoPass, composer.passes.indexOf(firePass) + 1);
 firePass.view = fireView;
 let fireShadows;
 let hands, axe, snagView, tentHands, rideHands;
@@ -543,6 +558,8 @@ function standClear(v, tries) {
   }
 }
 
+const wayTo = (p) => ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'][Math.round((Math.atan2(p.x - camera.position.x, camera.position.z - p.z) / (2 * Math.PI)) * 8 + 8) % 8];
+
 /** From the panel: have Bigfoot come now, and say where to look. In play he comes when he likes, and nothing is said. */
 function callBigfoot(kind) {
   if (net.role === 'client') { ui.toast('Only the host can call Bigfoot.'); return; }
@@ -551,9 +568,24 @@ function callBigfoot(kind) {
   const wait = setInterval(() => {
     if (bigfoot.plan !== asked) { clearInterval(wait); return; }
     if (bigfoot.at) {
-      const dx = bigfoot.at.x - camera.position.x, dz = bigfoot.at.z - camera.position.z, way = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'][Math.round((Math.atan2(dx, -dz) / (2 * Math.PI)) * 8 + 8) % 8];
-      ui.toast(`Bigfoot is ${Math.round(Math.hypot(dx, dz))} m to the ${way}.`, { time: 6000 });
+      ui.toast(`Bigfoot is ${Math.round(Math.hypot(bigfoot.at.x - camera.position.x, bigfoot.at.z - camera.position.z))} m to the ${wayTo(bigfoot.at)}.`, { time: 6000 });
     } else if (performance.now() - from > 12000) { bigfoot.end(); ui.toast('There’s nowhere near here for Bigfoot to hide. Try beside the woods, on foot.', { time: 6000 }); } else return;
+    clearInterval(wait);
+  }, 250);
+}
+
+/** From the panel: the light in the sky, or the saucer coming for Bigfoot, now. In play they come when they like, and nothing is said. */
+function callUfo(kind) {
+  if (net.role === 'client') { ui.toast('Only the host can call the UFO.'); return; }
+  if (!ufo.night().dark) { ui.toast('It only comes on a clear night. Set the time of day past 19:12, and clear or partly cloudy weather.', { time: 7000 }); return; }
+  ufo.call(kind);
+  if (kind === 'pass') { ui.toast('Look up.', { time: 3000 }); return; }
+  const asked = ufo.plan.own, from = performance.now();
+  const wait = setInterval(() => {
+    const p = bigfoot.at;
+    if (ufo.plan?.own !== asked) { clearInterval(wait); return; }
+    if (p) ui.toast(`Bigfoot is ${Math.round(Math.hypot(p.x - camera.position.x, p.z - camera.position.z))} m to the ${wayTo(p)}, on his way out into the open.`, { time: 7000 });
+    else if (performance.now() - from > 30000) { ufo.drop(); ui.toast('There’s no meadow in sight from here. Try on foot, looking over open ground.', { time: 6000 }); } else return;
     clearInterval(wait);
   }, 250);
 }
@@ -586,6 +618,8 @@ function buildPanel() {
   v.add({ toggle: () => controls.setMode(controls.mode === 'walk' ? 'fly' : 'walk') }, 'toggle').name('Walk / fly (F)');
   const b = gui.addFolder('Bigfoot (to try him out)');
   for (const [name, kind] of [['Watch me', 'watch'], ['Walk by, far off', 'roam'], ['Knock on a tree', 'knock'], ['Throw rocks', 'rocks']]) b.add({ go: () => callBigfoot(kind) }, 'go').name(name);
+  const s = gui.addFolder('UFO (to try it out)');
+  for (const [name, kind] of [['A light in the sky', 'pass'], ['Come for Bigfoot', 'take']]) s.add({ go: () => callUfo(kind) }, 'go').name(name);
   const q = gui.addFolder('Quality');
   q.add(quality, 'scale', 0.5, 1, 0.05).name('Render scale').onChange(resize);
   q.add(quality, 'shadows').name('Shadows').onChange((on) => { renderer.shadowMap.enabled = on; csm.lights.forEach((l) => { l.castShadow = on; }); scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; }); });
@@ -677,6 +711,7 @@ function frame(dt) {
   camera.updateMatrixWorld();
   avatars.update(net.players, net.renderTime(), dt);
   if (net.role !== 'client') bigfoot.step(dt);
+  ufo.step(dt, net.role !== 'client');
   bigfootView.update(camera, dt, bigfoot.where(net.role === 'client', net.renderTime()));
 
   const changing = weather.update(dt, camera, time);
@@ -713,6 +748,9 @@ function frame(dt) {
   fireView.update(camera, time, dt, state.dayMinutes, w.rain, renderer.toneMappingExposure, atmos.uNight.value);
   fireShadows.update(fireView.lit[0]?.size > 0.05 ? fireView.lit[0] : null, camera, time);
   firePass.update(w.wind, renderer.toneMappingExposure, atmos.uNight.value);
+  ufoView.update(camera, time, dt, renderer.toneMappingExposure);
+  ufoPass.prepare(renderer, firePass.target);
+  ufoPass.update(time, renderer.toneMappingExposure);
   paint.fireGain = renderer.toneMappingExposure;
   hands.update(time);
   axe.update(dt);
@@ -762,4 +800,4 @@ function bench(n = 40) {
 function play(s) { for (let i = 0; i < s * 30; i++) { tick(1 / 30); frame(1 / 30); } }
 
 // for checking from the console
-Object.assign(window, { app: { bench, play, pace, shadowTurns, csm, lighting, renderer, scene, camera, composer, atmosPass, taa, controls, state, weather, island, net, ui, saves, minimap, pack, loose, fires, felling, tents, tentView, get tentHands() { return tentHands; }, atvs, atvView, bigfoot, bigfootView, get rideHands() { return rideHands; }, Net, looseView, get snagView() { return snagView; }, get axe() { return axe; }, fireView, firePass, get fireShadows() { return fireShadows; }, get hands() { return hands; }, get avatars() { return avatars; }, get terrain() { return terrain; }, get flora() { return flora; }, get waterfalls() { return waterfalls; }, paint, setLook, goTo, HALF } });
+Object.assign(window, { app: { bench, play, pace, shadowTurns, csm, lighting, renderer, scene, camera, composer, atmosPass, taa, controls, state, weather, island, net, ui, saves, minimap, pack, loose, fires, felling, tents, tentView, get tentHands() { return tentHands; }, atvs, atvView, bigfoot, bigfootView, ufo, ufoView, ufoPass, get rideHands() { return rideHands; }, Net, looseView, get snagView() { return snagView; }, get axe() { return axe; }, fireView, firePass, get fireShadows() { return fireShadows; }, get hands() { return hands; }, get avatars() { return avatars; }, get terrain() { return terrain; }, get flora() { return flora; }, get waterfalls() { return waterfalls; }, paint, setLook, goTo, HALF } });

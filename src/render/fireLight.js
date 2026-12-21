@@ -1,4 +1,4 @@
-// The light campfires, and the headlights of ATVs, throw on the world around them: on every material that takes the sun's shadows
+// The light campfires, the headlights of ATVs, and once in a blue moon a saucer (ufoView.js) throw on the world around them: on every material that takes the sun's shadows
 // (main.js, `shadowed`), from the nearest few fires, with shadows from the nearest one.
 //
 // Not three's own PointLight: its shadows would redraw every tree on the island six times a frame,
@@ -10,6 +10,8 @@ import * as THREE from 'three';
 export const LIT = 4;                   // fires that light the ground, at most
 export const LAMPS = 3;                 // ATVs whose headlights are seen on the ground, at most
 export const REACH = 26;                // m the light carries
+/** The saucer's beam: its color, how wide it is at the hatch (m), and how much wider for every meter down. */
+export const SHIP_COLOR = [0.26, 1.0, 0.86], BEAM_AT = 1.55, BEAM_OUT = 0.085;
 const SHADOW_FROM = 45;                 // m: the camera any further off, and nobody could see the shadows
 
 export const fireUniforms = {
@@ -23,12 +25,18 @@ export const fireUniforms = {
   uLampCount: { value: 0 },
   uLampAt: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4()) },    // in view space; w: how bright
   uLampDir: { value: Array.from({ length: LAMPS }, () => new THREE.Vector3()) },
+  uShipAt: { value: new THREE.Vector4() },                                         // the hatch of the saucer, in view space; w: how bright (0: it isn't here)
+  uShipDown: { value: new THREE.Vector3(0, -1, 0) },                               // straight down, in view space
+  uShipLong: { value: 1 },                                                         // m from the hatch to the ground
+  uShipBeam: { value: 0 },                                                         // its beam, 0..1
+  uShipColor: { value: new THREE.Color(...SHIP_COLOR) },
 };
 
 const PARS = /* glsl */ `
   #ifndef FIRE_SKIN
     #define FIRE_SKIN 0.05      // m: how close behind its own surface a thing doesn't shade itself
   #endif
+  uniform vec4 uShipAt; uniform vec3 uShipDown, uShipColor; uniform float uShipBeam, uShipLong;
   uniform int uLampCount; uniform vec4 uLampAt[${LAMPS}]; uniform vec3 uLampDir[${LAMPS}];
   uniform int uFireCount; uniform vec4 uFireAt[${LIT}]; uniform vec3 uFireColor;
   uniform highp samplerCube uFireShade; uniform float uFireShadeOn, uFireTurn; uniform mat3 uFireToWorld;
@@ -75,6 +83,20 @@ const LIGHT = /* glsl */ `
     directLight.color = vec3(1.0, 0.9, 0.74) * (uLampAt[i].w * beam * smoothstep(8100.0, 2500.0, d2) / (0.3 * d2 + 100.0));
     directLight.visible = true;
     RE_Direct(directLight, geometryPosition, normalize(geometryNormal + 0.25 * directLight.direction), geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+  }
+  if (uShipAt.w > 0.0) {
+    vec3 toShip = uShipAt.xyz - geometryPosition;
+    float d2 = dot(toShip, toShip), below = -dot(toShip, uShipDown);
+    if (below > 0.0 && d2 < 40000.0) {
+      float off = length(toShip + uShipDown * below), wide = ${BEAM_AT.toFixed(3)} + ${BEAM_OUT.toFixed(3)} * below, out_ = max(off - wide, 0.0);
+      float beam = uShipBeam * smoothstep(wide, wide * 0.72, off) * mix(0.12, 1.0, smoothstep(uShipLong - 5.0, uShipLong - 2.0, below));      // whoever hangs in it is to stand out dark
+      float soft = smoothstep(40000.0, 10000.0, d2) * below / sqrt(d2) / (1.0 + d2 / 700.0);       // its lamps, all round
+      directLight.direction = toShip / sqrt(d2);
+      directLight.color = uShipColor * uShipAt.w * (2.6 * beam + 1.7 * soft);
+      directLight.visible = true;
+      RE_Direct(directLight, geometryPosition, normalize(geometryNormal + 0.4 * directLight.direction), geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+      reflectedLight.indirectDiffuse += uShipColor * uShipAt.w * (0.7 * beam + 0.16 * uShipBeam * exp(-out_ / 5.0)) * BRDF_Lambert(material.diffuseColor);     // the glow of the beam, and of the ground in it
+    }
   }`;
 
 /** Let campfires light a material. Call with its shader, after anything else that changes it. */

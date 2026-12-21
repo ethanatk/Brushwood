@@ -2,6 +2,7 @@
 // watches someone from the edge of the trees, and slips away once he's noticed or come near. Cut down his trees, camp
 // among them or chase him and his temper rises: then he knocks on trees, and at worst throws rocks. They always miss.
 // Once in a long while he's only seen from afar, walking from one wood to another about his own business.
+// And once in a very long while he strays into a meadow at night, and something comes for him (ufo.js).
 //
 // He's a rare thing to meet, about once in two hours of play, so most of the time there's no creature at all: only
 // his temper and the time until he next shows himself, two numbers kept with the island (save.js). For an encounter
@@ -34,6 +35,8 @@ const WOODS = 0.35;                     // how thick the forest is (island.sampl
 const RANGE = { watch: [31, 62], knock: [31, 58], rocks: [31, 52] };     // m from whoever he's come to look at
 const FAR = [85, 170], PACE = 8, SHOWN = 90;    // m: how far off he walks by; between the points of his way; the longest he'd go from cover
 const PATIENT = 480;                    // s he waits for someone to be where they could see him walk by
+// where the saucer can have him (ufo.js): m from whoever is to see it; open ground all round; how far he walks to get there; and in the dark nobody makes him out beyond this
+const SITE = [58, 150], CLEARING = 13, STRAYS = [30, 45, 60, 75], DARK = 140;
 const WARY = 50;                        // m: walking by, he's off if anyone comes nearer than this
 const FLEE = 27;                        // m: nearer than this he's off
 const THROW_FAR = 62;                   // m
@@ -45,7 +48,7 @@ const TURN = 3.4;                       // rad/s
 const WADE = 1.5;                       // m: how deep he sinks in water before he's swimming
 export const GIRTH = 0.5;               // m: half his width
 /** What he's doing, as told to friends. */
-export const ACT = { none: 0, peek: 1, knock: 2, throw: 3 };
+export const ACT = { none: 0, peek: 1, knock: 2, throw: 3, lifted: 4 };
 /** s a blow and a throw take, and when in it the fist lands or the rock flies: as made in blender/bigfoot_moves.py. */
 export const KNOCK = { long: 1, at: 0.56 }, THROW = { long: 1.9, at: 1.083 };
 const REACH = [4.6, 3.3, 0.35];         // m the branches of a fir_a, a fir_b reach at his height; an alder's trunk is bare
@@ -243,11 +246,11 @@ export class Bigfoot {
     return { ...p, to: to.id };
   }
 
-  /** Could he walk here, far from everyone? */
-  passable(x, z, from, all) {
+  /** Could he walk here, far from everyone (`near` m, at the least)? */
+  passable(x, z, from, all, near = FAR[0] * 0.8) {
     const g = this.island.sample(x, z), y = g.h;
     if (y < 1 || g.water.depth > -0.3 || (from && Math.abs(y - from.y) > 4)) return null;
-    if (all.some((p) => Math.hypot(p.x - x, p.z - z) < FAR[0] * 0.8) || this.camps().some((c) => Math.hypot(c.x - x, c.z - z) < 30)) return null;
+    if (all.some((p) => Math.hypot(p.x - x, p.z - z) < near) || this.camps().some((c) => Math.hypot(c.x - x, c.z - z) < 30)) return null;
     return { x, z, y };
   }
 
@@ -282,6 +285,54 @@ export class Bigfoot {
     Object.assign(q, { way: c.way.slice(1), tree: null, hid: 0, hidden: true, eyed: 0 });
     this.to('roam');
   }
+
+  // ------------------------------------------------------------ out in the open, for the saucer (ufo.js, which begins this and takes it from 'stand' on)
+  /** One try at a meadow someone has in plain sight, and a place out of sight from which he'd wander into it. */
+  seekMeadow(all) {
+    const q = this.plan, about = all.filter((p) => p.mode === 'walk');
+    if (!about.length) return;
+    const to = about[Math.floor(this.rand() * about.length)], a = Math.atan2(-Math.cos(to.yaw), -Math.sin(to.yaw)) + (this.rand() - 0.5) * 2.2, r = this.between(SITE);
+    const w = this.passable(to.x + Math.cos(a) * r, to.z + Math.sin(a) * r, null, all, SITE[0] - 1);
+    if (!w || this.island.sample(w.x, w.z).forest > 0.15) return;
+    for (let k = 0; k < 6; k++) if (Math.abs(this.island.height(w.x + Math.cos(k * 1.047) * 8, w.z + Math.sin(k * 1.047) * 8) - w.y) > 3) return;
+    const i0 = Math.floor(w.x / TREE_CELL), j0 = Math.floor(w.z / TREE_CELL), n = Math.ceil(CLEARING / TREE_CELL);
+    for (let i = i0 - n; i <= i0 + n; i++) for (let j = j0 - n; j <= j0 + n; j++) { const t = this.tree(i, j); if (t && Math.hypot(t.x - w.x, t.z - w.z) < CLEARING) return; }
+    if (!this.open(to, w.x, w.y, w.z) || this.shows(to, w.x, w.y, w.z) < 0.6) return;
+    const first = this.rand() * 6.2832;
+    for (const long of STRAYS) for (let k = 0; k < 8; k++) {
+      const b = first + k * 0.7854, ux = Math.cos(b), uz = Math.sin(b);
+      let from = w;
+      for (let m = 6; from && m <= long; m += 6) from = this.passable(w.x + ux * m, w.z + uz * m, from, all, SITE[0] - 1);
+      if (!from) continue;
+      const s = { x: w.x + ux * long, z: w.z + uz * long }, y = floor(this.island, s.x, s.z);
+      if (!all.every((p) => Math.hypot(p.x - s.x, p.z - s.z) > DARK) && !this.unseen(s.x, y, s.z, all, null)) continue;
+      this.at = { x: s.x, y, z: s.z, yaw: Math.atan2(s.x - w.x, s.z - w.z) };
+      this.speed = STROLL; this.side = 1; this.act = ACT.none; this.best = 1e9; this.stuck = 0;
+      Object.assign(q, { site: w, to: to.id, tree: null, hid: 0, hidden: true, eyed: 0, far: long });
+      this.to('stray');
+      return;
+    }
+  }
+
+  /** Walking out into the meadow; q.far: m still to go. */
+  stray(all, n, dt) {
+    const q = this.plan, p = this.at;
+    if (n.d < WARY || this.stuck > 3) { q.scared = n.d < WARY; this.go(all); return; }
+    q.far = Math.hypot(q.site.x - p.x, q.site.z - p.z);
+    if (q.far < 1.5) { this.to('stand'); return; }
+    for (let left = dt; left > 1e-6; left -= 1 / 30) this.move(q.site, q.far, STROLL, Math.min(left, 1 / 30));
+  }
+
+  /** There, and wondering at the light coming down. */
+  stand(all, n, dt) {
+    const p = this.at;
+    if (n.d < FLEE) { this.plan.scared = true; this.go(all); return; }
+    this.speed = Math.max(this.speed - 3 * dt, 0);
+    p.x -= Math.sin(p.yaw) * this.speed * dt; p.z -= Math.cos(p.yaw) * this.speed * dt; p.y = floor(this.island, p.x, p.z);
+  }
+
+  /** In the beam: nothing he does matters now. ufo.js moves him. */
+  held() { this.speed = 0; }
 
   /** Walking by. */
   roam(all, n, dt) {
@@ -331,7 +382,7 @@ export class Bigfoot {
 
     const n = this.nearest(all), p = this.at;
     if ((q.lookIn -= dt) <= 0) {        // who sees him: a few times a second is enough
-      const far = q.kind === 'roam', every = far ? 0.5 : 0.25;
+      const far = q.kind === 'roam' || q.kind === 'taken', every = far ? 0.5 : 0.25;
       q.lookIn += every;
       q.hidden = this.unseen(p.x, p.y, p.z, all, q.tree);
       let eyed = false, seen = false;
@@ -349,7 +400,7 @@ export class Bigfoot {
       const w = this.pace.get(n.id), closing = (w.vx * (p.x - n.x) + w.vz * (p.z - n.z)) / Math.max(n.d, 1);
       if (closing > 2.2) { this.upset(CHASED * dt); if (this.anger >= FURIOUS && !q.rocks && !q.thrown) { q.rocks = 1 + Math.floor(this.rand() * 2); q.kind = 'rocks'; } }
     }
-    if (n.d < FLEE && !q.scared) { q.scared = true; this.upset(SPOOKED); if (q.phase !== 'go') this.go(all); }
+    if (n.d < FLEE && !q.scared && q.phase !== 'held') { q.scared = true; this.upset(SPOOKED); if (q.phase !== 'go') this.go(all); }
     this[q.phase](all, n, dt);
   }
 
@@ -359,12 +410,15 @@ export class Bigfoot {
     const q = this.plan;
     if ((q.next -= dt) > 0 || !this.ready()) return;
     q.next = 0.04;
+    if (q.kind === 'taken' && q.t > PATIENT) { this.end(); return; }
+    if (q.kind === 'taken' && q.t > 20) q.next = 0.25;
     if (q.kind === 'roam' && !q.forced) {
       if (q.t > 20) q.next = 0.4;       // nobody has a view from here: he tries now and then, as they move about
       if (q.t > PATIENT) { q.kind = 'watch'; q.route = null; }          // and in the end comes and looks instead
     }
     for (const until = performance.now() + this.search; performance.now() < until;) {       // a little every frame, not to be felt
       if (q.kind === 'roam') { this.seekRoute(all); if (this.at) return; continue; }
+      if (q.kind === 'taken') { this.seekMeadow(all); if (this.at) return; continue; }
       const s = this.spot(all, q.kind);
       if (!s) continue;
       this.at = { x: s.x, y: s.y, z: s.z, yaw: s.yaw };

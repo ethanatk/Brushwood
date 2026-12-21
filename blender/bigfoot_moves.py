@@ -1,4 +1,4 @@
-"""How Bigfoot moves: idle, walk, lope and run, peeking round a tree, knocking on it and throwing rocks, worked out from where the feet must be.
+"""How Bigfoot moves: idle, walk, lope and run, peeking round a tree, knocking on it, throwing rocks and being lifted off the ground, worked out from where the feet must be.
 
 Each gait says where the feet touch and lift; the legs are bent to reach (so a planted foot stays
 put), and the rest of the body follows. Angles are about the creature's own axes as it stands in
@@ -212,11 +212,33 @@ class Poser:
         out["head"] = rot(Z, 24 * wind - 22 * fling) @ rot(X, 13 + 20 * stoop - 6 * wind + 16 * fling)
         return out, P - J["pelvis"]
 
+    def lifted(self, u):
+        """Off the ground, hanging in the light of the saucer that is taking him: legs kicking at nothing, arms out, looking up."""
+        J, out = self.J, {}
+        P = J["pelvis"] + Vector((0.03 * sin(u), 0, 0.03 * sin(2 * u)))
+        Qp = rot(Y, 5 * sin(u)) @ rot(X, 7 + 3 * sin(2 * u))
+        out["pelvis"] = Qp
+        for s, tag in ((1, "R"), (-1, "L")):
+            w = 3 * u + (0 if s > 0 else 0.5)
+            kick = Vector((0.07 * s, 0.06 + 0.27 * sin(w), 0.20 + 0.13 * cos(w)))
+            Qf = rot(Z, -8 * s) @ rot(X, -38 + 14 * cos(w - 0.1))
+            self.leg(out, s, tag, P, Qp, self.at("ankle", s) + kick, Qf, 8)
+            out["toes" + tag] = rot(X, -8)
+            v = 2 * u + (0.1 if s > 0 else 0.45)
+            self.arm(out, s, tag, 34 + 30 * sin(v), 34 + 20 * cos(v - 0.1), apart=62 + 16 * cos(v), turn=12, wrist=-12 * sin(v - 0.15), curl=8 + 8 * sin(v))
+            out["clavicle" + tag] = rot(Z, s * SHOULDERS * 0.4) @ rot(Y, -s * (9 + 4 * cos(v)))
+        out["spine"] = rot(Y, -3 * sin(u)) @ rot(X, 5 + 2 * sin(2 * u))
+        out["chest"] = rot(Z, 5 * sin(2 * u + 0.2)) @ rot(X, 4)
+        out["neck"] = rot(X, 16)
+        out["head"] = rot(Z, 9 * sin(u + 0.2)) @ rot(X, 25 + 4 * sin(2 * u))
+        return out, P - J["pelvis"]
+
     def clips(self):
         yield "idle", 8 * FPS, self.idle
         yield "peek", 7 * FPS, self.peek
         yield "knock", round(KNOCK * FPS), self.knock
         yield "throw", round(THROW * FPS), self.throw
+        yield "lifted", 4 * FPS, self.lifted
         for name, g in GAITS.items():
             yield name, round(g["T"] * FPS), lambda u, g=g: self.gait(u, g)
 

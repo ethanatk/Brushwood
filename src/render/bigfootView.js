@@ -3,7 +3,7 @@
 //
 // His clips are loops of standing, walking, loping and running, each made for one speed. Between those speeds the
 // two nearest are mixed, stride for stride, and played so that a stride covers the ground it should. Peeking round a
-// tree, knocking on it and throwing are clips of their own, mixed in while he's at it.
+// tree, knocking on it, throwing, and hanging in the saucer's beam (ufo.js) are clips of their own, mixed in while he's at it.
 //
 // He is seldom about, so he isn't loaded with the rest of the game: only when the host says he's stirring, some
 // seconds ahead. He's then drawn for a couple of frames deep underground, so that any hitch comes long before he does.
@@ -192,7 +192,8 @@ export class BigfootView {
     const shake = floraUniforms.uShake.value;
     if (shake.z > 0) shake.z = shake.z < 0.01 ? 0 : shake.z * Math.exp(-dt * 1.9);
     if (this.rocks.length || this.thump > 0.001) this.updateRocks(camera, dt);
-    this.bigfoot.body.x = at ? at.x : 1e9; this.bigfoot.body.z = at ? at.z : 1e9;
+    const stands = at && at.act !== ACT.lifted;             // nobody walks into him while he's up in the air
+    this.bigfoot.body.x = stands ? at.x : 1e9; this.bigfoot.body.z = stands ? at.z : 1e9;
     if (this.state !== 'ready') {
       if (this.state === 'away' && (at || this.bigfoot.stirring)) this.load().catch((e) => { console.error(e); this.state = 'failed'; });
       if (this.state !== 'warming') return;
@@ -222,7 +223,7 @@ export class BigfootView {
     this.root.position.set(at.x, at.y, at.z);
     this.root.rotation.y = at.yaw;
     this.root.updateMatrixWorld();
-    if (this.far < FEET) this.plant(at.y);
+    if (this.far < FEET && at.act !== ACT.lifted) this.plant(at.y);
     if (jumped) for (const m of this.meshes) m.userData.was.copy(m.matrixWorld);
   }
 
