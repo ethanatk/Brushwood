@@ -109,6 +109,32 @@ dialog.ui-menu.ui-aside::backdrop { background: none; }
 .ui-swatch-other { cursor: pointer; }
 .ui-swatch-any { width: 44px; height: 30px; padding: 2px; background: var(--ui-ink); border: 1px solid var(--ui-line); border-radius: 3px; cursor: pointer; }
 .ui-swatch-any:focus-visible { outline: 2px solid var(--ui-sun); outline-offset: 2px; }
+/* little ones, a row under their label, for a screen with several */
+.ui-swatches.small { grid-template-columns: repeat(var(--cols, 8), 1fr); gap: 6px; }
+.ui-swatches.small .ui-swatch { height: 26px; }
+.ui-pick-head { justify-content: space-between; margin: var(--ui-3) 0 var(--ui-1); }
+.ui-pick-head .ui-sub { margin: 0; }
+
+/* one of a few things, by name */
+.ui-choice { display: grid; grid-template-columns: repeat(var(--cols, 2), 1fr); gap: 6px; }
+.ui-choice label {
+  position: relative; display: flex; align-items: center; justify-content: center; min-height: 32px; padding: 4px 8px; box-sizing: border-box; text-align: center;
+  color: var(--ui-paper); background: var(--ui-raised); border: 1px solid var(--ui-line); border-radius: 3px; font: 400 var(--ui-m)/1.2 var(--ui-text); cursor: pointer;
+}
+.ui-choice label:hover { background: var(--ui-raised-2); }
+.ui-choice input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.ui-choice label:has(:checked) { border-color: var(--ui-sun); box-shadow: inset 0 0 0 1px var(--ui-sun); }
+.ui-choice label:has(:focus-visible) { outline: 2px solid var(--ui-sun); outline-offset: 2px; }
+
+/* a picture of the thing being chosen, beside the choices; drag it to turn it */
+.ui-showcase { display: grid; grid-template-columns: 240px minmax(270px, 1fr); gap: var(--ui-4); align-items: start; }
+.ui-stage {
+  display: block; width: 100%; aspect-ratio: 2 / 3; border-radius: 3px; cursor: grab; touch-action: none;
+  background: radial-gradient(ellipse at 50% 85%, var(--ui-raised-2), var(--ui-ground) 70%); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ui-line) 40%, transparent);
+}
+.ui-stage:active { cursor: grabbing; }
+.ui-stage:focus-visible { outline: 2px solid var(--ui-sun); outline-offset: 2px; }
+@media (max-width: 620px) { .ui-showcase { grid-template-columns: 1fr; } .ui-stage { width: 180px; margin: 0 auto; } }
 
 /* ---------------------------------------------------------------- slots: a grid of things */
 .ui-slots { display: grid; grid-template-columns: repeat(var(--cols, 4), var(--ui-slot)); gap: 6px; }

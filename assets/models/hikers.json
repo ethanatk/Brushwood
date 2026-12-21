@@ -1,0 +1,252 @@
+{
+ "hikers": {
+  "a": {
+   "label": "Tall man, slim build, short hair",
+   "sex": "m",
+   "height": 1.86,
+   "hand": {
+    "grip": [
+     0.591,
+     0.9713,
+     -0.0882
+    ],
+    "across": [
+     -0.0855,
+     0.2137,
+     -0.9731
+    ],
+    "along": [
+     0.6004,
+     -0.7684,
+     -0.2215
+    ]
+   },
+   "eye": 1.739,
+   "clips": {
+    "idle": {
+     "seconds": 8.0,
+     "speed": 0
+    },
+    "walk": {
+     "seconds": 1.1,
+     "speed": 1.432
+    },
+    "jog": {
+     "seconds": 0.7667,
+     "speed": 3.658
+    },
+    "run": {
+     "seconds": 0.6667,
+     "speed": 6.088
+    },
+    "chop": {
+     "seconds": 1.0667,
+     "speed": 0
+    },
+    "sit": {
+     "seconds": 6.0,
+     "speed": 0
+    },
+    "crawl": {
+     "seconds": 1.3,
+     "speed": 0
+    },
+    "ride": {
+     "seconds": 4.0,
+     "speed": 0
+    }
+   }
+  },
+  "b": {
+   "label": "Man, broad and sturdy, beard",
+   "sex": "m",
+   "height": 1.76,
+   "hand": {
+    "grip": [
+     0.5846,
+     0.9163,
+     -0.0832
+    ],
+    "across": [
+     -0.0855,
+     0.2137,
+     -0.9731
+    ],
+    "along": [
+     0.6004,
+     -0.7684,
+     -0.2215
+    ]
+   },
+   "eye": 1.636,
+   "clips": {
+    "idle": {
+     "seconds": 8.0,
+     "speed": 0
+    },
+    "walk": {
+     "seconds": 1.0333,
+     "speed": 1.463
+    },
+    "jog": {
+     "seconds": 0.7333,
+     "speed": 3.669
+    },
+    "run": {
+     "seconds": 0.6333,
+     "speed": 6.148
+    },
+    "chop": {
+     "seconds": 1.0667,
+     "speed": 0
+    },
+    "sit": {
+     "seconds": 6.0,
+     "speed": 0
+    },
+    "crawl": {
+     "seconds": 1.3,
+     "speed": 0
+    },
+    "ride": {
+     "seconds": 4.0,
+     "speed": 0
+    }
+   }
+  },
+  "c": {
+   "label": "Tall woman, athletic, ponytail",
+   "sex": "f",
+   "height": 1.72,
+   "hand": {
+    "grip": [
+     0.5413,
+     0.9044,
+     -0.0778
+    ],
+    "across": [
+     -0.0855,
+     0.2137,
+     -0.9731
+    ],
+    "along": [
+     0.6004,
+     -0.7684,
+     -0.2215
+    ]
+   },
+   "eye": 1.607,
+   "clips": {
+    "idle": {
+     "seconds": 8.0,
+     "speed": 0
+    },
+    "walk": {
+     "seconds": 1.0333,
+     "speed": 1.438
+    },
+    "jog": {
+     "seconds": 0.7333,
+     "speed": 3.606
+    },
+    "run": {
+     "seconds": 0.6333,
+     "speed": 6.043
+    },
+    "chop": {
+     "seconds": 1.0667,
+     "speed": 0
+    },
+    "sit": {
+     "seconds": 6.0,
+     "speed": 0
+    },
+    "crawl": {
+     "seconds": 1.3,
+     "speed": 0
+    },
+    "ride": {
+     "seconds": 4.0,
+     "speed": 0
+    }
+   }
+  },
+  "d": {
+   "label": "Woman, shorter and sturdy, bob",
+   "sex": "f",
+   "height": 1.62,
+   "hand": {
+    "grip": [
+     0.5186,
+     0.8502,
+     -0.0725
+    ],
+    "across": [
+     -0.0855,
+     0.2137,
+     -0.9731
+    ],
+    "along": [
+     0.6004,
+     -0.7684,
+     -0.2215
+    ]
+   },
+   "eye": 1.507,
+   "clips": {
+    "idle": {
+     "seconds": 8.0,
+     "speed": 0
+    },
+    "walk": {
+     "seconds": 0.9667,
+     "speed": 1.469
+    },
+    "jog": {
+     "seconds": 0.7,
+     "speed": 3.612
+    },
+    "run": {
+     "seconds": 0.6,
+     "speed": 6.099
+    },
+    "chop": {
+     "seconds": 1.0667,
+     "speed": 0
+    },
+    "sit": {
+     "seconds": 6.0,
+     "speed": 0
+    },
+    "crawl": {
+     "seconds": 1.3,
+     "speed": 0
+    },
+    "ride": {
+     "seconds": 4.0,
+     "speed": 0
+    }
+   }
+  }
+ },
+ "chopAt": 0.483,
+ "skins": [
+  "#f3d5c0",
+  "#e8bd9c",
+  "#d8a27c",
+  "#c48862",
+  "#a86f4a",
+  "#8b5637",
+  "#6c4029",
+  "#4b2b1c"
+ ],
+ "hairs": [
+  "#1c1714",
+  "#3b2719",
+  "#5e3b22",
+  "#7c3d1f",
+  "#9c7446",
+  "#cba66d",
+  "#8f8a85"
+ ]
+}

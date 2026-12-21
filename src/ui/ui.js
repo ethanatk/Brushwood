@@ -17,7 +17,7 @@
 //   ui.dock({ el, key, … })   a side panel that leaves the game running
 //   ui.toast(text, { icon })  a line that comes and goes
 //   ui.prompt.show({ … })     what a key would do to the thing you're looking at
-//   h, button, key, keys, meter, swatches, check, range, SlotGrid   the parts
+//   h, button, key, keys, meter, swatches, choice, check, range, SlotGrid   the parts
 //
 // A menu may also have   aside: true   to stand at the side and leave the view clear, for things you
 // want to watch change; and   gate: () => bool   asked before its key opens it.
@@ -54,16 +54,19 @@ export function meter({ label, value, max }) {
 }
 
 /** A choice of colors: options [{ id: '#rrggbb', name }], and (other: its name) one of the player's own.
+ *  small: a row of little ones under their label, cols to a row, for a screen with several.
  *  Returns { el, show(color), focus() }. Arrow keys move between them, as in any set of radio buttons. */
-export function swatches({ label, options, other, onPick }) {
+export function swatches({ label, options, other, onPick, small = false, cols }) {
   const name = `sw-${label.replace(/\W/g, '')}`, said = h('span', { class: 'ui-dim', 'aria-hidden': 'true' });
   const dots = options.map((o) => {
     const input = h('input', { type: 'radio', name, value: o.id, 'aria-label': o.name, onchange: () => { onPick(o.id); show(o.id); } });
     return { o, input, el: h('label', { class: 'ui-swatch', title: o.name, style: `--swatch: ${o.id}` }, input) };
   });
   const free = other && h('input', { type: 'color', class: 'ui-swatch-any', 'aria-label': other, title: other, oninput: (e) => show(e.target.value), onchange: (e) => onPick(e.target.value) });
-  const el = h('div', {}, h('div', { class: 'ui-swatches', role: 'radiogroup', 'aria-label': label }, ...dots.map((d) => d.el)),
-    h('div', { class: 'ui-row ui-swatch-row' }, said, free && h('label', { class: 'ui-row ui-swatch-other' }, h('span', { class: 'ui-dim' }, other), free)));
+  const grid = h('div', { class: `ui-swatches${small ? ' small' : ''}`, role: 'radiogroup', 'aria-label': label, style: cols && `--cols: ${cols}` }, ...dots.map((d) => d.el));
+  const el = small
+    ? h('div', {}, h('div', { class: 'ui-row ui-pick-head' }, h('h3', { class: 'ui-sub', 'aria-hidden': 'true' }, label), said), grid)
+    : h('div', {}, grid, h('div', { class: 'ui-row ui-swatch-row' }, said, free && h('label', { class: 'ui-row ui-swatch-other' }, h('span', { class: 'ui-dim' }, other), free)));
   function show(color) {
     const is = dots.find((d) => d.o.id === color);
     dots.forEach((d) => { d.input.checked = d === is; });
@@ -71,6 +74,20 @@ export function swatches({ label, options, other, onPick }) {
     said.textContent = is ? is.o.name : 'Your own';
   }
   return { el, show, focus: () => (dots.find((d) => d.input.checked) ?? dots[0]).input };
+}
+
+/** One of a few things, by name: options [{ id, name }], drawn as buttons, cols to a row.
+ *  Returns { el, show(id), focus() }. Arrow keys move between them, as in any set of radio buttons. */
+export function choice({ label, options, onPick, cols = 2 }) {
+  const name = `ch-${label.replace(/\W/g, '')}`;
+  const all = options.map((o) => {
+    const input = h('input', { type: 'radio', name, value: o.id, onchange: () => { onPick(o.id); show(o.id); } });
+    return { o, input, el: h('label', {}, input, o.name) };
+  });
+  const el = h('div', {}, h('h3', { class: 'ui-sub', 'aria-hidden': 'true' }, label),
+    h('div', { class: 'ui-choice', role: 'radiogroup', 'aria-label': label, style: `--cols: ${cols}` }, ...all.map((a) => a.el)));
+  function show(id) { for (const a of all) a.input.checked = a.o.id === id; }
+  return { el, show, focus: () => (all.find((a) => a.input.checked) ?? all[0]).input };
 }
 
 /** On or off, with its words beside it. Returns { el, show(on) }. */

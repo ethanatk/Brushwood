@@ -56,6 +56,8 @@ import { Minimap } from './ui/minimap.js';
 import { showLoad, endLoad } from './ui/loading.js';
 import { Options } from './ui/options.js';
 import { Title } from './ui/title.js';
+import { hikerMenu } from './ui/hikerMenu.js';
+import { loadLook, saveLook } from './look.js';
 
 const params = new URLSearchParams(location.search);
 const SEED = Number(params.get('seed') ?? 1701);
@@ -270,7 +272,8 @@ const fireView = new CampfireView(scene, fires, island);
 const tentView = new TentView(scene, tents, island, shadowed);
 const atvView = new AtvView(scene, atvs, island, shadowed, {
   riderNow: (id) => { const p = net.players.get(id), s = p && Net.sample(p.track, net.renderTime()); return s?.mode === 3 ? s : null; },
-  color: (id) => net.players.get(id)?.color ?? COLORS[0], mine: () => (rideHands?.drive ? { atv: rideHands.on, drive: rideHands.drive } : null),
+  color: (id) => net.players.get(id)?.color ?? (id === 'host' ? net.look.color : COLORS[0]), mine: () => (rideHands?.drive ? { atv: rideHands.on, drive: rideHands.drive } : null),
+  seat: (id) => avatars?.seat(id),
 });
 /** Have the shaders of something still to come made ready in the background, just as the scene will ask for them. */
 const compile = (root) => { const was = renderer.getRenderTarget(); renderer.setRenderTarget(scenePass.target); const done = renderer.compileAsync(root, camera, scene); renderer.setRenderTarget(was); return done; };
@@ -327,7 +330,7 @@ async function start() {
   felling.onFelled = (t, e) => { topple(t, e); if (net.role !== 'client') bigfoot.felled(t); };
   shadowed(flora.tallMaterial);
 
-  say('Loading the hiker made in Blender…');
+  say('Loading the hikers made in Blender…');
   avatars = new Avatars(scene, camera, shadowed);
   await avatars.load();
   axe = new Axe({ camera, controls, felling, view: snagView });
@@ -469,6 +472,14 @@ const net = new Net({
   },
 });
 
+net.look = loadLook();
+/** Your hiker: chosen on the title screen or with Y, kept here, and told to whoever you're playing with. */
+const hiker = hikerMenu(ui, { look: net.look, onChange: (look) => { saveLook(look); net.setLook(look); } });
+net.onLook = (id) => {
+  const p = net.players.get(id);
+  if (p?.me) hiker.granted(p.color); else avatars?.restyle(id, p);
+  net.onChange();
+};
 net.onJoined = (id, key) => tents.arrived(id, key);
 net.onLeft = (id) => tents.departed(id);
 
@@ -667,7 +678,7 @@ function buildPanel() {
 const help = document.getElementById('help');
 const keeping = h('p', { class: 'ui-dim ui-small' }), startOver = button('Start over…', () => over.show());
 const overHost = h('p', { class: 'ui-dim' }, 'Your game will end for everyone in it.');
-help.append(keys([[['E'], 'Pick up, or chop'], [['B'], 'Build a fire'], [['T'], 'Tent'], [['V'], 'Bring your ATV'], [['I'], 'Pack'], [['M'], 'Map and compass'], [['N'], 'Play together'], [['O'], 'Options'], [['K'], 'All controls'], [['H'], 'Hide this']]));
+help.append(keys([[['E'], 'Pick up, or chop'], [['B'], 'Build a fire'], [['T'], 'Tent'], [['V'], 'Bring your ATV'], [['I'], 'Pack'], [['M'], 'Map and compass'], [['N'], 'Play together'], [['Y'], 'Your hiker'], [['O'], 'Options'], [['K'], 'All controls'], [['H'], 'Hide this']]));
 ui.menu({
   id: 'controls', title: 'Controls', key: 'KeyK',
   build: (body) => {
@@ -680,7 +691,7 @@ ui.menu({
     part('Your tent', [[['T'], 'Choose a spot; again to stop'], [['E'], 'Lay it out, then do each job; hold to hammer'], [['E'], 'At the door: crawl in or out'], [['T'], 'Once it’s laid out: color, door, pack up']]);
     part('Your ATV', [[['V'], 'Bring it to you'], [['E'], 'Get on, or off once stopped'], [['W', 'S'], 'Go, slow down, back up'], [['A', 'D'], 'Steer'], [['Space'], 'Hand brake, to skid'], [['R'], 'Keep going']]);
     part('The map', [[['M'], 'Show or hide it'], [['+', '−'], 'Closer, or more of the island']]);
-    part('The game', [[['N'], 'Play together'], [['O'], 'Options'], [['P'], 'Painted look'], [['H'], 'Hide the keys and sliders'], [['K'], 'This list'], [['Esc'], 'Let go of the mouse']]);
+    part('The game', [[['N'], 'Play together'], [['Y'], 'Your hiker'], [['O'], 'Options'], [['P'], 'Painted look'], [['H'], 'Hide the keys and sliders'], [['K'], 'This list'], [['Esc'], 'Let go of the mouse']]);
     body.append(h('section', { class: 'ui-stack' }, h('h3', { class: 'ui-sub' }, 'Your island'), keeping, startOver, button('Main menu', () => (net.role === 'solo' ? toTitle() : leave.show()))));
   },
   refresh: () => {
@@ -829,7 +840,7 @@ function quietBehind(on) { for (const el of document.body.children) if (el.id !=
 // keys pressed on the title screen are its own: none reach the game (whose listeners are on the window)
 document.addEventListener('keydown', (e) => { if (title.up) e.stopPropagation(); });
 const title = new Title({
-  ready, net, options: optionsMenu, join: params.get('join'), name: params.get('name'),
+  ready, net, options: optionsMenu, hiker: hiker.menu, join: params.get('join'), name: params.get('name'),
   enter: () => {
     started = true;
     quietBehind(false);

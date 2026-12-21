@@ -7,6 +7,7 @@
 //   enter()        step into the game
 //   net            for hosting and joining (net.js)
 //   options        the Options menu (options.js)
+//   hiker          the Your hiker menu (hikerMenu.js)
 //   join           a code to join at once (?join= in the address: on the way to a host whose island had to be built first)
 // and calls netChanged() when net's status changes, welcomed() once a host lets us in, and ended(why) if that fails.
 import { h, button } from './ui.js';
@@ -15,8 +16,8 @@ const NAME = 'camping.name';
 const code6 = /^\d{6}$/;
 
 export class Title {
-  constructor({ ready, enter, net, options, join = null, name = null }) {
-    Object.assign(this, { ready, net, options, enterGame: enter });
+  constructor({ ready, enter, net, options, hiker, join = null, name = null }) {
+    Object.assign(this, { ready, net, options, hiker, enterGame: enter });
     this.up = true;
     this.isReady = false;
     ready.then(() => { this.isReady = true; });
@@ -32,6 +33,7 @@ export class Title {
       button('Play', () => this.play(), { main: true, wide: true }),
       button('Host a game', () => this.go('host'), { wide: true }),
       button('Join a game', () => this.go('join'), { wide: true }),
+      button('Your hiker', () => this.hiker.show(), { wide: true }),
       button('Options', () => this.options.show(), { wide: true }),
     ];
     this.screens = {

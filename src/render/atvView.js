@@ -27,8 +27,8 @@ const LOOK = {
 export class AtvView {
   /** riderNow(id): { x, y, z, yaw } where a friend is drawn just now, or null; color(id): a player's. mine(): what
    *  you're driving, { atv, drive }, or null. */
-  constructor(scene, atvs, island, shadowed, { riderNow, color, mine }) {
-    Object.assign(this, { scene, atvs, island, shadowed, riderNow, color, mine });
+  constructor(scene, atvs, island, shadowed, { riderNow, color, mine, seat = () => null }) {
+    Object.assign(this, { scene, atvs, island, shadowed, riderNow, color, mine, seat });
     this.rigs = new Map();              // atv id → rig
     this.lit = 0;                       // 0 by day .. 1 with the lights on
     this.root = new THREE.Matrix4(); this.sprung = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.e = new THREE.Euler(0, 0, 0, 'YXZ'); this.one = new THREE.Vector3(1, 1, 1); this.p = new THREE.Vector3();
@@ -142,7 +142,10 @@ export class AtvView {
         w.post.rotation.y = w.front ? -d.steer : 0;
         w.turn.rotation.x = -d.spin * w.side;
       });
-      this.hold(r, d.steer, !!a.by, own);
+      // a friend rides as their own hiker (avatars.js); the rider made with the ATV is for you, seen from the seat
+      const fig = a.by && !own ? this.seat(a.by) : null;
+      if (fig && fig.parent !== r.body) { r.body.add(fig); fig.position.set(0, 0, 0); fig.rotation.set(0, 0, 0); }
+      this.hold(r, d.steer, !!a.by && !fig, own);
       const tint = this.color(a.owner);
       for (const m of r.of.paint) m.color.set(tint);
       if (a.by) for (const m of r.of.shirt) { if (own) m.color.copy(SLEEVE); else m.color.set(this.color(a.by)); }

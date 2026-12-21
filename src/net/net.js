@@ -7,6 +7,10 @@
 // rather than waited for, for where everyone is 15 times a second.
 // The host decides: the world's seed, the time of day and the weather, and who is in the game.
 
+import { COLORS, clean } from '../look.js';
+
+export { COLORS };
+
 // Public STUN servers let two browsers behind home routers find a way to reach each other. A few
 // networks need a TURN relay as well; that needs an account somewhere, so it isn't set up yet.
 const ICE = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }];
@@ -14,7 +18,6 @@ const SEND_HZ = 15;
 const MODES = { walk: 0, fly: 1, tent: 2, atv: 3 };      // how someone is getting about
 const DELAY = 0.15;             // s: others are drawn this far in the past, so there's always a next snapshot
 const SHAKY = 15000;            // ms a dropped connection has to come back before it counts as gone
-export const COLORS = ['#c0392b', '#2e86c1', '#d68910', '#239b56', '#8e44ad', '#16a085', '#cb4335', '#2c3e50', '#b7950b', '#a04000'];
 
 /** The messages the matching service has for us, and a way to send one to a peer. */
 class Signal {
@@ -123,7 +126,8 @@ export class Net {
     this.code = null;
     this.myId = null;
     this.name = '';
-    this.players = new Map();   // id → { id, name, color, track: [{ t, x, y, z, yaw, mode }] }
+    this.players = new Map();   // id → { id, name, color, look, track: [{ t, x, y, z, yaw, mode }] }
+    this.look = clean(null);    // how you'd like to look (look.js); the game sets it
     this.links = new Map();     // host: peer id → Link
     this.status = '';
     this.sendTimer = 0; this.worldTimer = 0;
@@ -133,6 +137,7 @@ export class Net {
     this.onEnded = () => {};
     this.onJoined = () => {};   // host: (id, key) someone is in; key: how they're known again another time
     this.onLeft = () => {};     // host: (id)
+    this.onLook = () => {};     // (id) someone's look has changed, or they've been given another jacket color
   }
 
   now() { return performance.now() / 1000; }
@@ -149,7 +154,7 @@ export class Net {
     this.say('Opening a game…');
     const r = await post('/net/host', {});
     this.role = 'host'; this.code = r.code; this.myId = 'host';
-    this.players.set('host', { id: 'host', name, color: COLORS[0], track: [], me: true });
+    this.players.set('host', { id: 'host', name, color: this.look.color, look: this.look, track: [], me: true });
     this.signal = new Signal(r.code, r.id, r.token, (m) => this.hostSignal(m));
     this.say(`Hosting. Friends join with code ${r.code}.`);
   }
@@ -170,19 +175,20 @@ export class Net {
   hostMessage(id, msg, ch) {
     const link = this.links.get(id);
     if (msg.t === 'hello' && !this.players.has(id)) {
-      const used = new Set([...this.players.values()].map((p) => p.color));
-      const color = COLORS.find((c) => !used.has(c)) ?? COLORS[this.players.size % COLORS.length];
       const name = String(msg.name || 'Hiker').slice(0, 16);
-      const p = { id, name, color, track: [], key: typeof msg.key === 'string' ? msg.key.slice(0, 64) : null };     // the key stays here: nobody else is told it
+      const look = clean(msg.look), color = this.colorFor(id, look.color);
+      const p = { id, name, color, look: { ...look, color }, track: [], key: typeof msg.key === 'string' ? msg.key.slice(0, 64) : null };     // the key stays here: nobody else is told it
       this.players.set(id, p);
       const me = this.game.self();
       link.send({ t: 'welcome', id, color, seed: this.game.seed, time: this.now(), world: this.game.world(), near: me,
-        players: [...this.players.values()].map(({ id, name, color }) => ({ id, name, color })), state: this.game.snapshot() });
-      this.broadcast({ t: 'joined', id, name, color }, id);
+        players: [...this.players.values()].map(({ id, name, color, look }) => ({ id, name, color, look })), state: this.game.snapshot() });
+      this.broadcast({ t: 'joined', id, name, color, look: p.look }, id);
       this.say(`${name} joined.`);
       this.onJoined(id, p.key);
     } else if (msg.t === 'g' && this.players.has(id)) {
       this.game.answer(id, msg.m);
+    } else if (msg.t === 'look' && this.players.has(id)) {
+      this.restyle(id, msg.look);
     } else if (msg.t === 'p' && ch === 'pos') {
       const p = this.players.get(id);
       if (p) push(p.track, { t: this.now(), x: msg.x, y: msg.y, z: msg.z, yaw: msg.yaw, mode: msg.m });
@@ -197,6 +203,29 @@ export class Net {
     this.broadcast({ t: 'left', id });
     this.onLeft(id);
     this.say(`${p.name} left.`);
+  }
+
+  /** Host: the jacket color someone asked for, if nobody else has it; else the first nobody has. */
+  colorFor(id, want) {
+    const used = new Set([...this.players.values()].filter((p) => p.id !== id).map((p) => p.color));
+    return !used.has(want) ? want : COLORS.find((c) => !used.has(c)) ?? want;
+  }
+
+  /** Host: someone's new look, made safe, given a color, and told to everyone. */
+  restyle(id, want) {
+    const p = this.players.get(id);
+    if (!p) return;
+    const look = clean(want), color = this.colorFor(id, look.color);
+    p.look = { ...look, color }; p.color = color;
+    this.broadcast({ t: 'look', id, look: p.look, color });
+    this.onLook(id);
+  }
+
+  /** You've changed how you look (or how you'd like to). */
+  setLook(look) {
+    this.look = clean(look);
+    if (this.role === 'host') this.restyle('host', this.look);
+    else if (this.role === 'client' && this.welcomed) this.hostLink?.send({ t: 'look', look: this.look });
   }
 
   broadcast(msg, except, ch = 'ctl') { for (const [id, l] of this.links) if (id !== except) l.send(msg, ch); }
@@ -233,7 +262,7 @@ export class Net {
       if (m.type === 'closed') { if (!this.hostLink?.open) this.end('That game has closed.'); }
       else if (m.type === 'signal' && m.from === 'host') {
         if (!this.hostLink) this.hostLink = new Link(this.signal, 'host', false, {
-          open: () => { this.hostLink.send({ t: 'hello', name, key: this.game.key }); this.say('Connected. Saying hello…'); },
+          open: () => { this.hostLink.send({ t: 'hello', name, key: this.game.key, look: this.look }); this.say('Connected. Saying hello…'); },
           message: (msg) => this.clientMessage(msg),
           close: () => { if (!this.leaving) this.end(this.welcomed ? 'The host has left the game.' : 'Couldn\u2019t connect to that game.'); },
           shaky: (on) => this.say(on ? 'Lost touch with the host. Waiting for the connection to come back…' : `Back in game ${this.code}.`),
@@ -250,13 +279,13 @@ export class Net {
       this.welcomed = true;
       this.myId = msg.id;
       this.offset = msg.time - this.now();
-      for (const p of msg.players) this.players.set(p.id, { ...p, track: [], me: p.id === msg.id });
+      for (const p of msg.players) this.players.set(p.id, { ...p, look: clean({ ...p.look, color: p.color }), track: [], me: p.id === msg.id });
       this.game.restore(msg.state);
       this.say(`In game ${this.code}.`);
       this.onWelcome({ seed: msg.seed, near: msg.near });
       this.signal.close();      // connected: the matching service isn't needed any more
     } else if (msg.t === 'joined') {
-      this.players.set(msg.id, { id: msg.id, name: msg.name, color: msg.color, track: [] });
+      this.players.set(msg.id, { id: msg.id, name: msg.name, color: msg.color, look: clean({ ...msg.look, color: msg.color }), track: [] });
       this.say(`${msg.name} joined.`);
     } else if (msg.t === 'left') {
       const p = this.players.get(msg.id);
@@ -266,6 +295,9 @@ export class Net {
       if (this.welcomed) this.game.apply(msg.m);        // before that, the welcome will bring it
     } else if (msg.t === 'world') {
       this.game.setWorld(msg);
+    } else if (msg.t === 'look') {
+      const p = this.players.get(msg.id);
+      if (p) { p.color = msg.color; p.look = clean({ ...msg.look, color: msg.color }); this.onLook(msg.id); }
     } else if (msg.t === 'bye') {
       this.end('The host has ended the game.');
     } else if (msg.t === 's') {
