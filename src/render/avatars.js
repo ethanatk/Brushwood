@@ -3,7 +3,7 @@
 // so they move smoothly whatever the network does; how fast that is says how they move.
 import * as THREE from 'three';
 import { clean } from '../look.js';
-import { Net } from '../net/net.js';
+import { Net, modeName } from '../net/net.js';
 import { HikerKit } from './hikers.js';
 
 const TAG_FAR = 220;            // m: names further away than this are hidden
@@ -17,6 +17,7 @@ export class Avatars {
     this.figures = new Map();   // player id → { root, fig, look, tag, last, speed, wait }
     this.tags = document.getElementById('tags');
     this.riding = () => false;  // (id): on an ATV, which carries their figure (atvView.js, seat)
+    this.afloat = null;         // (x, z): how high someone's feet are, swimming there: the waves are each player's own
     this.axe = null;            // the axe they chop with (main.js)
   }
 
@@ -87,7 +88,8 @@ export class Avatars {
       if (!f) { f = this.make(p); this.figures.set(p.id, f); }
       const riding = this.riding(p.id);
       if (f.fig && !riding && f.fig.root.parent !== f.root) { f.fig.root.position.set(0, 0, 0); f.fig.root.rotation.set(0, 0, 0); f.root.add(f.fig.root); }
-      f.root.position.set(s.x, s.y, s.z);
+      const mode = modeName(s.mode), tent = mode === 'tent';
+      f.root.position.set(s.x, mode === 'swim' && this.afloat ? this.afloat(s.x, s.z) : s.y, s.z);
       f.root.rotation.set(0, s.yaw, 0);
       // how fast they're going, smoothed
       if (f.last && dt > 0) {
@@ -95,7 +97,6 @@ export class Avatars {
         f.speed += (Math.min(sp, 30) - f.speed) * (1 - Math.exp(-dt * 6));
       }
       f.last = { x: s.x, z: s.z };
-      const mode = ['walk', 'fly', 'tent', 'atv'][s.mode] ?? 'walk', tent = mode === 'tent';
       f.root.scale.setScalar(tent ? TENT : 1);
       const d = f.root.position.distanceTo(this.camera.position);
       if (f.fig) {                                          // far off, a few updates a second is plenty
@@ -103,7 +104,7 @@ export class Avatars {
         if (d < NEAR || f.wait > 0.12 + Math.min(d / 2000, 0.2)) { f.fig.update(f.wait, f.speed, riding ? 'atv' : mode); f.wait = 0; }
       }
       // the name, over their head
-      v.set(s.x, s.y + (tent ? 1.35 : (f.fig?.info.height ?? 1.8) + 0.3), s.z);
+      v.set(s.x, f.root.position.y + (tent ? 1.35 : (f.fig?.info.height ?? 1.8) + 0.3), s.z);
       v.project(this.camera);
       const show = v.z < 1 && d < TAG_FAR && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1;
       f.tag.style.display = show ? '' : 'none';

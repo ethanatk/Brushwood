@@ -42,7 +42,7 @@ export class Solids {
       for (let t = 0; t < R.length; t += 6) {
         if (!close(R[t], R[t + 2])) continue;
         const b = this.boulders[R[t + 5]], k = R[t + 3];
-        if (R[t + 1] + b.top * k - this.island.height(R[t], R[t + 2]) > STEP) out.push({ x: R[t], z: R[t + 2], r: Math.max(...b.reach) * k, reach: b.reach, k, rot: R[t + 4] });
+        if (R[t + 1] + b.top * k - this.island.height(R[t], R[t + 2]) > STEP) out.push({ x: R[t], z: R[t + 2], r: Math.max(...b.reach) * k, top: R[t + 1] + b.top * k, reach: b.reach, k, rot: R[t + 4] });
       }
     }
     for (const t of this.snags.around(x, z, AROUND)) if (!this.felling.down.has(t.id) || CUT * t.scale > STEP) out.push({ x: t.x, z: t.z, r: SNAGS[t.look].radius * 1.05 * t.scale });
@@ -79,12 +79,13 @@ export class Solids {
     return true;
   }
 
-  /** Move p out of anything it is inside. True if it was. body: m, half its width, if it isn't someone walking. */
-  push(p, body = BODY) {
+  /** Move p out of anything it is inside. True if it was. body: m, half its width, if it isn't someone walking.
+   *  over: anything that doesn't reach this height is passed over (someone swimming, over a sunken boulder). */
+  push(p, body = BODY, over = -Infinity) {
     let hit = false;
     for (let pass = 0; pass < 2; pass++) for (const o of this.near) {
       const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz);
-      if (d > o.r + body) continue;
+      if (d > o.r + body || o.top < over) continue;
       if (o.hl) { hit = this.wall(p, o, body) || hit; continue; }
       const r = this.wide(o, dx, dz) + body;
       if (d >= r) continue;

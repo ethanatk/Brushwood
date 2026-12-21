@@ -1,4 +1,4 @@
-// Walking and flying. Click the view to take the mouse; Esc gives it back.
+// Walking, swimming (game/swim.js) and flying. Click the view to take the mouse; Esc gives it back.
 import * as THREE from 'three';
 
 const WALK = 3.6;              // m/s, an easy walking pace
@@ -19,6 +19,7 @@ export class Controls {
     this.paused = false;       // a menu is open: the keys are its, not ours
     this.onChange = () => {};
     this.solids = null;        // what can't be walked through (game/solids.js)
+    this.swim = null;          // how water holds and slows us (game/swim.js)
     this.jolt = { pitch: 0, yaw: 0 };   // a knock to the view, which settles by itself
     this.tilt = null;          // a quaternion: how far what we're riding leans the view
     this.sens = 1;             // mouse speed, times the usual (Options)
@@ -42,7 +43,7 @@ export class Controls {
       if (e.code === 'KeyF') this.setMode(this.mode === 'walk' ? 'fly' : 'walk');
       if (e.code === 'KeyR' && !e.repeat) this.autoRun = !this.autoRun;
       if (e.code === 'KeyW' || e.code === 'KeyS' || e.code === 'ArrowUp' || e.code === 'ArrowDown') this.autoRun = false;   // taking over stops it
-      if (e.code === 'Space' && (this.mode === 'fly' || this.held)) e.preventDefault();
+      if (e.code === 'Space' && (this.mode === 'fly' || this.held || this.swimming)) e.preventDefault();
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => this.keys.clear());
@@ -53,9 +54,15 @@ export class Controls {
 
   setMode(m) { if (this.held) return; this.mode = m; this.vel.set(0, 0, 0); this.onChange(m); }
 
+  get swimming() { return !!this.swim?.on; }
+
+  /** How high the feet are, standing at (x, z), or afloat there. */
+  footing(x, z) { return this.swim ? this.swim.footing(x, z) : this.heightAt(x, z); }
+
   /** Put the camera at p, looking toward `at`. */
   place(p, at, mode = this.mode) {
     this.held = this.tilt = null; this.eye = 1.7;
+    this.swim?.reset();
     this.camera.position.copy(p);
     const d = new THREE.Vector3().subVectors(at, p).normalize();
     this.yaw = Math.atan2(-d.x, -d.z);
@@ -74,11 +81,12 @@ export class Controls {
   /** On foot, in steps short enough not to pass through a trunk at a run. Brushing past one slides round it. */
   walk(p, dt) {
     this.solids.update(p, dt);
-    const n = Math.max(1, Math.ceil((this.vel.length() * dt) / 0.15)), x = p.x, z = p.z;
+    const s = this.swim, k = s ? s.surge() : 1, cx = s ? s.carry.x : 0, cz = s ? s.carry.z : 0;      // a stroke's own rhythm, and the current
+    const mx = this.vel.x * k + cx, mz = this.vel.z * k + cz, n = Math.max(1, Math.ceil((Math.hypot(mx, mz) * dt) / 0.15)), x = p.x, z = p.z;
     let hit = false;
-    for (let i = 0; i < n; i++) { p.addScaledVector(this.vel, dt / n); hit = this.solids.push(p) || hit; }
+    for (let i = 0; i < n; i++) { p.x += (mx * dt) / n; p.z += (mz * dt) / n; hit = this.solids.push(p, undefined, s?.over) || hit; }
     if (!hit || dt <= 0) return;
-    const vx = (p.x - x) / dt, vz = (p.z - z) / dt, was = this.vel.length(), now = Math.hypot(vx, vz);
+    const vx = (p.x - x) / dt - cx, vz = (p.z - z) / dt - cz, was = this.vel.length(), now = Math.hypot(vx, vz);
     this.vel.set(vx, 0, vz).multiplyScalar(now > was ? was / now : 1);       // being pushed out never speeds you up
   }
 
@@ -98,11 +106,13 @@ export class Controls {
     const shift = k.has('ShiftLeft') || k.has('ShiftRight');
     // on foot W runs and Shift walks; Caps Lock swaps the two
     const running = shift === this.capsLock;
-    const speed = fly ? (shift ? 260 : 45) : (running ? RUN : WALK);
-    this.vel.lerp(want.multiplyScalar(speed), 1 - Math.exp(-dt * (fly ? 3 : 10)));
+    const land = running ? RUN : WALK;
+    const speed = fly ? (shift ? 260 : 45) : this.swim ? this.swim.pace(land, running, want.dot(fwd)) : land;
+    this.vel.lerp(want.multiplyScalar(speed), 1 - Math.exp(-dt * (fly ? 3 : this.swimming ? 2.4 : 10)));
     const p = this.camera.position;
     if (this.held) {
       this.vel.set(0, 0, 0);
+      this.swim?.reset();
       this.held.move(p, want.clampLength(0, 1), dt, this);
       this.settle(dt);
       return;
@@ -111,8 +121,9 @@ export class Controls {
     if (fly || !this.solids) p.addScaledVector(this.vel, dt);
     else this.walk(p, dt);
     const ground = this.heightAt(p.x, p.z);
-    if (fly) p.y = Math.max(p.y, Math.max(ground, 0) + 1.5);
-    else p.y = Math.max(ground, -0.9) + this.eye;      // wade, but don't sink
+    if (fly) { p.y = Math.max(p.y, Math.max(ground, 0) + 1.5); this.swim?.reset(); }
+    else if (!this.swim) p.y = ground + this.eye;
+    else p.y = Math.max(this.swim.settle(p.x, p.z, dt, this.vel.length(), p.y - this.eye) + this.eye, this.swim.brim(p.x, p.z, fwd.x, fwd.z));
     this.settle(dt);
   }
 

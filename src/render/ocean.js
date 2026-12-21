@@ -6,7 +6,8 @@ import * as THREE from 'three';
 import { atmos, SKY_GLSL } from './atmosphere.js';
 import { MOTION_OUT, MOTION_NONE } from './motion.js';
 import { HALF } from '../world/island.js';
-import { SHORE_GLSL, shoreUniforms } from './shore.js';
+import { RIPPLE_GLSL, rippleUniforms } from './ripples.js';
+import { SHORE_GLSL, shoreLevel, shoreUniforms } from './shore.js';
 
 export const oceanUniforms = {
   tNormal: { value: null },
@@ -108,11 +109,14 @@ export function swell(x, z, ground) {
   return y;
 }
 
+/** The same with the surf: how high the sea stands there, as it is drawn, for someone swimming or wading in it. */
+export const seaLevel = (x, z, ground) => swell(x, z, ground) + shoreLevel(x, z, -ground, atmos.uTime.value);
+
 export class Ocean {
   constructor(scene) {
     const waveDefs = WAVES.map(([x, z, s, l]) => `vec4(${x.toFixed(3)}, ${z.toFixed(3)}, ${s.toFixed(3)}, ${l.toFixed(2)})`).join(',');
     this.material = new THREE.ShaderMaterial({
-      uniforms: { ...atmos, ...oceanUniforms, ...shoreUniforms },
+      uniforms: { ...atmos, ...oceanUniforms, ...shoreUniforms, ...rippleUniforms },
       transparent: true,
       depthWrite: true,
       vertexShader: /* glsl */ `
@@ -162,6 +166,7 @@ export class Ocean {
         ${GROUND_AT}
         ${SHORE_GLSL}
         ${MOUTH_GLSL}
+        ${RIPPLE_GLSL}
         varying vec3 vWPos; varying vec3 vWNorm; varying float vCrest;
 
         void main() {
@@ -189,6 +194,8 @@ export class Ocean {
           vec3 wave = mix(vWNorm, vec3(0.0, 1.0, 0.0), far * 0.8);           // the big swells' shading fades too
           vec3 N = normalize(wave + vec3(n1.x + n2.x, 0.0, n1.y + n2.y) * rip * 0.5 + vec3(n3.x, 0.0, n3.y) * 0.012);
           N = normalize(mix(N, vec3(0.0, 1.0, 0.0), smoothstep(250.0, 2500.0, dist) * 0.6));
+          vec3 stirred = ripplesAt(vWPos.xz, uTime);                         // someone in the water (ripples.js)
+          N = normalize(N + vec3(stirred.x, 0.0, stirred.y));
           float slick = smoothstep(0.35, 0.75, texture2D(tNormal, vWPos.xz / 410.0 + 0.3).b);   // calmer, glossier streaks
 
           float NV = max(dot(N, V), 0.0);
@@ -225,7 +232,7 @@ export class Ocean {
           float surf = (sf.x * (0.2 + 0.8 * lace) + sf.y * lace * lace * 0.75) * min(uSurf, 1.2);
           float film = (1.0 - smoothstep(0.02, 0.22, depth)) * step(-0.6, ground) * lace * 0.55;   // the thin sheet running up the sand
           float caps = smoothstep(0.45, 0.8, vCrest * uChop + fn * 0.3 * uChop);
-          float foam = clamp(max(max(surf, film), caps), 0.0, 1.0);
+          float foam = clamp(max(max(max(surf, film), caps), smoothstep(0.15, 0.9, stirred.z * (0.45 + 0.9 * lace)) * 0.9), 0.0, 1.0);
           col = mix(col, vec3(0.82, 0.86, 0.88) * (light + uSunColor * 0.2), foam * 0.85);
 
           // see-through in the shallows; at the very edge it thins to nothing, and the sand (which

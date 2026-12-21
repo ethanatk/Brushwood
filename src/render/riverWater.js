@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { atmos } from './atmosphere.js';
 import { oceanUniforms, MOUTH_GLSL } from './ocean.js';
+import { RIPPLE_GLSL, rippleUniforms } from './ripples.js';
 import { SHORE_GLSL, shoreUniforms } from './shore.js';
 import { waterTriangles } from './waterGrid.js';
 
@@ -21,6 +22,7 @@ export function riverMaterial() {
     shader.uniforms.uTime = atmos.uTime;
     shader.uniforms.tNormal = oceanUniforms.tNormal;
     shader.uniforms.uSurf = shoreUniforms.uSurf;
+    Object.assign(shader.uniforms, rippleUniforms);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
         attribute vec4 aFlow; attribute float aDepth, aLip;
@@ -45,6 +47,7 @@ export function riverMaterial() {
         uniform float uTime; uniform sampler2D tNormal;
         ${SHORE_GLSL}
         ${MOUTH_GLSL}
+        ${RIPPLE_GLSL}
         varying vec2 vFlow; varying float vDepth, vTrees, vChurn, vLip, vRiver; varying vec3 vWPos;
         float wFresh = 1.0;
         float wFoam = 0.0, wFres = 0.0; vec3 wR;
@@ -70,6 +73,8 @@ export function riverMaterial() {
         float run = smoothstep(0.08, 1.2, speed);
         vec2 slope = (rA * 0.55 + rB * 0.35) * mix(0.06, 0.5, run) + rC * mix(0.06, 0.1, run);
         slope *= 1.0 - smoothstep(30.0, 300.0, dist) * 0.8;
+        vec3 stirred = ripplesAt(vWPos.xz, uTime);          // someone in the water (ripples.js)
+        slope += stirred.xy;
         vec3 Nw = normalize(vec3(slope.x, 1.0, slope.y));
 
         // white water: fast and shallow, broken up by the ripples' own noise, carried with the current
@@ -96,6 +101,8 @@ export function riverMaterial() {
           float boil = smoothstep(-0.16, 0.3, vChurn * 1.35 - 0.62 + lace * 0.8);
           wFoam = max(wFoam * (1.0 - smoothstep(0.0, 0.2, vChurn)), boil * mix(0.6, 0.95, smoothstep(0.3, 0.8, vChurn)));
         }
+
+        wFoam = max(wFoam, smoothstep(0.2, 0.9, stirred.z * (0.35 + 5.5 * crest)) * 0.85);
 
         // falls: where the surface itself is steep the water is all white, streaming down
         vec3 V = normalize(cameraPosition - vWPos);

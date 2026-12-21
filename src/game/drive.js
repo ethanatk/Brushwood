@@ -28,8 +28,9 @@ const BODY = 0.52, ENDS = 0.5;                  // m: how wide it is to things i
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
 const toward = (v, to, by) => (v < to ? Math.min(v + by, to) : Math.max(v - by, to));
 
-/** The sea's waves: swell(x, z, ground's height) gives its level there just now. main.js sets it to the sea that is drawn. */
-export const sea = { swell: () => 0 };
+/** The sea's waves: swell(x, z, ground's height) gives its level there just now; level(...) the same with the surf in it (swim.js).
+ *  main.js sets them to the sea that is drawn. */
+export const sea = { swell: () => 0, level: () => 0 };
 
 /** The surface it runs on at (x, z): the ground, or so far under the water's surface. { y, depth } (reuses one object). */
 const spot = { y: 0, depth: 0 };

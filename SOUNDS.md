@@ -52,6 +52,11 @@ where they are.
 | [ ] | MOV-11 | Footsteps: shingle (loose pebbles) | Stony shore; only about 3% of the default island's shoreline | Hit ×6 | Place | 3 |
 | [ ] | MOV-12 | Twig snapping underfoot | Now and then in the woods | Hit ×4 | Place | 3 |
 | [ ] | MOV-13 | Pack and clothing rustle | Faintly, in time with your steps | Hit ×6 | Place | 3 |
+| [ ] | MOV-14 | Crawl stroke: a hand slicing in, then a pull | Swimming at full speed, one for each arm | Hit ×8 | Place | 1 |
+| [ ] | MOV-15 | Breaststroke: a soft sweep of water | Swimming with Shift held | Hit ×6 | Place | 2 |
+| [ ] | MOV-16 | Treading water: small, slow swirls | Afloat and still | Loop | Place | 2 |
+| [ ] | MOV-17 | Splash: dropping into water, small and big | Falling or stepping off into deep water; bigger from higher | Hit ×4 | Place | 1 |
+| [ ] | MOV-18 | Climbing out: water streaming off | Leaving the water after a swim | Hit ×3 | Place | 3 |
 
 ## 3. Gathering and the pack
 

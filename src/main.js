@@ -17,12 +17,12 @@ import { PaintPass } from './render/paint.js';
 import { ScenePass } from './render/scenePass.js';
 import { LAYERS, loadLayerArray, makeTerrainMaterial, terrainUniforms } from './render/terrainMaterial.js';
 import { Terrain } from './render/terrain.js';
-import { Ocean, oceanUniforms, swell } from './render/ocean.js';
+import { Ocean, oceanUniforms, seaLevel, swell } from './render/ocean.js';
 import { Flora, floraUniforms } from './render/flora.js';
 import { Weather, PRESETS } from './render/weather.js';
 import { Controls } from './controls.js';
 import { findViewpoints } from './viewpoints.js';
-import { COLORS, Net } from './net/net.js';
+import { COLORS, Net, modeName } from './net/net.js';
 import { Avatars } from './render/avatars.js';
 import { LooseView } from './render/looseView.js';
 import { SnagView } from './render/snagView.js';
@@ -46,6 +46,8 @@ import { AtvHands } from './game/atvHands.js';
 import { Bigfoot } from './game/bigfoot.js';
 import { Ufo } from './game/ufo.js';
 import { sea } from './game/drive.js';
+import { Swim } from './game/swim.js';
+import { SwimView } from './render/swimView.js';
 import { Axe } from './game/axe.js';
 import { Save } from './game/save.js';
 import { Interact } from './game/interact.js';
@@ -228,6 +230,7 @@ const optionsMenu = options.menu(ui);
 
 // what you carry, and what lies about to be picked up
 const pack = new Pack();
+const onFoot = () => (controls.swimming ? 'swim' : controls.mode);
 const people = () => [camera.position, ...[...net.players.values()].filter((p) => !p.me && p.track.length).map((p) => p.track[p.track.length - 1])];
 /** The line to the host for one part of the game: its messages go out marked with its name (see `parts`). */
 const lineFor = (part) => ({ request: (m) => net.request({ in: part, m }), event: (m, to) => net.event({ in: part, m }, to) });
@@ -241,7 +244,8 @@ const tents = new Tents({
 });
 const fires = new Fires({ island, pack, people, net: lineFor('fires'), nearTent: (x, z) => tents.nearFire(x, z), spill: (item, n) => loose.net.request({ t: 'drop', item, n, ...loose.spot() }) });
 const felling = new Felling({ island, people, net: lineFor('trees'), fires: () => [...fires.all.values(), ...tents.spots()], lay: (item, x, z, rot) => loose.answer('host', { t: 'drop', item, n: 1, x, z, rot }) });
-sea.swell = swell;
+sea.swell = swell; sea.level = seaLevel;
+controls.swim = new Swim(island);
 const lastOf = (id) => net.players.get(id)?.track.at(-1);
 const atvs = new Atvs({
   island, net: lineFor('atvs'), me: () => net.myId ?? 'host', nameOf: (id) => net.players.get(id)?.name, here: (id) => id === 'host' || net.players.has(id),
@@ -250,8 +254,8 @@ const atvs = new Atvs({
 const bigfoot = new Bigfoot({
   island, net: lineFor('bigfoot'), ready: () => bigfootView.ready,
   people: () => {
-    const p = camera.position, all = [{ id: 'host', x: p.x, y: p.y, z: p.z, yaw: controls.yaw, mode: rideHands?.on ? 'atv' : controls.held ? 'tent' : controls.mode }];
-    for (const o of net.players.values()) { const s = !o.me && o.track.at(-1); if (s) all.push({ id: o.id, x: s.x, y: s.y + 1.7, z: s.z, yaw: s.yaw, mode: ['walk', 'fly', 'tent', 'atv'][s.mode] ?? 'walk' }); }
+    const p = camera.position, all = [{ id: 'host', x: p.x, y: p.y, z: p.z, yaw: controls.yaw, mode: rideHands?.on ? 'atv' : controls.held ? 'tent' : onFoot() }];
+    for (const o of net.players.values()) { const s = !o.me && o.track.at(-1); if (s) all.push({ id: o.id, x: s.x, y: s.y + 1.7, z: s.z, yaw: s.yaw, mode: modeName(s.mode) }); }
     return all;
   },
   camps: () => [...[...fires.all.values()].filter((f) => f.lit).map((f) => ({ x: f.x, z: f.z, fire: true })), ...[...tents.all.values()].map((t) => ({ x: t.x, z: t.z, fire: false }))],
@@ -286,6 +290,7 @@ const ufoPass = new UfoPass(camera, ufo, ufoView, () => scenePass.depth, () => (
 composer.insertPass(ufoPass, composer.passes.indexOf(firePass) + 1);
 firePass.view = fireView;
 let fireShadows;
+let swimView;
 let hands, axe, snagView, tentHands, rideHands;
 
 async function start() {
@@ -353,6 +358,9 @@ async function start() {
   await tentView.load();
   say('Fueling the ATV made in Blender…');
   await atvView.load();
+  avatars.afloat = (x, z) => controls.footing(x, z);
+  swimView = new SwimView({ scene, camera, controls, island, avatars, shadowed, compile, ui });
+  await swimView.load(net.look);
   avatars.riding = (id) => !!atvs.riddenBy(id);
   fireShadows = new FireShadows(renderer, fireView.stones, flora, () => [...[...avatars.figures.values()].map((f) => f.root), ...tentView.casters(), ...atvView.casters(), ...bigfootView.casters()], snagView);
   // plants and loose wood make way for a fire, and for a tent
@@ -405,7 +413,7 @@ function whereYouAre() {
 /** Back to where you were, as whereYouAre() put it; false if it makes no sense. */
 function standAt(me) {
   if (!me || ![me.x, me.y, me.z, me.yaw, me.pitch].every(Number.isFinite)) return false;
-  const y = me.mode === 'fly' ? me.y : Math.max(island.height(me.x, me.z), -0.9) + 1.7;
+  const y = me.mode === 'fly' ? me.y : controls.footing(me.x, me.z) + 1.7;
   controls.place(new THREE.Vector3(me.x, y, me.z), new THREE.Vector3(me.x, y, me.z - 1), me.mode === 'fly' ? 'fly' : 'walk');
   controls.yaw = me.yaw; controls.pitch = me.pitch;
   if (me.on === 'tent' && tents.mine && isUp(tents.mine)) tentHands.wake(tents.mine);
@@ -456,7 +464,7 @@ const minimap = new Minimap({ ui, pool, me: () => ({ x: camera.position.x, z: ca
 let avatars;
 const net = new Net({
   seed: SEED, key: playerKey, bigfoot,
-  self: () => { const p = camera.position; return rideHands?.self() ?? { x: p.x, y: p.y - controls.eye, z: p.z, yaw: controls.yaw, mode: controls.held ? 'tent' : controls.mode }; },
+  self: () => { const p = camera.position; return rideHands?.self() ?? { x: p.x, y: p.y - controls.eye, z: p.z, yaw: controls.yaw, mode: controls.held ? 'tent' : onFoot() }; },
   world: worldNow,
   setWorld: (w) => { if (!away) { if (started) saves.write(); away = { world: worldNow(), me: whereYouAre() }; } setWorld(w); },      // the first of these is on the way in: your own island is put by
   answer: (from, m) => { if (Object.hasOwn(parts, m?.in)) parts[m.in].answer(from, m.m); },
@@ -473,11 +481,13 @@ const net = new Net({
 });
 
 net.look = loadLook();
+/** Your jacket's color: the one the host gave you, in a game. */
+const myColor = () => net.players.get(net.myId)?.color ?? net.look.color;
 /** Your hiker: chosen on the title screen or with Y, kept here, and told to whoever you're playing with. */
-const hiker = hikerMenu(ui, { look: net.look, onChange: (look) => { saveLook(look); net.setLook(look); } });
+const hiker = hikerMenu(ui, { look: net.look, onChange: (look) => { saveLook(look); net.setLook(look); swimView?.wear({ ...look, color: myColor() }); } });
 net.onLook = (id) => {
   const p = net.players.get(id);
-  if (p?.me) hiker.granted(p.color); else avatars?.restyle(id, p);
+  if (p?.me) { hiker.granted(p.color); swimView?.wear({ ...net.look, color: p.color }); } else avatars?.restyle(id, p);
   net.onChange();
 };
 net.onJoined = (id, key) => tents.arrived(id, key);
@@ -512,7 +522,7 @@ net.onWelcome = ({ seed, near }) => {
   history.replaceState(null, '', location.pathname + (SEED !== 1701 ? `?seed=${SEED}` : ''));
   const a = Math.random() * Math.PI * 2;
   const x = near.x + Math.cos(a) * 3, z = near.z + Math.sin(a) * 3;
-  controls.place(new THREE.Vector3(x, Math.max(island.height(x, z), -0.9) + controls.eye, z), new THREE.Vector3(near.x, near.y + 1.6, near.z), 'walk');
+  controls.place(new THREE.Vector3(x, controls.footing(x, z) + controls.eye, z), new THREE.Vector3(near.x, near.y + 1.6, near.z), 'walk');
   rideHands?.bring(true);
   title.welcomed();
 };
@@ -685,6 +695,7 @@ ui.menu({
     body.classList.add('ui-columns');
     const part = (title, rows) => body.append(h('section', {}, h('h3', { class: 'ui-sub' }, title), keys(rows)));
     part('Getting about', [[['W', 'A', 'S', 'D'], 'Move'], [['Shift'], 'Walk'], [['Caps'], 'Swap run and walk'], [['R'], 'Keep running'], [['F'], 'Walk or fly'], [['Space', 'C'], 'Fly up or down'], [['Shift'], 'Fly faster']]);
+    part('In the water', [[['W'], 'Swim; you float once it’s deep enough'], [['Shift'], 'An easy breaststroke'], [['R'], 'Keep swimming']]);
     part('Gathering', [[['E'], 'Pick up; hold to keep going'], [['Q'], 'Drop one'], [['Shift', 'Q'], 'Drop the whole stack'], [['1–8'], 'Choose a slot'], [['Wheel'], 'Next slot'], [['I'], 'Open your pack']]);
     part('Dead trees', [[['E'], 'Chop; hold to keep going']]);
     part('Campfires', [[['B'], 'Choose a spot; again to stop'], [['E'], 'Build it there'], [['E'], 'At a fire: put wood on']]);
@@ -770,6 +781,7 @@ function frame(dt) {
   avatars.update(net.players, net.renderTime(), dt);
   if (started && net.role !== 'client') bigfoot.step(dt);
   if (started) ufo.step(dt, net.role !== 'client');
+  swimView.update(dt, time, net.players);
   bigfootView.update(camera, dt, bigfoot.where(net.role === 'client', net.renderTime()));
 
   const changing = weather.update(dt, camera, time);
@@ -829,7 +841,7 @@ function frame(dt) {
   if (fpsTime > 0.5) {
     const p = camera.position;
     hud.fps.textContent = `${Math.round(frames / fpsTime)} fps · ${terrain.drawn} tiles · ${flora.counts.near} trees near, ${flora.counts.far} far · ${flora.counts.grass} grass · ${flora.counts.brush} brush · ${flora.counts.tall} tall grass · ${terrain.loading} jobs waiting`;
-    hud.where.textContent = `${rideHands.on ? 'riding' : controls.mode}${controls.mode === 'walk' && controls.capsLock ? ' (Caps: W walks)' : ''}${controls.autoRun ? ' (auto-run)' : ''} · x ${p.x.toFixed(0)} z ${p.z.toFixed(0)} · ${p.y.toFixed(0)} m up · ${String(Math.floor(state.hour)).padStart(2, '0')}:${String(Math.floor((state.hour % 1) * 60)).padStart(2, '0')}`;
+    hud.where.textContent = `${rideHands.on ? 'riding' : controls.swimming ? 'swimming' : controls.mode}${controls.mode === 'walk' && controls.capsLock ? ' (Caps: W walks)' : ''}${controls.autoRun ? ' (auto-run)' : ''} · x ${p.x.toFixed(0)} z ${p.z.toFixed(0)} · ${p.y.toFixed(0)} m up · ${String(Math.floor(state.hour)).padStart(2, '0')}:${String(Math.floor((state.hour % 1) * 60)).padStart(2, '0')}`;
     frames = 0; fpsTime = 0;
   }
 }
@@ -876,4 +888,4 @@ function bench(n = 40) {
 function play(s) { for (let i = 0; i < s * 30; i++) { tick(1 / 30); frame(1 / 30); } }
 
 // for checking from the console
-Object.assign(window, { app: { bench, play, pace, shadowTurns, csm, lighting, renderer, scene, camera, composer, atmosPass, taa, controls, state, weather, island, net, ui, saves, minimap, pack, loose, fires, felling, tents, tentView, get tentHands() { return tentHands; }, atvs, atvView, bigfoot, bigfootView, ufo, ufoView, ufoPass, get rideHands() { return rideHands; }, Net, looseView, get snagView() { return snagView; }, get axe() { return axe; }, fireView, firePass, get fireShadows() { return fireShadows; }, get hands() { return hands; }, get avatars() { return avatars; }, get terrain() { return terrain; }, get flora() { return flora; }, get waterfalls() { return waterfalls; }, paint, setLook, goTo, HALF } });
+Object.assign(window, { app: { bench, play, pace, shadowTurns, csm, lighting, renderer, scene, camera, composer, atmosPass, taa, controls, state, weather, island, net, ui, saves, minimap, pack, loose, fires, felling, tents, tentView, get tentHands() { return tentHands; }, atvs, atvView, bigfoot, bigfootView, ufo, ufoView, ufoPass, get rideHands() { return rideHands; }, Net, looseView, get snagView() { return snagView; }, get axe() { return axe; }, get swimView() { return swimView; }, fireView, firePass, get fireShadows() { return fireShadows; }, get hands() { return hands; }, get avatars() { return avatars; }, get terrain() { return terrain; }, get flora() { return flora; }, get waterfalls() { return waterfalls; }, paint, setLook, goTo, HALF } });

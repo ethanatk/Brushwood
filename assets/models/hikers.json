@@ -54,6 +54,18 @@
     "ride": {
      "seconds": 4.0,
      "speed": 0
+    },
+    "tread": {
+     "seconds": 1.7,
+     "speed": 0
+    },
+    "breast": {
+     "seconds": 1.8,
+     "speed": 1.2
+    },
+    "swim": {
+     "seconds": 1.1333,
+     "speed": 2.1
     }
    }
   },
@@ -111,6 +123,18 @@
     "ride": {
      "seconds": 4.0,
      "speed": 0
+    },
+    "tread": {
+     "seconds": 1.7,
+     "speed": 0
+    },
+    "breast": {
+     "seconds": 1.8,
+     "speed": 1.2
+    },
+    "swim": {
+     "seconds": 1.1333,
+     "speed": 2.1
     }
    }
   },
@@ -168,6 +192,18 @@
     "ride": {
      "seconds": 4.0,
      "speed": 0
+    },
+    "tread": {
+     "seconds": 1.7,
+     "speed": 0
+    },
+    "breast": {
+     "seconds": 1.8,
+     "speed": 1.2
+    },
+    "swim": {
+     "seconds": 1.1333,
+     "speed": 2.1
     }
    }
   },
@@ -225,6 +261,18 @@
     "ride": {
      "seconds": 4.0,
      "speed": 0
+    },
+    "tread": {
+     "seconds": 1.7,
+     "speed": 0
+    },
+    "breast": {
+     "seconds": 1.8,
+     "speed": 1.2
+    },
+    "swim": {
+     "seconds": 1.1333,
+     "speed": 2.1
     }
    }
   }

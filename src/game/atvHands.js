@@ -2,7 +2,7 @@
 //   V brings yours to you · E at one that stands empty: get on; E again, once stopped: get off
 //   riding: W and S go, slow and back up · A and D steer · Space is the hand brake · R keeps going · the mouse looks about
 import * as THREE from 'three';
-import { Drive, TOP, lie } from './drive.js';
+import { Drive, TOP, lie, surface } from './drive.js';
 
 const REACH = 2.3;                      // m from your feet to its middle line
 const EYE = new THREE.Vector3(0, 1.58, 0.42);       // where your eyes are, on it (a little back, so that you see the bars)
@@ -36,7 +36,7 @@ export class AtvHands {
     if (this.controls.held) { if (this.on) this.ui.toast(WHY.on, { id: 'atv' }); return; }
     const c = this.camera.position, at = this.atvs.placeNear(c.x, c.z, this.controls.yaw);
     this.quiet = quiet;
-    if (at) { this.asked = true; this.atvs.bring(at); } else if (!quiet) this.ui.toast('No room for your ATV here. Try somewhere flatter and more open.', { id: 'atv', time: 3500 });
+    if (at) { this.asked = true; this.atvs.bring(at); } else if (!quiet) this.ui.toast(this.controls.swimming ? 'Your ATV can’t come to you out here. Swim to shore first.' : 'No room for your ATV here. Try somewhere flatter and more open.', { id: 'atv', time: 3500 });
   }
 
   // ------------------------------------------------------------ on and off
@@ -46,7 +46,7 @@ export class AtvHands {
     let best = null;
     for (const a of this.atvs.all.values()) {
       if (a.by || Math.hypot(a.x - c.x, a.z - c.z) > REACH + 1) continue;
-      const y = this.island.height(a.x, a.z), s = Math.sin(a.rot), k = Math.cos(a.rot);
+      const y = surface(this.island, a.x, a.z).y, s = Math.sin(a.rot), k = Math.cos(a.rot);
       const along = Math.min(Math.max((a.x - c.x) * s + (a.z - c.z) * k, -0.8), 0.8), x = a.x - s * along, z = a.z - k * along;      // the nearest of its middle line
       if (Math.hypot(x - c.x, z - c.z) > REACH || Math.abs(y - feet) > 1.6) continue;
       const off = Math.max(0, this.v.set(x - c.x, y + 0.75 - c.y, z - c.z).normalize().angleTo(look) - 0.12);
@@ -100,10 +100,10 @@ export class AtvHands {
 
   /** Where to stand, getting off: to the left if there's room, else another side. */
   beside(a) {
-    const { solids } = this.controls, s = Math.sin(a.rot), c = Math.cos(a.rot), y = lie(this.island, a.x, a.z, a.rot).y;
+    const { solids } = this.controls, s = Math.sin(a.rot), c = Math.cos(a.rot), on = lie(this.island, a.x, a.z, a.rot), far = on.depth > 0 ? 1.4 : 0.8;      // (afloat, it's a drop into the water)
     solids.gather(a.x, a.z);
     const spots = [[-1.1, 0.1], [1.1, 0.1], [0, 1.5], [0, -1.6]].map(([r, b]) => ({ x: a.x + c * r + s * b, z: a.z - s * r + c * b }));
-    return spots.find((p) => Math.abs(this.island.height(p.x, p.z) - y) < 0.8 && !solids.push({ ...p })) ?? spots[0];
+    return spots.find((p) => Math.abs(this.controls.footing(p.x, p.z) - on.y) < far && !solids.push({ ...p })) ?? spots[0];
   }
 
   /** Off at once, wherever we are. */
@@ -151,7 +151,7 @@ export class AtvHands {
 
     const u = ease(Math.min(this.t / MOUNT, 1)), f = this.from;
     if (this.to) {
-      const g = this.v.set(this.to.x, Math.max(this.island.height(this.to.x, this.to.z), -0.9) + 1.7, this.to.z);
+      const g = this.v.set(this.to.x, this.controls.footing(this.to.x, this.to.z) + 1.7, this.to.z);
       p.copy(f.p).lerp(g, u); p.y += 0.12 * Math.sin(Math.PI * u);
       tilt.slerp(this.q.identity(), u);
       if (u >= 1) this.freed();

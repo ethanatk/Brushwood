@@ -21,6 +21,23 @@ export const shoreUniforms = {
   uSurf: { value: 1 },        // how big the surf is (follows the sea's wave size)
 };
 
+// ---- the same water level as shoreLevel() below, for the game itself (someone swimming in it)
+const smooth = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
+const fract = (x) => x - Math.floor(x);
+const max2 = (a, b, k) => 0.5 * (a + b + Math.sqrt((a - b) * (a - b) + k * k));
+const profile = (f) => { const back = 1 - smooth(0, 0.66, f); return back * back + smooth(0.72, 1, f); };
+const edge = (tau, R) => { if (tau < 0.22) { const s = 1 - tau / 0.22; return -0.12 + (R + 0.12) * (1 - s * s); } return R - (R + 0.12) * ((tau - 0.22) / 0.78) ** 1.6; };
+/** The water's height (m above sea level) at (x, z), d deep (negative up the beach), at time t. Keep it in step with the shader's. */
+export function shoreLevel(x, z, d, t) {
+  const phase = (deep, T) => (t + Math.max(deep, 0) * 3.6) / T + 0.04 * Math.sin(x * 0.021 + 1.3 * Math.sin(z * 0.017));
+  const along = 0.78 + 0.14 * Math.sin(x * 0.047 + 0.9 * Math.sin(z * 0.031) + t * 0.03) + 0.08 * Math.sin(z * 0.083 - t * 0.05 + 1.5 * Math.sin(x * 0.061));
+  const A = 0.44 * shoreUniforms.uSurf.value * (0.8 + 0.2 * Math.sin(t * 0.085)) * along;
+  const H = -max2(-A, -Math.max(0.55 * d + 0.03, 0), 0.05);
+  const open = (1 - smooth(1.4, 4.5, d)) * H * (profile(fract(phase(d, 10.5))) - 0.385 + 0.45 * (profile(fract(phase(d, 7.4) + 0.37)) - 0.385));
+  const run = max2(edge(fract(phase(0, 10.5)), 0.75 * A), edge(fract(phase(0, 7.4) + 0.37), 0.34 * A), 0.03), over = run + d;
+  return max2(open, over < 0 ? run : -d + 0.045 * (1 - Math.exp(-over / 0.045)), 0.02);
+}
+
 export const SHORE_GLSL = /* glsl */ `
 uniform float uSurf;
 const float SHORE_T1 = 10.5, SHORE_T2 = 7.4;   // s between waves, for the two trains

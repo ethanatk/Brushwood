@@ -2,6 +2,7 @@
 
     blender -b --factory-startup -P blender/hikers.py                      all four
     blender -b --factory-startup -P blender/hikers.py -- a c               only some
+    blender -b --factory-startup -P blender/hikers.py -- moves             only their moves, put into the models already made (seconds)
     blender -b --factory-startup -P blender/hikers.py -- clay a            pictures of one, bare, in $HIKER_PREVIEW
     blender -b --factory-startup -P blender/hikers.py -- look a            pictures of one, dressed and coloured
 
@@ -1081,8 +1082,31 @@ def export(hid, ob, hats_, rig, lengths, J):
     return {"label": h["label"], "sex": h["sex"], "height": round(h["H"], 3),
             "hand": {"grip": game(grip), "across": game(F[:, 0]), "along": game(F[:, 1])},
             "eye": round(float(J["skull"][2] + EYE[2] * J["_hs"]), 3),
-            "clips": {n: {"seconds": round(t, 4), "speed": round(MV.GAITS[n]["v"] * MV.GAITS[n]["T"] * J["_k"] / t, 3) if n in MV.GAITS else 0}
-                      for n, t in lengths.items()}}
+            "clips": paces(lengths, J["_k"])}
+
+
+def paces(lengths, k):
+    """How long each clip is, and how fast it goes over the ground or through the water."""
+    speed = lambda n, t: MV.GAITS[n]["v"] * MV.GAITS[n]["T"] * k / t if n in MV.GAITS else MV.SWIMS[n]["v"] if n in MV.SWIMS else 0  # noqa: E731
+    return {n: {"seconds": round(t, 4), "speed": round(speed(n, t), 3)} for n, t in lengths.items()}
+
+
+def moves(hid):
+    """Work the clips out afresh on the bare skeleton, and put them into the finished model in place of its old ones."""
+    import graft
+    h = HIKERS[hid]
+    J, _ = joints(h)
+    J["_frames"] = {"hand" + t: hand(h, J, s)[1] for s, t in ((1, "R"), (-1, "L"))}
+    rig = MV.rig("hiker_" + hid, *(skeleton(h, J)[i] for i in (2, 0, 1)))
+    poser = MV.Poser({k: v for k, v in J.items() if k[0] != "_"}, CLAV(h), h["H"])
+    lengths = BM.animate(rig, poser)
+    tmp = os.path.join(bpy.app.tempdir, f"moves_{hid}.glb")
+    bpy.ops.export_scene.gltf(filepath=tmp, export_format="GLB", export_yup=True, export_animations=True, export_animation_mode="ACTIONS",
+                              export_force_sampling=True, export_def_bones=False)
+    path = os.path.join(C.MODEL_OUT, f"hiker_{hid}.glb")
+    graft.animations(tmp, path)
+    print(f"new moves in hiker_{hid}.glb,", os.path.getsize(path) // 1024, "KB")
+    return paces(lengths, poser.k)
 
 
 def poses(hid, ob, hats_, rig, lengths, J, out, hat=None):
@@ -1101,7 +1125,8 @@ def poses(hid, ob, hats_, rig, lengths, J, out, hat=None):
     H = HIKERS[hid]["H"]
     sc, cam = stage((420, 600), 16)
     sc.render.fps = MV.FPS
-    shots = (("idle", 0.15), ("walk", 0.12), ("jog", 0.12), ("run", 0.12), ("chop", 0.30), ("chop", MV.CHOP_AT), ("sit", 0.1), ("crawl", 0.25), ("ride", 0.1))
+    shots = (("idle", 0.15), ("walk", 0.12), ("jog", 0.12), ("run", 0.12), ("chop", 0.30), ("chop", MV.CHOP_AT), ("sit", 0.1), ("crawl", 0.25), ("ride", 0.1),
+             ("tread", 0.2), ("breast", 0.3), ("swim", 0.8))
     for clip, u in shots:
         rig.animation_data.action = bpy.data.actions[clip]
         sc.frame_set(round(u * lengths[clip] * MV.FPS))
@@ -1231,6 +1256,15 @@ if __name__ == "__main__":
             old.update(chopAt=round(MV.CHOP * MV.CHOP_AT, 3), skins=SKINS, hairs=HAIRS)
             with open(path, "w") as f:
                 json.dump(old, f, indent=1)
+        sys.exit()
+    if args and args[0] == "moves":
+        path = os.path.join(C.MODEL_OUT, "hikers.json")
+        info = json.load(open(path))
+        for hid in [a for a in args[1:] if a in HIKERS] or list(HIKERS):
+            C.reset()
+            info["hikers"][hid]["clips"] = moves(hid)
+        with open(path, "w") as f:
+            json.dump(info, f, indent=1)
         sys.exit()
     if args and args[0] == "look":
         ids = [a for a in args[1:] if a in HIKERS] or list(HIKERS)

@@ -1,5 +1,5 @@
 """How the hikers move: standing about, walking, jogging and running, chopping, sitting and crawling in a tent,
-and riding the ATV, worked out from where the feet and hands must be.
+riding the ATV, and swimming, worked out from where the feet and hands must be.
 
 The same scheme as bigfoot_moves.py: each gait says where the feet touch and lift, the legs are bent to reach
 (so a planted foot stays put) and the rest follows. A hiker stands up straight where Bigfoot stoops, takes
@@ -33,12 +33,30 @@ CHOP, CHOP_AT = 1.05, 0.46       # s for one stroke of the axe, and when in it t
 ATV_HIP = Vector((0, -0.22, 0.94))           # on the ATV, in its own frame (atv.py): the hips,
 ATV_HEEL = Vector((0.33, 0.005, 0.50))       # the heels on the footrests,
 ATV_GRIP = Vector((0.335, 0.215, 1.10))      # the right grip,
+SWIMS = {                       # v: m/s; T: s for a full stroke
+    "breast": dict(v=1.2, T=1.8),
+    "swim": dict(v=2.1, T=1.15),
+}
+TREAD = 1.7                     # s for one round of the hands and feet, treading water
+WATER = 1.36                    # m: how high the water's surface is over the figure's origin, swimming (SINK in src/game/swim.js)
 ATV_LEAN = -9                                # and the rider's lean (degrees, back)
 
 
 def smooth(a, b, x):
     t = min(max((x - a) / (b - a), 0), 1)
     return t * t * (3 - 2 * t)
+
+
+def through(keys, u):
+    """A smooth way through places at given moments of a round, [(u, (x, y, z))], and back to the first."""
+    n = len(keys)
+    at = lambda i: (keys[i % n][0] + i // n, Vector(keys[i % n][1]))  # noqa: E731
+    i = max((k for k in range(n) if keys[k][0] <= u), default=-1)
+    (t0, a), (t1, b), (t2, c), (t3, d) = (at(i + k) for k in (-1, 0, 1, 2))
+    h = t2 - t1
+    q = (u - t1) / h
+    m1, m2 = (c - a) / (t2 - t0) * h, (d - b) / (t3 - t1) * h
+    return b * (2 * q**3 - 3 * q**2 + 1) + m1 * (q**3 - 2 * q**2 + q) + c * (3 * q**2 - 2 * q**3) + m2 * (q**3 - q**2)
 
 
 def aim(d0, p0, d1, p1):
@@ -295,6 +313,107 @@ class Poser:
             self.reach(out, P, s, grip, Vector((0.7 * s, -0.4, -0.6)), hand=rot(Y, 90 * s) @ rot(X, -10), curl=85)
         return out, P - J["pelvis"]
 
+    # ---- in the water: its surface WATER above the origin
+
+    def afloat(self, out, Qp, neck):
+        """Pose the pelvis so that the neck comes to `neck`. Returns where the pelvis is."""
+        out["pelvis"] = Qp
+        return Vector(neck) - Qp @ (self.J["neck"] - self.J["pelvis"])
+
+    def kick(self, out, s, tag, P, Qp, ankle, pole, point=-40, turn=0):
+        """Bend one leg so its ankle gets to `ankle`, the knee toward `pole`: for legs that hang in the water.
+        point: degrees the foot is flexed (negative: toes pointed); turn: toes turned out."""
+        hip0, knee0, ank0 = (self.at(k, s) for k in ("hip", "knee", "ankle"))
+        a, f = (knee0 - hip0).length, (ank0 - knee0).length
+        H = P + Qp @ (hip0 - self.J["pelvis"])
+        to = ankle - H
+        self.worst = max(self.worst, to.length / (a + f))
+        D = min(to.length, (a + f) * 0.998)
+        u, pole = to.normalized(), Vector(pole)
+        v = (pole - u * pole.dot(u)).normalized()
+        al = math.acos(min(max((a * a + D * D - f * f) / (2 * a * D), -1), 1))
+        kn, an = H + (u * math.cos(al) + v * math.sin(al)) * a, H + u * D
+        Wt, Ws = aim(knee0 - hip0, Y, kn - H, v), aim(ank0 - knee0, Y, an - kn, v)
+        out["thigh" + tag] = Qp.inverted() @ Wt
+        out["shin" + tag] = Wt.inverted() @ Ws
+        out["foot" + tag] = rot(Z, -turn * s) @ rot(X, point)
+        out["toes" + tag] = rot(X, min(point, 0) * 0.3)
+
+    def palm(self, s, dip, roll=90, inward=0):
+        """A hand in the water. dip: the fingers straight down at 0, straight ahead at 90; roll: 90 turns the palm down
+        (or back, with the fingers down), 0 toward the middle; inward: degrees the fingers point in."""
+        return rot(Z, s * inward) @ rot(X, dip) @ rot(Z, s * roll) @ rot(Y, s * 38)
+
+    def tread(self, u):
+        """Upright, head out of the water: the hands sculling out and in, the feet going round in turn."""
+        J, out = self.J, {}
+        lean, L = 12, (J["ankle"] - J["hip"]).length
+        P = self.afloat(out, rot(Z, 2 * sin(u)) @ rot(X, -lean), (0, 0.05, WATER + 0.01 + 0.012 * sin(2 * u)))
+        Qp = out["pelvis"]
+        self.torso(out, rot(X, 2), rot(X, 1.5 * sin(2 * u)), rot(X, 4), rot(X, 5))
+        for s, tag in ((1, "R"), (-1, "L")):
+            w = u + (0 if s > 0 else 0.5)
+            hip = P + Qp @ (self.at("hip", s) - J["pelvis"])
+            ank = hip + Vector((s * (0.15 + 0.11 * cos(w)), -0.04 + 0.15 * sin(w), -L * (0.80 + 0.07 * cos(w - 0.2))))
+            self.kick(out, s, tag, P, Qp, ank, (0.55 * s, 1, 0.1), -18 - 18 * cos(w), 10)
+            out["clavicle" + tag] = rot(Z, s * SHOULDERS) @ rot(Y, -4 * s)
+            sw = sin(u + 0.02 * s)                                # out and in
+            palm = Vector((s * (0.36 + 0.15 * sw), 0.40 - 0.05 * sw, WATER - 0.13 - 0.03 * cos(2 * u)))
+            self.reach(out, P, s, palm, Vector((0.8 * s, -0.5, -0.6)), hand=self.palm(s, 82, 90 + 24 * cos(u), 24), curl=8)
+        return out, P - J["pelvis"]
+
+    def breast(self, u):
+        """Breaststroke, head up: the hands sweep out and in under the chin, shoot forward, and the legs whip
+        round and together behind them; then a glide."""
+        J, out = self.J, {}
+        L = (J["knee"] - J["hip"]).length + (J["ankle"] - J["knee"]).length
+        k = J["neck"].z / 1.48                                    # their size
+        up = smooth(0.12, 0.40, u) * (1 - smooth(0.44, 0.68, u))  # the shoulders rise as the hands come in
+        N = Vector((0, 0.26 - 0.03 * up, WATER - 0.045 + 0.075 * up))
+        P = self.afloat(out, rot(X, -76 + 15 * up), N)
+        Qp = out["pelvis"]
+        self.torso(out, rot(X, 4), rot(X, 5), rot(X, 34 - 7 * up), rot(X, 30 - 6 * up))
+        hand = through([(0.00, (0.07, 0.50, -0.05)), (0.08, (0.09, 0.50, -0.06)), (0.20, (0.31, 0.41, -0.10)), (0.32, (0.35, 0.18, -0.20)),
+                        (0.42, (0.13, 0.17, -0.21)), (0.54, (0.06, 0.34, -0.11)), (0.68, (0.07, 0.50, -0.05)), (0.86, (0.07, 0.51, -0.05))], u)
+        pull = smooth(0.08, 0.20, u) * (1 - smooth(0.36, 0.48, u))
+        foot = through([(0.00, (0.05, 0.97, 0)), (0.34, (0.05, 0.96, 0)), (0.52, (0.15, 0.46, 0.03)), (0.60, (0.30, 0.48, 0.03)),
+                        (0.70, (0.36, 0.74, 0)), (0.82, (0.10, 0.96, 0)), (0.90, (0.05, 0.97, 0))], u)
+        drawn = smooth(0.38, 0.54, u) * (1 - smooth(0.68, 0.84, u))
+        for s, tag in ((1, "R"), (-1, "L")):
+            hip = P + Qp @ (self.at("hip", s) - J["pelvis"])
+            ank = Vector((s * foot.x, hip.y - foot.y * L, hip.z - 0.05 + foot.z))
+            self.kick(out, s, tag, P, Qp, ank, (s * (0.12 + 0.9 * drawn), 0, -1), -52 + 66 * drawn, 45 * drawn)
+            out["clavicle" + tag] = rot(Z, s * SHOULDERS) @ rot(Y, -s * 9 * (1 - pull))
+            at = Vector((s * hand.x, N.y + hand.y * k, N.z + hand.z))
+            self.reach(out, P, s, at, Vector((s, -0.3 - 0.3 * (1 - pull), 0.25 - 0.9 * (1 - pull))),
+                       hand=self.palm(s, 86 - 46 * pull, 86 + 24 * smooth(0.02, 0.14, u) * (1 - smooth(0.18, 0.32, u)) - 40 * smooth(0.26, 0.38, u) * (1 - smooth(0.46, 0.60, u)), 4 + 18 * pull), curl=6)
+        return out, P - J["pelvis"]
+
+    def crawlstroke(self, u):
+        """Front crawl, looking where they're going: one arm pulls while the other comes over, the body rolling
+        with them; six beats of the legs to a round."""
+        J, out = self.J, {}
+        L = (J["knee"] - J["hip"]).length + (J["ankle"] - J["knee"]).length
+        k = J["neck"].z / 1.48
+        roll = -26 * cos(u - 0.80)                                # the shoulder of the arm coming over is up
+        N = Vector((0, 0.26, WATER - 0.005 + 0.010 * cos(2 * u)))
+        P = self.afloat(out, rot(Y, 0.6 * roll) @ rot(X, -80), N)
+        Qp = out["pelvis"]
+        self.torso(out, rot(Z, 0.2 * roll) @ rot(X, 3), rot(Z, 0.2 * roll) @ rot(X, 4), rot(Z, -0.5 * roll) @ rot(X, 34), rot(Z, -0.4 * roll) @ rot(X, 27))
+        for s, tag in ((1, "R"), (-1, "L")):
+            w = (u + (0 if s > 0 else 0.5)) % 1.0
+            hand = through([(0.00, (0.15, 0.49, -0.05)), (0.10, (0.15, 0.53, -0.13)), (0.27, (0.23, 0.33, -0.40)), (0.41, (0.13, -0.02, -0.47)),
+                            (0.54, (0.21, -0.36, -0.26)), (0.63, (0.28, -0.42, -0.02)), (0.77, (0.40, -0.08, 0.19)), (0.90, (0.26, 0.33, 0.13))], w)
+            over = smooth(0.52, 0.66, w) * (1 - smooth(0.92, 1.0, w))
+            out["clavicle" + tag] = rot(Z, s * SHOULDERS) @ rot(Y, -s * 14 * (0.5 + 0.5 * cos(w - 0.02)))
+            at = Vector((s * hand.x, N.y + hand.y * k, N.z + hand.z * k))
+            dip = through([(0.00, (76, 0, 0)), (0.27, (14, 0, 0)), (0.41, (-8, 0, 0)), (0.60, (-55, 0, 0)), (0.80, (18, 0, 0))], w).x      # the fingers: ahead at 90, straight down at 0
+            self.reach(out, P, s, at, Vector((s * (1 - 0.3 * over), -0.15, 0.45 + 0.75 * over)), hand=self.palm(s, dip, 84, 5), curl=8)
+            hip = P + Qp @ (self.at("hip", s) - J["pelvis"])
+            beat = sin(3 * u + (0 if s > 0 else 0.5))
+            self.kick(out, s, tag, P, Qp, Vector((s * 0.075, hip.y - 0.965 * L, WATER - 0.13 + 0.10 * beat)), (0.1 * s, 0, -1), -52 + 10 * cos(3 * u + (0 if s > 0 else 0.5)))
+        return out, P - J["pelvis"]
+
     def clips(self):
         yield "idle", 8 * FPS, self.idle
         for name, g in GAITS.items():
@@ -303,6 +422,9 @@ class Poser:
         yield "sit", 6 * FPS, self.sit
         yield "crawl", round(1.3 * FPS), self.crawl
         yield "ride", 4 * FPS, self.ride
+        yield "tread", round(TREAD * FPS), self.tread
+        yield "breast", round(SWIMS["breast"]["T"] * FPS), self.breast
+        yield "swim", round(SWIMS["swim"]["T"] * FPS), self.crawlstroke
 
 
 def rig(name, parents, heads, tails):
