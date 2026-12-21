@@ -18,7 +18,7 @@ import { nextAfter, nums, sound } from './save.js';
 export const BUILD = 5;                 // kindling to build and light a fire
 export const RELIGHT = 3;               // kindling to light a cold one
 export const MAX_FUEL = 24;
-export const HOURS_EACH = 1.5;          // in-game hours a stick's worth burns: a log lasts half a day
+export const HOURS_EACH = 1.5;          // in-game hours a stick's worth burns: a log lasts six (six minutes of play)
 export const RING = 0.95;               // m: the ring of stones, to its outside
 const APART = 5;                        // m between fires
 const LEVEL = 0.5;                      // m the ground may rise across the ring

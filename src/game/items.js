@@ -6,7 +6,7 @@
 //   models  its shapes on the ground: <model file>.glb, objects <id>_0, <id>_1 …
 export const ITEMS = {
   stick: { name: 'Stick', plural: 'Sticks', stack: 12, fuel: 1, kindling: true, looks: 2, about: 'Dry and easy to light. A handful will start a fire.' },
-  log: { name: 'Log', plural: 'Logs', stack: 3, fuel: 8, looks: 2, about: 'Heavy, and slow to catch, but it burns for hours.' },
+  log: { name: 'Log', plural: 'Logs', stack: 3, fuel: 4, looks: 2, about: 'Heavy, and slow to catch, but it burns for hours.' },
   driftwood: { name: 'Driftwood', plural: 'Driftwood', stack: 8, fuel: 2, kindling: true, looks: 2, about: 'Bleached by salt and sun. Burns fast and bright.' },
 };
 
