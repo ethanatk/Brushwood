@@ -71,6 +71,19 @@ dialog.ui-menu.ui-aside::backdrop { background: none; }
 .ui-button.main:hover { background: #f7bd80; }
 .ui-button.bare { border-color: transparent; background: none; }
 .ui-button.bare:hover { background: var(--ui-raised); }
+/* a big button for one of a few things: its picture, title, and a line or two about it */
+.ui-card {
+  display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto 1fr; column-gap: var(--ui-3); row-gap: 2px; align-items: start;
+  width: 100%; padding: var(--ui-2) var(--ui-3) var(--ui-2) var(--ui-2); box-sizing: border-box; text-align: left;
+  color: var(--ui-paper); background: var(--ui-raised); border: 1px solid var(--ui-line); border-radius: 3px; font: 400 var(--ui-m)/1.3 var(--ui-text); cursor: pointer;
+}
+.ui-card:hover { background: var(--ui-raised-2); }
+.ui-card:focus-visible { outline: 2px solid var(--ui-sun); outline-offset: 2px; }
+.ui-card:disabled { opacity: 0.55; cursor: default; }
+.ui-card > :not(.ui-card-art) { grid-column: 2; }
+.ui-card-art { grid-row: 1 / 4; display: block; width: 104px; height: 60px; color: var(--ui-paper); background: var(--ui-ground); border-radius: 2px; }
+.ui-card-art svg { display: block; width: 100%; height: 100%; }
+.ui-card-title { display: flex; align-items: center; justify-content: space-between; gap: var(--ui-2); font: 600 var(--ui-l)/1.15 var(--ui-display); font-stretch: 75%; letter-spacing: 0.06em; text-transform: uppercase; }
 .ui-button:disabled { opacity: 0.45; cursor: default; }
 .ui-wide { width: 100%; }
 

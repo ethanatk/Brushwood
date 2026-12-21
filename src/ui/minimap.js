@@ -36,6 +36,8 @@ const NEEDLE = new Path2D('M0 -18 C1.2 -10.5 4.4 -3.5 10.5 7.5 C7 5.6 3.6 5.4 1.
 const SHADE = new Path2D('M0 -18 C1.2 -10.5 4.4 -3.5 10.5 7.5 C7 5.6 3.6 5.4 1.6 7 C2.2 9.4 3.6 11 5.2 12 C2.8 12.3 1 13.6 0 16.5 Z');
 
 const QUAD = new Path2D('M-2.2 -6.5 H2.2 L3 -2 V3 L2.4 6.5 H-2.4 L-3 3 V-2 Z');        // an ATV from above, and its wheels
+const HULL = new Path2D('M0 -8.5 C3.2 -5.5 4.4 -1.5 4.4 2.5 L3.8 7 H-3.8 L-4.4 2.5 C-4.4 -1.5 -3.2 -5.5 0 -8.5 Z');       // a boat from above,
+const THWARTS = new Path2D('M-3.6 -1.5 H3.6 M-4 3.6 H4');                                                               // and its benches
 const WHEELS = new Path2D('M-6 -6 h3.4 v4.6 h-3.4 Z M2.6 -6 h3.4 v4.6 h-3.4 Z M-6 1.6 h3.4 v4.8 h-3.4 Z M2.6 1.6 h3.4 v4.8 h-3.4 Z');
 
 /** Each kind of thing as drawn, about 16 px across, round (0, 0). under: goes beneath the rest. */
@@ -65,6 +67,11 @@ const MARKS = {
     outline(c, ink, QUAD, m.mine ? ink.sun : ink.paper);
     c.fillStyle = ink.ink; c.fill(WHEELS);
     c.fillStyle = m.color; c.fill(QUAD); c.stroke(QUAD);
+  },
+  boat(c, ink, m) {                     // color; mine
+    outline(c, ink, HULL, m.mine ? ink.sun : ink.paper);
+    c.fillStyle = m.color; c.fill(HULL); c.stroke(HULL);
+    c.lineWidth = 1.3; c.strokeStyle = ink.ink; c.stroke(THWARTS);
   },
   player(c, ink, m) {                   // color
     c.beginPath(); c.arc(0, 0, 5, 0, 7);

@@ -123,10 +123,11 @@ export class AtvView {
 
   /** Every frame. night: 0 by day, 1 in the dark. */
   update(camera, dt, exposure, night) {
-    for (const id of this.rigs.keys()) if (!this.atvs.all.has(id)) this.remove(id);
+    for (const id of this.rigs.keys()) if (this.atvs.all.get(id)?.kind !== 'atv') this.remove(id);
     this.lit += ((night > 0.2 ? 1 : 0) - this.lit) * (1 - Math.exp(-dt * 6));
     const press = [], lamps = [], mine = this.mine();
     for (const a of this.atvs.all.values()) {
+      if (a.kind !== 'atv') continue;
       let r = this.rigs.get(a.id);
       const far = Math.hypot(a.x - camera.position.x, a.z - camera.position.z), fresh = !r;
       if (far > FAR) { if (r) { r.root.visible = false; r.last = null; } continue; }
@@ -200,6 +201,34 @@ export class AtvView {
     c.fillStyle = gear === 'R' ? '#ff7a4a' : '#8fc9a0'; c.fillText(gear, 166, 48);
     for (let k = 0; k < 20; k++) { c.fillStyle = k < (n / 60) * 20 ? (k > 15 ? '#ff7a4a' : '#ffd9a0') : '#28302c'; c.fillRect(14 + k * 11.5, 106, 8, 12); }
     this.face.needsUpdate = true;
+  }
+
+  /** A see-through one where yours would go, as it would lie there: at { x, z, rot }, or null for none; ok: it can go there. */
+  ghost(at, ok) {
+    const g = (this.shade ??= this.makeGhost());
+    g.root.visible = !!at;
+    if (!at) return;
+    const on = lie(this.island, at.x, at.z, at.rot), { axle, track, tire } = this.info;
+    g.root.position.set(at.x, on.y, at.z); g.root.rotation.set(on.pitch, at.rot, on.roll);
+    g.wheels.forEach((w, k) => w.position.set(w.side * track, tire + Math.min(Math.max(on.wheels[k], -0.1), 0.1), w.front ? -axle : axle));
+    g.material.color.set(ok ? 0x7a6a48 : 0x8a2014); g.material.emissive.copy(g.material.color).multiplyScalar(0.12);
+  }
+
+  makeGhost() {
+    const material = new THREE.MeshStandardMaterial({ roughness: 1, transparent: true, opacity: 0.4 }), root = new THREE.Group();
+    const part = (n) => { const o = this.proto.getObjectByName(n).clone(true); o.traverse((q) => { if (q.isMesh) { q.material = material; q.castShadow = false; } }); return o; };
+    root.rotation.order = 'YXZ';
+    root.add(part('chassis'), part('bars'));
+    const wheels = [0, 1, 2, 3].map((k) => {
+      const post = new THREE.Group(), w = part('wheel');
+      w.position.set(0, 0, 0);
+      if (k % 2 === 0) w.rotation.y = Math.PI;
+      post.add(w); root.add(post);
+      return Object.assign(post, { side: k % 2 ? 1 : -1, front: k < 2 });
+    });
+    root.visible = false;
+    this.scene.add(root);
+    return { root, wheels, material };
   }
 
   /** Those near enough to throw a shadow from a fire. */

@@ -9,7 +9,7 @@ import { Loose } from '../src/game/loose.js';
 import { Fires } from '../src/game/fires.js';
 import { Felling } from '../src/game/felling.js';
 import { STEPS, Tents, isUp } from '../src/game/tents.js';
-import { Atvs } from '../src/game/atvs.js';
+import { Vehicles } from '../src/game/vehicles.js';
 import { Pack } from '../src/game/pack.js';
 import { Save } from '../src/game/save.js';
 
@@ -26,8 +26,8 @@ function game() {
   const tents = new Tents({ island: isl, net: line('tents'), me: () => 'host', fires: () => fires.all.values(), nameOf: (id) => g.names[id], keyOf: (id) => g.keys[id] ?? null });
   const fires = new Fires({ island: isl, pack: g.pack, people, net: line('fires'), spill: () => {} });
   const trees = new Felling({ island: isl, people, net: line('trees'), fires: () => [], lay: (item, x, z, rot) => loose.answer('host', { t: 'drop', item, n: 1, x, z, rot }) });
-  const atvs = new Atvs({ island: isl, net: line('atvs'), me: () => 'host', nameOf: (id) => g.names[id], here: (id) => id in g.names, riderAt: () => null, others: () => [] });
-  g.parts = { ground: loose, fires, trees, tents, atvs };
+  const vehicles = new Vehicles({ island: isl, net: line('vehicles'), me: () => 'host', nameOf: (id) => g.names[id], here: (id) => id in g.names, driverAt: () => null, others: () => [] });
+  g.parts = { ground: loose, fires, trees, tents, vehicles };
   g.run = (days) => { for (let s = 0; s < days * DAY * 60; s += 1) for (const p of Object.values(g.parts)) p.update(1, DAY, true); };
   g.save = () => JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(g.parts).map(([k, p]) => [k, p.save()]))));
   g.load = (s) => { for (const [k, p] of Object.entries(g.parts)) p.load(s[k]); return g; };
@@ -58,12 +58,13 @@ g.parts.tents.answer('host', { t: 'door', id: 't1', open: true });
 g.parts.fires.answer('host', { t: 'build', x: spots[2][0], z: spots[2][1], rot: 0, wood: [{ item: 'stick', n: 12 }] });
 g.parts.fires.answer('host', { t: 'build', x: spots[3][0], z: spots[3][1], rot: 0, wood: [{ item: 'stick', n: 5 }] });
 g.run(0.5);                             // the small one burns out
-for (const who of ['host', 'p1']) for (const [x, z] of spots.slice(4)) { if ([...g.parts.atvs.all.values()].some((a) => a.owner === who)) break; g.parts.atvs.answer(who, { t: 'bring', x, z, rot: 0 }); }
+for (const who of ['host', 'p1']) for (const [x, z] of spots.slice(4)) { if ([...g.parts.vehicles.all.values()].some((a) => a.owner === who)) break; g.parts.vehicles.answer(who, { t: 'bring', kind: 'atv', x, z, rot: 0 }); }
+for (let k = 0; !g.parts.vehicles.mine('boat'); k++) g.parts.vehicles.answer('host', { t: 'bring', kind: 'boat', x: (isl.hash(k, 1, 92) - 0.5) * 7000, z: (isl.hash(k, 2, 92) - 0.5) * 7000, rot: 0.3 });
 g.parts.ground.answer('host', { t: 'drop', item: 'log', n: 2, x: spots[5][0], z: spots[5][1], rot: 0.4 });
 chop(snags[0], 2); chop(snags[1], SNAGS[snagNamed(isl, snags[1]).look].chops);      // the second is falling now
 g.pack.add('log', 4); g.pack.select(2);
 const fires = [...g.parts.fires.all.values()];
-assert(fires.length === 2 && fires[0].lit && !fires[1].lit && g.parts.trees.landing.length === 1 && g.parts.tents.all.size === 2 && g.parts.atvs.all.size === 2);
+assert(fires.length === 2 && fires[0].lit && !fires[1].lit && g.parts.trees.landing.length === 1 && g.parts.tents.all.size === 2 && g.parts.vehicles.all.size === 3);
 
 // save, and load into a fresh game
 const s = g.save(), b = game().load(s);
@@ -71,11 +72,11 @@ b.pack.load(JSON.parse(JSON.stringify(g.pack.save())));
 assert.deepEqual(b.pack.slots, g.pack.slots); assert.equal(b.pack.selected, 2);
 const again = b.save();
 again.ground.gone.forEach(([, age], k) => assert(Math.abs(age - s.ground.gone[k][1]) < 0.002));
-assert.deepEqual({ ...again, atvs: 0 }, { ...s, atvs: 0 });
+assert.deepEqual(again, s);
 assert(isUp(b.parts.tents.all.get('t1')) && b.parts.tents.mine.id === 't1' && b.parts.tents.mine.open);
 assert.equal(b.parts.tents.all.get('t2').owner, null); assert.equal(b.parts.tents.all.get('t2').name, 'Bo');
-assert(b.parts.atvs.all.size === 1 && b.parts.atvs.mine);
-console.log(`${s.ground.gone.length} pieces taken, ${s.ground.drops.length} dropped, ${s.fires.length} fires, ${s.trees.down.length + s.trees.cuts.length} trees, ${s.tents.length} tents: back as they were`);
+assert(b.parts.vehicles.all.size === 2 && b.parts.vehicles.mine('atv') && b.parts.vehicles.mine('boat').crew.length === 2);
+console.log(`${s.ground.gone.length} pieces taken, ${s.ground.drops.length} dropped, ${s.fires.length} fires, ${s.trees.down.length + s.trees.cuts.length} trees, ${s.tents.length} tents, ${s.vehicles.length} vehicles: back as they were`);
 
 // a friend comes back to their tent; a new one gets its own name
 b.parts.tents.arrived('p1', 'k-bo'); assert.equal(b.parts.tents.all.get('t2').owner, 'p1');
@@ -91,9 +92,9 @@ b.run(0.6); assert.equal(b.parts.ground.gone.size, 3, 'the first three were take
 b.run(1.1); assert.equal(b.parts.ground.gone.size, 0);
 
 // nonsense does no harm
-const bad = { ground: { gone: [['x', 1], ['1,1', null], 7, null], drops: [{ id: 'd1', item: '__proto__', n: 1, x: 0, z: 0, rot: 0 }, { id: 'd2', item: 'log', n: 99, x: 0, z: 0, rot: 0 }, null] }, fires: [{ id: 'f1' }, null, 3], trees: { cuts: [['0,0', 1, 1, 1], null], down: 'no', landing: ['1,1'] }, tents: [{ id: 't1', x: 0, z: 0, rot: 0, color: 'red', got: [] }, {}], atvs: [{ id: 'a1', x: null }] };
+const bad = { ground: { gone: [['x', 1], ['1,1', null], 7, null], drops: [{ id: 'd1', item: '__proto__', n: 1, x: 0, z: 0, rot: 0 }, { id: 'd2', item: 'log', n: 99, x: 0, z: 0, rot: 0 }, null] }, fires: [{ id: 'f1' }, null, 3], trees: { cuts: [['0,0', 1, 1, 1], null], down: 'no', landing: ['1,1'] }, tents: [{ id: 't1', x: 0, z: 0, rot: 0, color: 'red', got: [] }, {}], vehicles: [{ id: 'a1', x: null }, { id: 'a2', kind: 'plane', x: 0, z: 0, rot: 0 }] };
 const c = game().load(bad);
-assert.deepEqual([c.parts.ground.gone.size, c.parts.ground.drops.size, c.parts.fires.all.size, c.parts.trees.cuts.size, c.parts.trees.down.size, c.parts.trees.landing.length, c.parts.tents.all.size, c.parts.atvs.all.size], [0, 1, 0, 0, 0, 0, 0, 0]);
+assert.deepEqual([c.parts.ground.gone.size, c.parts.ground.drops.size, c.parts.fires.all.size, c.parts.trees.cuts.size, c.parts.trees.down.size, c.parts.trees.landing.length, c.parts.tents.all.size, c.parts.vehicles.all.size], [0, 1, 0, 0, 0, 0, 0, 0]);
 assert.equal(c.parts.ground.drops.get('d2').n, 3); c.run(0.1);
 const p = new Pack(); p.load({ slots: [{ item: 'gold', n: 1 }, { item: 'stick', n: -2 }, { item: 'stick', n: 5 }], selected: 'x' });
 assert.deepEqual(p.slots, [null, null, { item: 'stick', n: 5 }, null, null, null, null, null]); p.load(null); p.load({});

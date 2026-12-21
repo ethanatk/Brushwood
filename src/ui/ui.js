@@ -17,7 +17,7 @@
 //   ui.dock({ el, key, … })   a side panel that leaves the game running
 //   ui.toast(text, { icon })  a line that comes and goes
 //   ui.prompt.show({ … })     what a key would do to the thing you're looking at
-//   h, button, key, keys, meter, swatches, choice, check, range, SlotGrid   the parts
+//   h, button, card, key, keys, meter, swatches, choice, check, range, SlotGrid   the parts
 //
 // A menu may also have   aside: true   to stand at the side and leave the view clear, for things you
 // want to watch change; and   gate: () => bool   asked before its key opens it.
@@ -45,6 +45,15 @@ export const keys = (rows) => h('dl', { class: 'ui-keys' }, ...rows.flatMap(([na
 /** main: the thing this screen is for. bare: no box. shortcut: a key shown inside it. */
 export function button(text, onclick, { main, bare, wide, shortcut, label } = {}) {
   return h('button', { type: 'button', class: ['ui-button', main && 'main', bare && 'bare', wide && 'ui-wide'].filter(Boolean).join(' '), 'aria-label': label, onclick }, text, shortcut && key(shortcut));
+}
+
+/** One of a few things to pick, as a big button: a picture (an element, or none) beside its title, with a line or two under it.
+ *  shortcut: a key shown by the title. Returns { el, say(text, note) } to change the lines. */
+export function card({ title, text = '', note = '', art = null, shortcut, onclick }) {
+  const line = h('span', { class: 'ui-dim' }, text), more = h('span', { class: 'ui-dim ui-small' }, note);
+  const el = h('button', { type: 'button', class: 'ui-card', onclick },
+    art && h('span', { class: 'ui-card-art', 'aria-hidden': 'true' }, art), h('span', { class: 'ui-card-title' }, title, shortcut && key(shortcut)), line, more);
+  return { el, say: (t, n = '') => { line.textContent = t; more.textContent = n; } };
 }
 
 /** How much of something, as pips out of max. */

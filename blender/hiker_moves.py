@@ -1,5 +1,5 @@
 """How the hikers move: standing about, walking, jogging and running, chopping, sitting and crawling in a tent,
-riding the ATV, swimming, in the air and climbing rock, worked out from where the feet and hands must be.
+riding the ATV, sitting in the boat, swimming, in the air and climbing rock, worked out from where the feet and hands must be.
 
 The same scheme as bigfoot_moves.py: each gait says where the feet touch and lift, the legs are bent to reach
 (so a planted foot stays put) and the rest follows. A hiker stands up straight where Bigfoot stoops, takes
@@ -33,6 +33,9 @@ CHOP, CHOP_AT = 1.05, 0.46       # s for one stroke of the axe, and when in it t
 ATV_HIP = Vector((0, -0.22, 0.94))           # on the ATV, in its own frame (atv.py): the hips,
 ATV_HEEL = Vector((0.33, 0.005, 0.50))       # the heels on the footrests,
 ATV_GRIP = Vector((0.335, 0.215, 1.10))      # the right grip,
+# in the boat (boat.py), from the sole under the hips: the hips on a bench, and the tiller's grip for the one at the helm
+BOAT_HIP = 0.41
+BOAT_TILLER = Vector((0.30, 0.14, 0.685))
 SWIMS = {                       # v: m/s; T: s for a full stroke
     "breast": dict(v=1.2, T=1.8),
     "swim": dict(v=2.1, T=1.15),
@@ -327,6 +330,32 @@ class Poser:
             self.reach(out, P, s, grip, Vector((0.7 * s, -0.4, -0.6)), hand=rot(Y, 90 * s) @ rot(X, -10), curl=85)
         return out, P - J["pelvis"]
 
+    def bench(self, u, helm=False):
+        """Sitting on a bench in the boat, feet on the sole, hands on the thighs, looking about; at the helm, the right
+        hand on the tiller and the eyes ahead."""
+        J, out = self.J, {}
+        br = sin(u * 2)
+        hip0 = (J["hip"] - J["pelvis"]) * Vector((0, 1, 1))
+        P = Vector((0, 0, BOAT_HIP)) - hip0 + Vector((0, 0, 0.003 * br))
+        Qp = rot(X, 8)
+        out["pelvis"] = Qp
+        for s, tag in ((1, "R"), (-1, "L")):
+            heel = Vector((0.15 * s, 0.38 + (0.05 if s < 0 else 0), 0.0))
+            ank = heel + (self.at("ankle", s) - self.at("heel", s)) * Vector((0, 1, 1))
+            self.leg(out, s, tag, P, Qp, ank, rot(Z, -10 * s), 12)
+        if helm:
+            look = 8 * (smooth(0.2, 0.35, u) - smooth(0.55, 0.7, u))
+        else:
+            look = 26 * (smooth(0.12, 0.22, u) - smooth(0.40, 0.50, u)) - 22 * (smooth(0.58, 0.68, u) - smooth(0.85, 0.95, u))
+        self.torso(out, rot(X, -8 + 0.4 * br), rot(X, -5 + 1.0 * br), rot(Z, look * 0.35) @ rot(X, 6), rot(Z, look * 0.65) @ rot(X, 4 - 0.8 * br))
+        for s, tag in ((1, "R"), (-1, "L")):
+            out["clavicle" + tag] = rot(Z, s * (SHOULDERS + 2)) @ rot(Y, s * (1 - br))
+            if helm and s > 0:
+                self.reach(out, P, s, BOAT_TILLER, Vector((0.7, -0.5, -0.5)), curl=85)
+            else:
+                self.arm(out, s, tag, 20, 50 + 2 * br, apart=8, turn=25, wrist=10, curl=35)
+        return out, P - J["pelvis"]
+
     def leap(self, u):
         """In the air, from leaving the ground (u = 0) over the top (0.5) to reaching down to land (1): the knees
         drawn up and the arms swung forward and up, then out for balance as the feet go down."""
@@ -498,6 +527,8 @@ class Poser:
         yield "swim", round(SWIMS["swim"]["T"] * FPS), self.crawlstroke
         yield "jump", round(JUMP * FPS), self.leap
         yield "climb", round(CLIMB["T"] * FPS), self.climb
+        yield "bench", 8 * FPS, self.bench
+        yield "helm", 6 * FPS, lambda u: self.bench(u, helm=True)
 
 
 def rig(name, parents, heads, tails):

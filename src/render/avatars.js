@@ -20,7 +20,7 @@ export class Avatars {
     this.kit = new HikerKit(shadowed);
     this.figures = new Map();   // player id → { root, fig, look, tag, last, speed, wait }
     this.tags = document.getElementById('tags');
-    this.riding = () => false;  // (id): on an ATV, which carries their figure (atvView.js, seat)
+    this.riding = () => null;   // (id): on an ATV or in a boat, which carries their figure (atvView.js, boatView.js): how they sit ('atv', 'helm' or 'bench'), or null
     this.afloat = null;         // (x, z): how high someone's feet are, swimming there: the waves are each player's own
     this.ground = null;         // (x, z): how high the ground is there
     this.axe = null;            // the axe they chop with (main.js)
@@ -57,7 +57,7 @@ export class Avatars {
     });
   }
 
-  /** The figure of someone riding, for their ATV to carry (null until it has loaded). */
+  /** The figure of someone riding, for their ATV or boat to carry (null until it has loaded). */
   seat(id) { return this.figures.get(id)?.fig?.root ?? null; }
 
   /** A player has changed how they look. */
@@ -121,7 +121,7 @@ export class Avatars {
       if (f.fig) {                                          // far off, a few updates a second is plenty
         f.wait += dt;
         const climbing = mode === 'climb' && !riding, speed = climbing ? Math.hypot(f.speed, f.vy) * (f.vy < -0.05 ? -1 : 1) : f.speed;     // climbing: along the rock, and which way
-        if (d < NEAR || f.wait > 0.12 + Math.min(d / 2000, 0.2)) { f.fig.update(f.wait, speed, climbing ? 'climb' : riding ? 'atv' : mode, null, air); f.wait = 0; }
+        if (d < NEAR || f.wait > 0.12 + Math.min(d / 2000, 0.2)) { f.fig.update(f.wait, speed, climbing ? 'climb' : riding || mode, null, air); f.wait = 0; }
       }
       // the name, over their head
       v.set(s.x, f.root.position.y + (tent ? 1.35 : (f.fig?.info.height ?? 1.8) + 0.3), s.z);

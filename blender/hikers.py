@@ -1128,11 +1128,11 @@ def poses(hid, ob, hats_, rig, lengths, J, out, hat=None):
     sc.render.fps = MV.FPS
     shots = (("idle", 0.15), ("walk", 0.12), ("jog", 0.12), ("run", 0.12), ("chop", 0.30), ("chop", MV.CHOP_AT), ("sit", 0.1), ("crawl", 0.25), ("ride", 0.1),
              ("tread", 0.2), ("breast", 0.3), ("swim", 0.8), ("jump", 0.0), ("jump", 0.5), ("jump", 0.97),
-             ("climb", 0.0), ("climb", 0.31), ("climb", 0.5), ("climb", 0.81))
+             ("climb", 0.0), ("climb", 0.31), ("climb", 0.5), ("climb", 0.81), ("bench", 0.18), ("helm", 0.1))
     only = os.environ.get("HIKER_SHOTS")                     # e.g. climb: only that clip's pictures
     wall = None
     for clip, u in shots:
-        if only and clip != only:
+        if only and clip not in only.split(","):
             continue
         rig.animation_data.action = bpy.data.actions[clip]
         sc.frame_set(round(u * lengths[clip] * MV.FPS))

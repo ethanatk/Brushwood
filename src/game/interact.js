@@ -1,6 +1,6 @@
 // The player's hands: which thing they're looking at, and the keys that use it.
 //   E pick up (hold to keep gathering), chop (hold to keep swinging: axe.js), or feed the fire · B build a fire (fireHands.js)
-//   · T lay out a tent, or its menu (tentHands.js) · E at an ATV: ride it; V brings yours (atvHands.js)
+//   · T lay out a tent, or its menu (tentHands.js) · E at an ATV or a boat: ride it; V puts yours somewhere (rides.js)
 //   · Q drop one (Shift: the whole stack) · 1–8 or the wheel choose a slot
 import * as THREE from 'three';
 import { ITEMS, icon, label } from './items.js';
@@ -24,19 +24,21 @@ export class Interact {
     addEventListener('keydown', (e) => {
       if (typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
       if (['KeyE', 'KeyQ', 'KeyB'].includes(e.code) && this.waiting()) return;
-      if (ride.on) { if (e.code === 'KeyE' && !ui.busy) ride.use(e.repeat); return; }        // both hands on the bars
+      if (ride.on) { if (e.code === 'KeyE' && !ui.busy) ride.use(e.repeat); return; }        // both hands on the bars, or the tiller
+      if (ride.placing && e.code === 'KeyE' && !ui.busy) { ride.use(e.repeat); return; }
       if (e.code === 'KeyQ' && !e.repeat) this.drop(pack.selected, e.shiftKey ? Infinity : 1);
       if (ui.busy) return;
       if (controls.climbing && (e.code === 'KeyB' || e.code === 'KeyE')) { if (!e.repeat) ui.toast('Not while you’re climbing.', { id: 'climb' }); return; }        // both hands are on the rock
-      if (controls.swimming && (e.code === 'KeyB' || (e.code === 'KeyE' && !this.ride.target))) { if (e.code === 'KeyB' && !e.repeat) ui.toast('Not while you’re swimming.', { id: 'swim' }); return; }        // both hands are busy
+      if (controls.swimming && (e.code === 'KeyB' || (e.code === 'KeyE' && !this.ride.target && !this.ride.placing))) { if (e.code === 'KeyB' && !e.repeat) ui.toast('Not while you’re swimming.', { id: 'swim' }); return; }        // both hands are busy
       if (e.code === 'KeyE' && !tent.use(e.repeat) && !ride.use(e.repeat) && !(e.repeat ? fire.target || fire.placing : fire.use())) {
         if (axe.target) axe.swing(); else this.take();
       }
-      if (e.code === 'KeyB' && !e.repeat && !tent.inside) { tent.stop(); fire.toggle(); }
+      if (e.code === 'KeyB' && !e.repeat && !tent.inside) { tent.stop(); ride.stop(); fire.toggle(); }
       const d = /^Digit([1-9])$/.exec(e.code);
       if (d && d[1] <= pack.slots.length) pack.select(d[1] - 1);
     });
-    canvas.addEventListener('wheel', (e) => { if (document.pointerLockElement === canvas) pack.select(pack.selected + Math.sign(e.deltaY)); }, { passive: true });
+    canvas.addEventListener('wheel', (e) => { if (document.pointerLockElement !== canvas) return; if (ride.placing) ride.turn(Math.sign(e.deltaY)); else pack.select(pack.selected + Math.sign(e.deltaY)); }, { passive: true });
+    ride.onBegin = () => { tent.stop(); if (fire.placing) fire.stop(); };
   }
 
   take() {
@@ -95,6 +97,7 @@ export class Interact {
     this.camera.getWorldDirection(this.look);
     this.tent.update(this.look);
     if (this.tent.placing && this.fire.placing) this.fire.stop();
+    if (this.ride.placing && (this.tent.placing || this.fire.placing)) this.ride.stop();      // (begun after it)
     if (this.ride.on) { this.tent.stop(); if (this.fire.placing) this.fire.stop(); }
     if (this.ui.busy || this.tent.placing || this.tent.inside || this.ride.on) {
       this.target = this.ride.target = this.fire.target = this.axe.target = this.tent.target = null;
@@ -102,21 +105,30 @@ export class Interact {
       if (!this.ui.busy) { if (this.ride.on) this.sayRide(); else this.sayTent(); }
       return;
     }
+    if (this.ride.placing && !this.controls.climbing) {       // choosing where yours goes
+      this.target = this.ride.target = this.fire.target = this.axe.target = this.tent.target = null;
+      this.view.light(null);
+      this.ride.aim(this.look);
+      const p = this.ride.sayPlacing();
+      if (p) this.say(p.at, p.y, p.what); else this.ui.prompt.hide();
+      return;
+    }
     if (this.controls.climbing) {                            // both hands are on the rock: nothing can be got at
       this.target = this.ride.target = this.fire.target = this.axe.target = this.tent.target = null;
       this.view.light(null);
       if (this.tent.placing) this.tent.stop();
       if (this.fire.placing) this.fire.stop();
+      this.ride.stop();
       this.ui.prompt.hide();
       return;
     }
-    if (this.controls.swimming) {                            // only an ATV can be got at, to climb on
+    if (this.controls.swimming) {                            // only an ATV or a boat can be got at, to climb on or into
       this.target = this.fire.target = this.axe.target = this.tent.target = null;
       this.view.light(null);
       if (this.tent.placing) { this.tent.stop(); this.ui.toast('Not while you’re swimming.', { id: 'swim' }); }
       if (this.fire.placing) this.fire.stop();
       const r = (this.ride.target = this.ride.find(this.look));
-      if (r) this.say(r.atv, r.y + 1.35, this.ride.says(r)); else this.ui.prompt.hide();
+      if (r) this.say(r.at, r.y + 1.35, this.ride.says(r)); else this.ui.prompt.hide();
       return;
     }
     this.fire.update(this.look);
@@ -128,7 +140,7 @@ export class Interact {
       return;
     }
     const t = (this.target = this.find());
-    if (this.ride.target) { const { atv, y } = this.ride.target; this.view.light(null); this.say(atv, y + 1.35, this.ride.says(this.ride.target)); return; }
+    if (this.ride.target) { const { at, y } = this.ride.target; this.view.light(null); this.say(at, y + 1.35, this.ride.says(this.ride.target)); return; }
     if (this.tent.target) { const { at, door } = this.tent.target; this.view.light(null); this.say({ x: at[0], z: at[2] }, at[1] + (door ? 0.25 : 0.4), this.tent.says(this.tent.target)); return; }
     if (this.fire.target) { this.view.light(null); this.sayFire(this.fire.target); return; }
     if (this.axe.target) { const s = this.axe.target; this.view.light(null); this.say(s, this.axe.high(s), this.axe.says(s)); return; }
@@ -147,7 +159,7 @@ export class Interact {
     else { const o = this.tent.inside, w = this.tent.tents.frame(o).toWorld(0, 0.35, 1.0); this.say({ x: w[0], z: w[2] }, w[1], { k: 'E', text: 'Crawl out' }); }
   }
 
-  /** On an ATV: how to get off, over the foot of the screen. */
+  /** On an ATV or in a boat: how to get off or out, over the foot of the screen. */
   sayRide() {
     const what = this.ride.saying();
     if (what) this.ui.prompt.show({ ...what, x: innerWidth / 2, y: innerHeight * 0.62 }); else this.ui.prompt.hide();

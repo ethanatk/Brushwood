@@ -15,7 +15,7 @@ export { COLORS };
 // networks need a TURN relay as well; that needs an account somewhere, so it isn't set up yet.
 const ICE = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }];
 const SEND_HZ = 15;
-const MODES = { walk: 0, fly: 1, tent: 2, atv: 3, swim: 4, climb: 5 };      // how someone is getting about
+const MODES = { walk: 0, fly: 1, tent: 2, atv: 3, swim: 4, climb: 5, boat: 6, aboard: 7 };      // how someone is getting about (boat: at its helm; aboard: on its bench)
 /** The name of a way of getting about, from its number in a track. */
 export const modeName = (n) => Object.keys(MODES).find((k) => MODES[k] === n) ?? 'walk';
 const DELAY = 0.15;             // s: others are drawn this far in the past, so there's always a next snapshot

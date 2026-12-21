@@ -18,7 +18,7 @@ import { inks } from '../look.js';
 
 const GAITS = ['walk', 'jog', 'run'];
 const STROKES = ['breast', 'swim'];
-const LOOPS = ['idle', ...GAITS, 'sit', 'crawl', 'ride', 'tread', ...STROKES, 'jump', 'climb'];
+const LOOPS = ['idle', ...GAITS, 'sit', 'crawl', 'ride', 'helm', 'bench', 'tread', ...STROKES, 'jump', 'climb'];
 const BLEND = 7;                 // 1/s: how fast one way of moving gives way to another
 const SPRING = 16;               // 1/s: and how fast leaving the ground and coming down are
 const CRAWL = 0.4;               // m/s a crawl is drawn at, at its own pace
@@ -130,12 +130,13 @@ export class Figure {
     tool.visible = false;
   }
 
-  /** Every frame. speed: m/s over the ground (climbing: along the rock, less than 0 going down it); mode: walk, fly, tent, atv, swim or climb; stroke: how far through one they are (0..1), if it's kept elsewhere;
+  /** Every frame. speed: m/s over the ground (climbing: along the rock, less than 0 going down it); mode: walk, fly, tent, atv, helm, bench, swim or climb; stroke: how far through one they are (0..1), if it's kept elsewhere;
    *  air: in the air on foot, how far through a jump they look (0..1, game/jump.js leapPose), else null. */
   update(dt, speed = 0, mode = 'walk', stroke = null, air = null) {
     const clips = this.info.clips, want = Object.fromEntries(LOOPS.map((n) => [n, 0]));
     if (mode === 'tent') want[speed > 0.25 ? 'crawl' : 'sit'] = 1;
     else if (mode === 'atv') want.ride = 1;
+    else if (mode === 'helm' || mode === 'bench') want[mode] = 1;          // in a boat: at the tiller, or on a bench
     else if (mode === 'climb') want.climb = 1;
     else if (mode === 'swim') want[speed < 0.5 ? 'tread' : speed < (clips.breast.speed + clips.swim.speed) / 2 ? 'breast' : 'swim'] = 1;
     else if (air !== null && mode === 'walk') want.jump = 1;

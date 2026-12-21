@@ -74,6 +74,14 @@
     "climb": {
      "seconds": 0.9,
      "speed": 0.683
+    },
+    "bench": {
+     "seconds": 8.0,
+     "speed": 0
+    },
+    "helm": {
+     "seconds": 6.0,
+     "speed": 0
     }
    }
   },
@@ -151,6 +159,14 @@
     "climb": {
      "seconds": 0.9,
      "speed": 0.656
+    },
+    "bench": {
+     "seconds": 8.0,
+     "speed": 0
+    },
+    "helm": {
+     "seconds": 6.0,
+     "speed": 0
     }
    }
   },
@@ -228,6 +244,14 @@
     "climb": {
      "seconds": 0.9,
      "speed": 0.644
+    },
+    "bench": {
+     "seconds": 8.0,
+     "speed": 0
+    },
+    "helm": {
+     "seconds": 6.0,
+     "speed": 0
     }
    }
   },
@@ -305,6 +329,14 @@
     "climb": {
      "seconds": 0.9,
      "speed": 0.616
+    },
+    "bench": {
+     "seconds": 8.0,
+     "speed": 0
+    },
+    "helm": {
+     "seconds": 6.0,
+     "speed": 0
     }
    }
   }
