@@ -266,13 +266,14 @@ export class WeatherModel {
       const p = s.precip, snowLow = p * snowAt(5), rainLow = p - snowLow;
       // wet: soaked by rain, dried by sun and wind
       m.wet = clamp(m.wet + dh * (rainLow * 2.2 + snowLow * 0.3) - dh * (p < 0.05 ? 0.1 + 0.3 * sun + 0.05 * s.wind : 0));
-      // snow on the lowlands: lies while it's cold, melts in sun, warmth and rain
-      const T = s.temp;
-      m.cover = clamp(m.cover + dh * snowLow * 0.45 - dh * (Math.max(T - 0.5, 0) * 0.035 + sun * 0.1 * (T > -1.5 ? 1 : 0.3) + rainLow * 0.35), 0, 1.2);
+      // snow on the lowlands: lies while it's cold, melts in sun, warmth and rain. Mild air melts it far
+      // faster when it blows: a warm, damp gale strips fresh snow in an hour or two (as on this coast)
+      const T = s.temp, gust = 1 + 1.4 * Math.max(s.wind - 0.8, 0);
+      m.cover = clamp(m.cover + dh * snowLow * 0.45 - dh * (Math.max(T - 0.5, 0) * 0.035 * gust + sun * 0.1 * (T > -1.5 ? 1 : 0.3) + rainLow * 0.35), 0, 1.2);
       // fresh snow on the heights: down to where it snows, then melting back up
       if (p > 0.08 && s.snowLevel < m.line) m.line = Math.max(lerp(m.line, Math.max(s.snowLevel, -60), Math.min(1, dh * 3 * p)), -60);
       const Tline = T - LAPSE * Math.max(m.line, 0);
-      if (!(p > 0.08 && s.snowLevel < m.line + 40)) m.line = Math.min(470, m.line + dh * (Math.max(Tline, 0) * 22 + sun * 35 * (Tline > -2 ? 1 : 0.2)));
+      if (!(p > 0.08 && s.snowLevel < m.line + 40)) m.line = Math.min(470, m.line + dh * (Math.max(Tline, 0) * 22 * gust + sun * 35 * (Tline > -2 ? 1 : 0.2)));
       // the sea: raised by the wind over hours
       m.sea += (s.wind - m.sea) * (1 - Math.exp(-dh / 3));
     }
