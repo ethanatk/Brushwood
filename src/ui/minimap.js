@@ -4,10 +4,11 @@
 // You are always the needle in the middle, pointing up; the land turns and slides beneath it, and the
 // cardinal points ride round the rim (north is -z; the sun rises at +x). The ground is drawn in the
 // workers from the same island code as the land itself (tileWorker.js, `chart`), in square tiles kept
-// once made. What's built is read afresh each time from marks(), so it can't fall behind the game.
+// once made; the snow lying on it is laid over them as it comes and goes (chart.js). What's built is read afresh each time from marks(), so it can't fall behind the game.
 // Anything beyond the dial is pinned to its edge, pointing the way to it.
 //
 // To show a new kind of thing: give it a picture in MARKS, and have marks() (main.js) list it.
+import { snowFrom, snowed } from '../world/chart.js';
 import { h } from './ui.js';
 
 const SIZE = 236;                       // px across, rim and all
@@ -109,12 +110,12 @@ export function spread(marks, reach) {
 }
 
 export class Minimap {
-  /** pool: the workers. me(): { x, z, yaw }. marks(): what to show, [{ kind, x, z, … }] (see MARKS), the most
+  /** pool: the workers. me(): { x, z, yaw }. snow(): { line, cover } as it lies on the ground just now. marks(): what to show, [{ kind, x, z, … }] (see MARKS), the most
    *  important last, as they're drawn in that order. */
-  constructor({ ui, pool, me, marks }) {
-    Object.assign(this, { pool, me, marks });
+  constructor({ ui, pool, me, marks, snow }) {
+    Object.assign(this, { pool, me, marks, snow });
     this.zoom = 0;
-    this.tiles = new Map();             // 'zoom:i:j' → { image, used }
+    this.tiles = new Map();             // 'zoom:i:j' → { image, used, chart: { bare, high, lit }, top, from (the snow on it is as for this height) }
     this.asking = false;
     this.draws = 0; this.drawn = '';    // how often the ground was drawn, and what of it stands drawn now
     this.canvas = h('canvas', { role: 'img', 'aria-label': 'Compass and map of the island round you, showing other players, tents, ATVs and campfires' });
@@ -140,9 +141,9 @@ export class Minimap {
    *  Returns how far (px of that canvas) the spot lies from the canvas's corner: it's drawn to whole pixels. */
   ground(x, z, res) {
     const { scale } = ZOOMS[this.zoom], k = res / scale, n = Math.ceil(R * res) * 2 + 4;
-    const l = Math.floor(x * k) - n / 2, a = Math.floor(z * k) - n / 2, now = `${this.zoom}:${l}:${a}:${n}`;
+    const l = Math.floor(x * k) - n / 2, a = Math.floor(z * k) - n / 2, from = Math.round(snowFrom(this.snow()) / 5) * 5, now = `${this.zoom}:${l}:${a}:${n}:${from}`;
     if (now !== this.drawn) {
-      this.drawn = now; this.draws++;
+      this.drawn = now; this.draws++; this.from = from;
       if (this.land.width !== n) this.land.width = this.land.height = n;
       const c = this.land.getContext('2d');
       c.fillStyle = '#2d565e';          // the open sea (tileWorker.js, `chart`)
@@ -163,10 +164,17 @@ export class Minimap {
       const key = `${level}:${i}:${j}`, t = this.tiles.get(key);
       if (!t) { lacking.push({ key, level, i, j, far: Math.hypot((i + 0.5) * s - l - n / 2, (j + 0.5) * s - a - n / 2) }); continue; }
       t.used = this.draws;
+      if (t.from !== this.from) this.whiten(t);
       // to whole pixels, so no seams show between tiles
       const x = Math.round(i * s), y = Math.round(j * s);
       c.drawImage(t.image, x - l, y - a, Math.round((i + 1) * s) - x, Math.round((j + 1) * s) - y);
     }
+  }
+
+  /** Paint a tile with the snow there is now. */
+  whiten(t) {
+    if (t.from === undefined || Math.min(t.from, this.from) < t.top) t.image.getContext('2d').putImageData(new ImageData(snowed(t.chart, this.from), TILE, TILE), 0, 0);
+    t.from = this.from;
   }
 
   /** Have one tile made. One at a time, so the land itself never waits long for the map. */
@@ -176,9 +184,7 @@ export class Minimap {
     this.pool.run({ type: 'chart', x0: i * size, z0: j * size, size, n: TILE, contour }, 1).then((r) => {
       this.asking = false; this.drawn = '';
       if (!r) return;
-      const image = h('canvas', { width: TILE, height: TILE });
-      image.getContext('2d').putImageData(new ImageData(r.px, TILE, TILE), 0, 0);
-      this.tiles.set(key, { image, used: this.draws });
+      this.tiles.set(key, { image: h('canvas', { width: TILE, height: TILE }), used: this.draws, chart: { bare: r.px, high: r.high, lit: r.lit }, top: r.high.reduce((p, q) => Math.max(p, q)) });      // painted when it's laid
       if (this.tiles.size > KEEP) for (const [k] of [...this.tiles].sort((a, b) => a[1].used - b[1].used).slice(0, KEEP / 4)) this.tiles.delete(k);
     });
   }

@@ -3,7 +3,9 @@
 // whichever way it came, so a look from someone else can never be more than one of these choices.
 
 /** Jacket colors: everyone in a game has their own, which is also theirs on the map and their name tag. */
-export const COLORS = ['#c0392b', '#2e86c1', '#d68910', '#239b56', '#8e44ad', '#16a085', '#cb4335', '#2c3e50', '#b7950b', '#a04000'];
+export const COLORS = ['#c0392b', '#2e86c1', '#d68910', '#239b56', '#8e44ad', '#16a085', '#5a2d1e', '#2c3e50', '#b7950b', '#a04000'];
+/** Colors that have changed since someone may have chosen them: what each is now. (Rust was all but Red.) */
+const NOW = { '#cb4335': COLORS[6] };
 
 export const BODIES = [
   { id: 'a', name: 'Tall, slim' },
@@ -43,7 +45,7 @@ export function clean(look) {
     hair: num(HAIRS.length, l.hair, 2),
     hat: one(HATS, l.hat, 'none'),
     pack: num(PACKS.length, l.pack, 0),
-    color: one(JACKETS, l.color, COLORS[0]),
+    color: one(JACKETS, NOW[l.color] ?? l.color, COLORS[0]),
   };
 }
 

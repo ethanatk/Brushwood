@@ -3,6 +3,7 @@
 // the tree partway through the swing, and that is when the host is asked (felling.js). Its blunt back also
 // drives tent pegs, kneeling (tentHands.js): hammer().
 import * as THREE from 'three';
+import { inks } from '../look.js';
 import { CUT, SNAGS } from '../world/trees.js';
 import { meter } from '../ui/ui.js';
 
@@ -32,6 +33,9 @@ const ARMS = [
   { wrist: V(-0.014, -0.085, 0.046), back: V(-0.34, -0.42, 0.8).normalize(), shoulder: V(-0.19, -0.34, 0.12) },
   { wrist: V(0.014, 0.13, 0.013), back: V(0.3, -0.36, 0.85).normalize(), shoulder: V(0.21, -0.34, 0.12) },
 ];
+/** What each point of the arms is, by the red it was modeled with (SKIN, CUFF and SLEEVE in blender/snags.py): the color of a look that goes
+ *  on it, and how much of it. */
+const partOf = (red) => (red > 0.4 ? ['skin', 1] : red > 0.24 ? ['jacket', 1] : ['jacket', 0.7]);
 const HEAD = 0.49;              // m from the hand to the head
 const ease = (t) => t * t * (3 - 2 * t);
 
@@ -52,6 +56,8 @@ export class Axe {
     // the points of each sleeve, to be turned toward the shoulder: [index, how far along it, the rest of the way from its axis, its normal]
     const hands = model.getObjectByName('hands'), P = hands.geometry.attributes.position, N = hands.geometry.attributes.normal, p = V(0, 0, 0);
     hands.frustumCulled = false;
+    this.ink = hands.geometry.attributes.color;
+    this.parts = Array.from({ length: this.ink.count }, (_, i) => partOf(this.ink.getX(i)));
     this.sleeves = ARMS.map((a) => {
       const own = [];
       for (let i = 0; i < P.count; i++) {
@@ -60,6 +66,13 @@ export class Axe {
       }
       return { ...a, own, P, N };
     });
+  }
+
+  /** Color the arms as your hiker's are (look.js): your skin, and your jacket on the sleeves. */
+  wear(look) {
+    const hex = inks(look), of = { skin: new THREE.Color(hex.skin), jacket: new THREE.Color(hex.jacket) };
+    this.parts.forEach(([what, k], i) => { const c = of[what]; this.ink.setXYZ(i, c.r * k, c.g * k, c.b * k); });
+    this.ink.needsUpdate = true;
   }
 
   /** Run the sleeves back from the wrists to the shoulders, however the axe is held. */

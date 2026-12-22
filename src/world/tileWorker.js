@@ -1,10 +1,10 @@
 // Background worker: makes terrain tiles, the trees and boulders on them, grass, and the overview
 // height map. Everything comes from island.js, so each player's machine makes the same island.
-import { createIsland, HALF, TREELINE } from './island.js';
+import { createIsland, HALF } from './island.js';
 import { smooth } from './noise.js';
-import { SNOW } from './relief.js';
 import { FALL } from './rivers.js';
 import { WOOD_CELL, woodAt } from './wood.js';
+import { NO_SNOW, WOODED } from './chart.js';
 import { BRUSH_CELL, DEAD, ROCK_CELL, TREE_CELL, brushAt, rockAt, slopeAt as slope, treeAt } from './trees.js';
 
 let isl = null;
@@ -296,31 +296,36 @@ function wood({ id, x0, z0, size }) {
 // the map's inks, flat as a printed poster's
 const INKS = {
   deep: [45, 86, 94], shelf: [74, 124, 126], shallow: [112, 158, 150], river: [62, 116, 130],
-  sand: [222, 203, 154], turf: [158, 166, 104], wood: [88, 120, 84], rock: [158, 141, 116], snow: [240, 234, 218],
+  sand: [222, 203, 154], turf: [158, 166, 104], wood: [88, 120, 84], rock: [158, 141, 116],
 };
+const BARE = 465;                      // m: about where the grass gives way to bare rock (terrainMaterial.js)
 /** A square of the minimap (src/ui/minimap.js) as n × n dots of color: sea by depth, beaches, open ground,
- *  woods, rock and snow, lit from the northwest in a few flat steps, with a contour line every `contour` m. */
+ *  woods and rock, lit from the northwest in a few flat steps, with a contour line every `contour` m. Snow comes and goes,
+ *  so the map lays that on itself: `high` is how high each dot is where snow can lie (m; NO_SNOW: it can't), and `lit`
+ *  how lit it is, in hundredths, with WOODED added under trees. */
 function chart({ id, x0, z0, size, n, contour }) {
   const px = new Uint8ClampedArray(n * n * 4), dot = size / n, B = n + 1;      // a row and column over, for the slopes
-  const H = new Float32Array(B * B), ink = new Array(B * B);
+  const H = new Float32Array(B * B), ink = new Array(B * B), high = new Int16Array(n * n).fill(NO_SNOW), lit = new Uint8Array(n * n);
   for (let j = 0; j < B; j++) for (let i = 0; i < B; i++) {
     const s = isl.sample(x0 + (i + 0.5) * dot, z0 + (j + 0.5) * dot), w = s.water, h = s.h;
     H[j * B + i] = h;
     ink[j * B + i] = h <= 0 ? (h > -2.5 ? INKS.shallow : h > -14 ? INKS.shelf : INKS.deep)
       : w.depth > 0 || (w.river >= 0 && w.near < dot * 0.4) ? INKS.river              // a stream narrower than a dot still shows
-        : h > SNOW ? INKS.snow : s.turf < 0.5 ? INKS.sand : s.forest > 0.4 ? INKS.wood : null;
+        : s.turf < 0.5 ? INKS.sand : s.forest > 0.4 ? INKS.wood : null;
   }
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const k = j * B + i, o = (j * n + i) * 4, h = H[k], gx = (H[k + 1] - h) / dot, gz = (H[k + B] - h) / dot;
-    const c = ink[k] ?? (h > TREELINE - 40 || gx * gx + gz * gz > 0.8 ? INKS.rock : INKS.turf);
+    const steep = gx * gx + gz * gz, c = ink[k] ?? (h > BARE || steep > 0.8 ? INKS.rock : INKS.turf);
     let light = 1;
     if (h > 0 && c !== INKS.river) {
       light = 1 + Math.min(Math.max(Math.round((gx + gz) * 2.4), -3), 2) * 0.09;      // ground rising away from the northwest faces it
       if (contour && (Math.floor(h / contour) !== Math.floor(H[k + 1] / contour) || Math.floor(h / contour) !== Math.floor(H[k + B] / contour))) light *= 0.84;
+      if (steep < 1.8) high[j * n + i] = Math.round(h);          // (it slides off anything steeper)
     }
+    lit[j * n + i] = Math.round(light * 100) + (c === INKS.wood ? WOODED : 0);
     px[o] = c[0] * light; px[o + 1] = c[1] * light; px[o + 2] = c[2] * light; px[o + 3] = 255;
   }
-  postMessage({ type: 'chart', id, px }, [px.buffer]);
+  postMessage({ type: 'chart', id, px, high, lit }, [px.buffer, high.buffer, lit.buffer]);
 }
 
 /** Heights, and the level of any river's water near its mouth (0: none, up to 2 m), on a size² grid over a square (x0, z0, span), by default the whole island at a coarse

@@ -18,6 +18,7 @@ const NEAR = 28, MID = 70, FAR = 420;   // m: cloth moves fully; at half the rat
 const ROLL = 1.8, RAISE = 1.25, FALL = 1.3, GATHER = 0.5;      // s to unroll, to raise a pole, to come down, to be straightened for rolling
 const SINK = 0.15;                      // m a peg is driven
 const GUY_ROPE = 1.86, GUY_PARTS = 10;  // m, and the parts it's simulated in
+const REST = 0.014, CLEAR = 0.012;      // m above the ground canvas comes to rest; and how much higher till it's all pegged down, to lie clear of the groundsheet, whose rucks stand up to 0.018
 const HELP = 9;                         // m: the next jobs light up for anyone this near
 
 /** m/s of wind down here among the trees, for a weather's wind (weather.js: 0.6 clear, 1 fair, 1.7 rain, 2.8 storm). Pressure goes as its square. */
@@ -45,28 +46,31 @@ function canvasMaterial(maps, u) {
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform sampler2D tMarks; uniform vec3 uDye, uSky; uniform float uWet, uSnowCover, uShut;
-        vec3 through;                                              // what the cloth lets by of light falling on its other side`)
+        vec3 through;                                              // what the cloth lets by of light falling on its other side,
+        vec3 sheet;                                                // and which way it faces, without its weave and wrinkles: they'd stripe light coming through`)
       .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>
         void RE_Direct_Canvas(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
           RE_Direct_Physical(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
-          reflectedLight.directDiffuse += saturate(0.12 - 0.88 * dot(geometryNormal, directLight.direction)) * directLight.color * through * RECIPROCAL_PI;
+          reflectedLight.directDiffuse += saturate(0.12 - 0.88 * dot(sheet, directLight.direction)) * directLight.color * through * RECIPROCAL_PI;
         }
         #undef RE_Direct
         #define RE_Direct RE_Direct_Canvas`)
       .replace('#include <map_fragment>', `
         vec3 marks = texture2D(tMarks, vNormalMapUv).rgb;
         float tone = texture2D(normalMap, vNormalMapUv).b;
-        vec2 yarn = vNormalMapUv * 3.06 / 0.0021 * 3.14159;         // the weave, where it's near enough to see
-        float seen = 1.0 - smoothstep(0.5, 1.6, max(fwidth(yarn.x), fwidth(yarn.y)));
-        tone *= 1.0 + 0.10 * seen * sin(yarn.x) * sin(yarn.y);
-        vec3 cloth = mix(uDye, vec3(0.50, 0.42, 0.29), marks.r * 0.8) * tone;
+        // the weave, where it's near enough to see; not from inside, where lit canvas an arm's length off would be all dots in the painted look's flat tones
+        vec2 yarn = vNormalMapUv * 3.06 / 0.0021 * 3.14159;
+        float seen = !gl_FrontFacing ? 0.0 : 1.0 - smoothstep(0.5, 1.6, max(fwidth(yarn.x), fwidth(yarn.y)));
+        float weave = 1.0 + 0.10 * seen * sin(yarn.x) * sin(yarn.y);
+        vec3 cloth = mix(uDye, vec3(0.50, 0.42, 0.29), marks.r * 0.8) * tone * weave;
         cloth = mix(cloth, vec3(dot(cloth, vec3(0.333))) * vec3(1.06, 1.0, 0.9), 0.14);      // sun and rain have had some of it
         cloth *= 1.0 - 0.36 * uWet;
         diffuseColor.rgb = mix(cloth, vec3(0.55, 0.36, 0.12), marks.g);
         through = pow(uDye, vec3(1.25)) * tone * 0.40 * (1.0 - 0.6 * marks.b) * (1.0 - marks.g) * (1.0 - 0.25 * uWet);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(roughness, 0.62, uWet * 0.7), 0.42, marks.g);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = marks.g * 0.7;')
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      .replace('#include <normal_fragment_maps>', `sheet = normal;
+        #include <normal_fragment_maps>
         if (gl_FrontFacing && uSnowCover > 0.0) {                    // snow holds on the roof where it can
           float lie = inverseTransformDirection(normal, viewMatrix).y;
           float snow = uSnowCover * smoothstep(0.34, 0.60, lie + (tone - 0.84) * 1.6);
@@ -258,7 +262,7 @@ class Rig {
   /** Become this tent. fresh: just laid out, and to be seen unrolling. */
   begin(t, fresh, time) {
     const { pat } = this.view, f = this.view.tents.frame(t);
-    Object.assign(this, { t, f, time, air: [0, 0, 0], age: 0, spare: 0, gone: null, busy: 0, lean: [0.17, 0.17], raised: 0, aloft: t.got[4] || t.got[5] ? 1 : 0, blown: time, open: t.open ? 1 : 0, slow: 0 });
+    Object.assign(this, { t, f, time, air: [0, 0, 0], age: 0, spare: 0, gone: null, busy: 0, lean: [0.17, 0.17], raised: 0, slack: isUp(t) ? 0 : 1, aloft: t.got[4] || t.got[5] ? 1 : 0, blown: time, open: t.open ? 1 : 0, slow: 0 });
     this.root.visible = true;
     this.root.matrix.makeBasis(_t.set(...f.across), _u.set(...f.up), _w.set(...f.along)).setPosition(...f.o);
     this.root.matrixWorldNeedsUpdate = true;
@@ -305,7 +309,7 @@ class Rig {
 
   /** Where point k lies with the tent k1 unrolled (0 a bundle by the door's end .. 1 flat), into P. */
   laid(k, k1, P) {
-    const F = this.view.pat.flat, i = k * 3, x = F[i], z = F[i + 2], lift = 0.014 + F[i + 1] * 0.006;
+    const F = this.view.pat.flat, i = k * 3, x = F[i], z = F[i + 2], lift = REST + CLEAR + F[i + 1] * 0.006;
     const L = 2 * HALF_L, front = k1 * L, q = HALF_L - z, left = L - front, over = q - front;
     if (over <= 0) { P[i] = x; P[i + 1] = this.ground(x, z) + lift; P[i + 2] = z; return; }
     const big = Math.sqrt(0.045 ** 2 + left * 0.012), r = big - (big - 0.045) * (over / Math.max(left, 1e-3)) + lift * 0.3, turn = over / ((big + r) / 2), zc = HALF_L - front;
@@ -383,8 +387,9 @@ class Rig {
     }
     // folded cloth lies in layers until there's a pole under it
     this.raised = toward(this.raised, isStanding(t) && this.gone === null ? 1 : 0, dt, 0.5);
+    this.slack = toward(this.slack, isUp(t) && this.gone === null ? 0 : 1, dt, 0.5);
     const F = pat.flat;
-    for (let k = 0; k < c.n0; k++) c.off[k] = 0.014 + F[k * 3 + 1] * 0.006 * (1 - this.raised);
+    for (let k = 0; k < c.n0; k++) c.off[k] = REST + CLEAR * this.slack + F[k * 3 + 1] * 0.006 * (1 - this.raised);
     for (let k = c.n0; k < c.n; k++) c.off[k] = 0.006;
   }
 

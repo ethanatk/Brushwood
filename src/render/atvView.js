@@ -9,10 +9,10 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { lie } from '../game/drive.js';
 import { floraUniforms } from './flora.js';
 import { carried } from './motion.js';
+import { inks } from '../look.js';
 
 const FAR = 500;                        // m: not drawn beyond this
 const PRESS = floraUniforms.uPress.value.length;
-const SLEEVE = new THREE.Color().setRGB(0.28, 0.235, 0.15);      // your own, as when you hold the axe (blender/snags.py)
 const MPH = 2.23694;
 const V = (a) => new THREE.Vector3(...a);
 
@@ -35,7 +35,11 @@ export class AtvView {
     this.dial = document.createElement('canvas'); this.dial.width = 256; this.dial.height = 128;
     this.face = new THREE.CanvasTexture(this.dial); this.face.colorSpace = THREE.SRGBColorSpace; this.face.flipY = false;      // glTF's UVs run downward
     this.said = '';
+    this.skin = '#fff';                 // your own hands' color
   }
+
+  /** Color your own hands on the bars as your hiker's are (look.js); your sleeves go by `color`. */
+  wear(look) { this.skin = inks(look).skin; }
 
   async load() {
     const [info, gltf] = await Promise.all([fetch('assets/models/atv.json').then((r) => r.json()), new GLTFLoader().loadAsync('assets/models/atv.glb')]);
@@ -79,12 +83,14 @@ export class AtvView {
     root.traverse((o) => {
       if (!o.isMesh) return;
       const kind = o.material.name;
-      o.material = this.material(kind, o);
+      o.material = this.material(kind, o); o.material.name = kind;
       o.castShadow = kind !== 'screen'; o.receiveShadow = true;
       (rig.of[kind] ??= []).push(o.material);
       rig.meshes.push(o);
     });
     rig.chest = []; rig.torso.traverse((o) => { if (o.isMesh) rig.chest.push(o.material); });
+    rig.hands = []; for (const a of rig.arms) a.traverse((o) => { if (o.isMesh && o.material.name === 'kit') rig.hands.push(o.material); });
+    for (const m of rig.hands) m.vertexColors = false;                          // all one color, and it's yours, not the model's
     this.scene.add(root);
     return rig;
   }
@@ -149,7 +155,8 @@ export class AtvView {
       this.hold(r, d.steer, !!a.by && !fig, own);
       const tint = this.color(a.owner);
       for (const m of r.of.paint) m.color.set(tint);
-      if (a.by) for (const m of r.of.shirt) { if (own) m.color.copy(SLEEVE); else m.color.set(this.color(a.by)); }
+      if (a.by) for (const m of r.of.shirt) m.color.set(this.color(a.by));
+      for (const m of r.hands) m.color.set(this.skin);
       const on = a.by ? this.lit : 0;
       for (const m of r.of.lamp) m.emissiveIntensity = (on * 9) / exposure;
       for (const m of r.of.tail) m.emissiveIntensity = (on * 0.8 + (a.by && d.braking ? 2.5 : 0)) / exposure;

@@ -423,6 +423,7 @@ async function start() {
   avatars.ground = groundAt;
   swimView = new SwimView({ scene, camera, controls, island, avatars, shadowed, compile, ui });
   await swimView.load(net.look);
+  dress();
   avatars.riding = (id) => { const s = vehicles.seatOf(id); return !s ? null : s.v.kind === 'atv' ? 'atv' : s.seat ? 'bench' : 'helm'; };
   fireShadows = new FireShadows(renderer, fireView.stones, flora, () => [...[...avatars.figures.values()].map((f) => f.root), ...tentView.casters(), ...atvView.casters(), ...boatView.casters(), ...bigfootView.casters()], snagView);
   // plants and loose wood make way for a fire, and for a tent
@@ -530,7 +531,7 @@ function onTheMap() {
     ...[...net.players.values()].filter((p) => !p.me && p.track.length).map((p) => { const s = Net.sample(p.track, t); return { kind: 'player', x: s.x, z: s.z, color: p.color }; }),
   ];
 }
-const minimap = new Minimap({ ui, pool, me: () => ({ x: camera.position.x, z: camera.position.z, yaw: controls.yaw }), marks: onTheMap });
+const minimap = new Minimap({ ui, pool, me: () => ({ x: camera.position.x, z: camera.position.z, yaw: controls.yaw }), marks: onTheMap, snow: () => ({ line: weather.now.snowLine, cover: weather.now.snowCover }) });
 
 // ---------------------------------------------------------------- playing together
 let avatars;
@@ -555,11 +556,21 @@ const net = new Net({
 net.look = loadLook();
 /** Your jacket's color: the one the host gave you, in a game. */
 const myColor = () => net.players.get(net.myId)?.color ?? net.look.color;
+/** Your own arms, swimming, climbing and with the axe, as you look just now. Whenever that may have changed: you've chosen again, a game was
+ *  joined or left, or its host gave you another jacket. */
+let dressed = '';
+function dress() {
+  if (!swimView || !axe) return;            // still loading; start() does it then
+  const look = { ...net.look, color: myColor() }, now = JSON.stringify(look);
+  if (now === dressed) return;
+  dressed = now;
+  swimView.wear(look); axe.wear(look); atvView.wear(look);
+}
 /** Your hiker: chosen on the title screen or with Y, kept here, and told to whoever you're playing with. */
-const hiker = hikerMenu(ui, { look: net.look, onChange: (look) => { saveLook(look); net.setLook(look); swimView?.wear({ ...look, color: myColor() }); } });
+const hiker = hikerMenu(ui, { look: net.look, onChange: (look) => { saveLook(look); net.setLook(look); dress(); } });
 net.onLook = (id) => {
   const p = net.players.get(id);
-  if (p?.me) { hiker.granted(p.color); swimView?.wear({ ...net.look, color: p.color }); } else avatars?.restyle(id, p);
+  if (p?.me) hiker.granted(p.color); else avatars?.restyle(id, p);
   net.onChange();
 };
 net.onJoined = (id, key) => tents.arrived(id, key);
@@ -644,6 +655,7 @@ function setUpNetPanel() {
     // the host sets the time and weather for everyone
     for (const c of worldControls) c.enable(net.role !== 'client');
     title.netChanged();
+    dress();
   };
   net.onChange();
 }
