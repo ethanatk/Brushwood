@@ -6,7 +6,7 @@
 //
 // The same arrangement as fires and loose wood: a player asks, the host decides, everyone applies it.
 //
-//   asks     { t: 'lay', x, z, rot, color }
+//   asks     { t: 'lay', x, z, rot, color, move }      move: from where it stands, packed up there and laid out here
 //            { t: 'hit', id, step, x, z }        one blow on a peg, or a pole raised; from where the player stands
 //            { t: 'dye', id, color }  { t: 'door', id, open }  { t: 'strike', id }      the owner's
 //   events   { t: 'laid', tent }                 { id, x, z, rot, color, open, got, owner, name }
@@ -118,8 +118,8 @@ export class Tents {
   /** Is a fire too near a tent here? */
   nearFire(x, z) { for (const t of this.all.values()) if (Tents.off(t, x, z) < FIRE) return true; return false; }
 
-  /** Why a tent can't go here, or null if it can. */
-  refuse(x, z, rot) {
+  /** Why a tent can't go here, or null if it can. id: the one being moved, so not in its own way. */
+  refuse(x, z, rot, id = null) {
     const isl = this.island, at = { x, z, rot }, s = Math.sin(rot), c = Math.cos(rot);
     for (const [lx, lz] of [[0, 0], [-HALF_W, HALF_L], [HALF_W, HALF_L], [-HALF_W, -HALF_L], [HALF_W, -HALF_L], [0, GUY], [0, -GUY]]) {
       const p = isl.sample(x + lx * c + lz * s, z - lx * s + lz * c);
@@ -128,7 +128,7 @@ export class Tents {
     const { rough, slope } = lieOf(isl, x, z, rot);
     if (slope > SLOPE) return 'steep';
     if (rough > ROUGH) return 'rough';
-    for (const t of this.all.values()) if (Math.hypot(t.x - x, t.z - z) < APART) return 'tent';
+    for (const t of this.all.values()) if (t.id !== id && Math.hypot(t.x - x, t.z - z) < APART) return 'tent';
     for (const f of this.fires()) if (Tents.off(at, f.x, f.z) < FIRE) return 'fire';
     const about = (cell, fn) => {
       const i0 = Math.round(x / cell), j0 = Math.round(z / cell);
@@ -147,7 +147,7 @@ export class Tents {
   }
 
   // ------------------------------------------------------------ the player asks
-  lay(x, z, rot, color) { this.net.request({ t: 'lay', x, z, rot, color }); }
+  lay(x, z, rot, color, move = false) { this.net.request({ t: 'lay', x, z, rot, color, move }); }
   hit(id, step, x, z) { this.net.request({ t: 'hit', id, step, x: round(x), z: round(z) }); }
   dye(id, color) { this.net.request({ t: 'dye', id, color }); }
   door(id, open) { this.net.request({ t: 'door', id, open }); }
@@ -158,9 +158,11 @@ export class Tents {
     const no = (why) => this.net.event({ t: 'no', why }, from);
     if (m?.t === 'lay') {
       if (![m.x, m.z, m.rot].every(Number.isFinite) || !COLOR.test(m.color)) return;
-      if ([...this.all.values()].some((t) => t.owner === from)) { no('have'); return; }
-      const why = this.refuse(m.x, m.z, m.rot);
+      const had = [...this.all.values()].find((t) => t.owner === from);
+      if (had && m.move !== true) { no('have'); return; }
+      const why = this.refuse(m.x, m.z, m.rot, had?.id);
       if (why) { no(why); return; }
+      if (had) { this.keys.delete(had.id); this.net.event({ t: 'struck', id: had.id }); }
       const id = `t${this.next++}`;
       this.keys.set(id, this.keyOf(from));
       this.net.event({ t: 'laid', tent: { id, x: round(m.x), z: round(m.z), rot: round(m.rot), color: m.color, open: false, got: NONE(), owner: from, name: this.nameOf(from) ?? 'Hiker' } });

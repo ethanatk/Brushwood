@@ -1,5 +1,5 @@
 // The player's side of tents: choosing where yours goes, pitching it, going in and out, and its menu.
-//   T choose a spot (E lay it out there, T again to stop); once you have one, T opens its menu
+//   T choose a spot (E lay it out there, T again to stop); once you have one, T opens its menu, which can bring it here from afar
 //   E at a lit-up peg or pole: drive it in (hold to keep hammering) or raise it · E at your own door: in, and out again
 import * as THREE from 'three';
 import { HALF_L, HALF_W, STEPS, TOP, isDone, isOpen, isStanding, isUp } from './tents.js';
@@ -8,6 +8,7 @@ import { button, h, meter, swatches } from '../ui/ui.js';
 const FAR = 5.5, NEAR = 2.6;            // m: how far off a tent can be laid out, and how close
 const REACH = { corner: 1.9, side: 1.9, guy: 1.9, pole: 2.0 };     // m from your feet to the work
 const DOOR = 2.6;                       // m from the doorway
+const PACK = 8;                         // m: from further off, its menu offers to bring it here instead of packing it up
 export const DYES = [
   ['#c9b48a', 'Canvas'], ['#d8982c', 'Ochre'], ['#bd5a2c', 'Rust'], ['#97302c', 'Barn red'], ['#70405f', 'Plum'],
   ['#2f7393', 'Lake blue'], ['#5a6b78', 'Slate'], ['#33634b', 'Spruce'], ['#767a3e', 'Olive'], ['#45484c', 'Charcoal'],
@@ -25,7 +26,7 @@ const OUT = [[0, 0, 0, 0, 1, 0], [0.6, 0.12, 0.62, 0.45, 1, -0.08], [1.2, 0.18, 
 export class TentHands {
   constructor({ camera, controls, tents, view, ui, island, axe }) {
     Object.assign(this, { camera, controls, tents, view, ui, island, axe });
-    this.placing = null;                // { x, z, rot, no, frame } while choosing a spot
+    this.placing = null;                // { x, z, rot, no, frame, move } while choosing a spot (move: for the one you have)
     this.target = null;                 // { tent, step } or { tent, door: true } being looked at
     this.inside = null;                 // the tent you're in
     this.crawl = null;                  // { path, t, from } on the way in or out
@@ -48,8 +49,8 @@ export class TentHands {
     d = Math.min(Math.max(d, NEAR), FAR);
     const rot = this.controls.yaw, x = c.x - Math.sin(rot) * d, z = c.z - Math.cos(rot) * d, was = this.placing;
     if (was.frame && Math.hypot(was.x - x, was.z - z) < 0.02 && Math.abs(was.rot - rot) < 0.004) return was;
-    const no = Math.abs(feet - this.island.height(x, z)) > 3 ? 'high' : this.tents.refuse(x, z, rot);
-    return { x, z, rot, no, frame: this.tents.frame({ x, z, rot }) };
+    const no = Math.abs(feet - this.island.height(x, z)) > 3 ? 'high' : this.tents.refuse(x, z, rot, was.move ? this.tents.mine?.id : null);
+    return { x, z, rot, no, frame: this.tents.frame({ x, z, rot }), move: was.move };
   }
 
   // ------------------------------------------------------------ what's in front of you
@@ -77,7 +78,7 @@ export class TentHands {
       const p = this.placing;
       if (held) return true;
       if (p.no) this.ui.toast(`${TENT_WHY[p.no]}.`, { id: 'tent' });
-      else if (p.frame) { this.tents.lay(p.x, p.z, p.rot, this.color); this.stop(); this.ui.toast('Peg down the four corners.', { id: 'tent', time: 4000 }); }
+      else if (p.frame) { this.tents.lay(p.x, p.z, p.rot, (p.move && this.tents.mine?.color) || this.color, !!p.move); this.stop(); this.ui.toast('Peg down the four corners.', { id: 'tent', time: 4000 }); }
       return true;
     }
     if (this.inside) { if (!held) this.leave(); return true; }
@@ -184,26 +185,34 @@ export class TentHands {
     const state = h('div', { class: 'ui-stack' });
     const dyes = swatches({ label: 'Color', options: DYES, other: 'Any color', onPick: (c) => { this.color = c; localStorage.setItem('camping.tent', c); if (me()) tents.dye(me().id, c); } });
     const door = button('Tie back the door', () => { tents.door(me().id, !me().open); });
-    const pack = button('Pack up the tent', () => { const t = me(); this.menu.close(); tents.strike(t.id); });
+    const pack = button('Pack up the tent', () => {
+      const t = me(), far = this.away(t) > PACK;
+      this.menu.close();
+      if (far) this.placing = { move: true }; else tents.strike(t.id);
+    });
     this.menu = ui.menu({
       id: 'tent', title: 'Your tent', key: 'KeyT', aside: true,
-      gate: () => { if (me()) return true; if (!this.controls.held) this.toggle(); return false; },
+      gate: () => { if (this.placing) { this.stop(); return false; } if (me()) return true; if (!this.controls.held) this.toggle(); return false; },
       build: (body) => body.append(h('div', { class: 'tent-menu ui-stack' }, state, h('h3', { class: 'ui-sub' }, 'Color'), dyes.el, h('div', { class: 'ui-row tent-acts' }, door, pack))),
       refresh: () => {
         const t = me();
         if (!t) { if (ui.open === this.menu) this.menu.close(); return; }
-        const c = this.camera.position, d = Math.round(Math.hypot(t.x - c.x, t.z - c.z)), done = STEPS.filter((_, k) => isDone(t, k)).length;
+        const c = this.camera.position, d = Math.round(this.away(t)), far = this.away(t) > PACK, done = STEPS.filter((_, k) => isDone(t, k)).length;
         const way = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'][Math.round((Math.atan2(t.x - c.x, -(t.z - c.z)) / (2 * Math.PI)) * 8 + 8) % 8];
         const where = this.inside === t ? 'You’re inside it.' : d > 12 ? `It’s ${d} m ${way} of you.` : '';
         state.replaceChildren(...[isUp(t) ? null : meter({ label: 'Pitched', value: done, max: STEPS.length }), h('p', { class: 'ui-dim' }, isUp(t) ? where || 'Pitched and ready to sleep in.' : `${this.next(t)} ${where}`.trim())].filter(Boolean));
         dyes.show(t.color);
         door.textContent = t.open ? 'Let the door down' : 'Tie back the door';
-        door.disabled = !isUp(t); pack.disabled = !!this.inside || d > 8;
-        pack.title = this.inside ? 'Crawl out first' : d > 8 ? 'Go to it to pack it up' : '';
+        door.disabled = !isUp(t); pack.disabled = !!this.controls.held;
+        pack.textContent = far ? 'Bring it here' : 'Pack up the tent';
+        pack.title = this.inside ? 'Crawl out first' : this.controls.held ? 'Get off first' : far ? 'It packs itself up there, and you choose where to pitch it' : '';
       },
       focus: () => dyes.focus(),
     });
   }
+
+  /** How far off a tent is, in m. */
+  away(t) { const c = this.camera.position; return Math.hypot(t.x - c.x, t.z - c.z); }
 
   next(t) {
     const k = STEPS.findIndex((_, i) => isOpen(t, i));
@@ -220,7 +229,7 @@ export class TentHands {
     if (this.camera.near !== near) { this.camera.near = near; this.camera.updateProjectionMatrix(); }
     if (this.ui.open === this.menu && !this.tents.mine) this.menu.close();
     if (!this.placing) return;
-    if (this.tents.mine || this.inside) { this.stop(); return; }
+    if ((this.tents.mine && !this.placing.move) || this.inside) { this.stop(); return; }
     this.placing = this.aim(look);
     this.view.propose(this.placing.frame, !this.placing.no);
   }

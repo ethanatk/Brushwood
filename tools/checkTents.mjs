@@ -99,8 +99,21 @@ for (const m of [null, {}, { t: 'lay' }, { t: 'lay', x: NaN, z: 0, rot: 0, color
 flush();
 assert.equal(JSON.stringify(host.tents.snapshot()), was);
 
+// brought from afar: gone there and laid out here to be pitched, in its color; refused, it stays as it is; nobody else's goes
+const ids = (q) => [...q.tents.all.keys()], here = good.find(([x, z]) => Math.hypot(x - X, z - Z) > 50);
+b.tents.lay(...here, C, true); flush(); assert.equal(host.tents.all.size, 2); b.tents.strike(b.tents.mine.id); flush();
+fires.push({ x: here[0], z: here[1] }); back.no.length = 0;
+back.tents.lay(...here, '#9c2f2a', true); flush();
+assert.deepEqual(back.no, ['fire']); assert(ids(host).includes(T) && isUp(back.tents.mine));
+fires.length = 0;
+back.tents.lay(...here, '#9c2f2a', true); flush();
+for (const q of [host, b, c, back]) { assert.equal(q.tents.all.size, 1); assert(!ids(q).includes(T) && only(q).got.every((n) => n === 0) && only(q).color === '#9c2f2a' && Math.abs(only(q).x - here[0]) < 1e-3); }
+assert.equal(back.tents.mine.owner, 'p4');
+back.tents.lay(here[0] + 0.5, here[1], here[2], C, true); flush();                           // a step aside: not in its own way
+assert(host.tents.all.size === 1 && !back.no.includes('tent'));
+
 // packed up, gone for everyone, and free to go elsewhere
-back.tents.strike(T); flush();
+back.tents.strike(back.tents.mine.id); flush();
 for (const q of Object.values(people)) assert.equal(q.tents.all.size, 0);
 back.tents.lay(...good[9], C); flush(); assert(back.tents.mine);
 c.tents.restore(null); assert.equal(c.tents.all.size, 0);
