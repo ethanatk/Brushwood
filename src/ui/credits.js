@@ -31,7 +31,7 @@ const CREDITS = [
 
 const link = (text, href) => h('a', { href, target: '_blank', rel: 'noopener' }, text);
 
-export const credits = () => CREDITS.map(({ title, note, of }) => h('section', { class: 'ui-stack' },
+export const credits = () => [h('p', { class: 'credits-by' }, 'A game by ', h('strong', {}, 'Ethan Vogt')), ...CREDITS.map(({ title, note, of }) => h('section', { class: 'ui-stack' },
   h('h3', { class: 'ui-sub' }, title), note && h('p', { class: 'ui-dim' }, note),
   h('ul', { class: 'credits-list ui-stack' }, ...of.map((c) => h('li', {},
-    h('span', { class: 'ui-dim ui-small' }, `${c.what} · `, link(...c.license)), h('span', {}, link(c.name, c.url), ` by ${c.by}`))))));
+    h('span', { class: 'ui-dim ui-small' }, `${c.what} · `, link(...c.license)), h('span', {}, link(c.name, c.url), ` by ${c.by}`))))))];

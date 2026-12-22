@@ -8,6 +8,8 @@
 //   net            for hosting and joining (net.js)
 //   options        the Options menu (options.js)
 //   hiker          the Your hiker menu (hikerMenu.js)
+//   heard          a promise: the browser lets the theme song play. Browsers want a click or a key first, so until then there is only
+//                  the logo, the fire and "Click or press any key", and the song begins as the menu comes in. null: straight to the menu
 //   join           a code to join at once (?join= in the address: on the way to a host whose island had to be built first)
 // and calls netChanged() when net's status changes, welcomed() once a host lets us in, and ended(why) if that fails.
 import { h, button } from './ui.js';
@@ -17,7 +19,7 @@ const NAME = 'camping.name';
 const code6 = /^\d{6}$/;
 
 export class Title {
-  constructor({ ready, enter, net, options, hiker, join = null, name = null }) {
+  constructor({ ready, enter, net, options, hiker, heard = null, join = null, name = null }) {
     Object.assign(this, { ready, net, options, hiker, enterGame: enter });
     this.up = true;
     this.isReady = false;
@@ -43,11 +45,15 @@ export class Title {
     };
     // up and down move through it, as in most games
     this.screens.main.addEventListener('keydown', (e) => {
+      if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();      // still held from before
       const step = { ArrowDown: 1, ArrowUp: -1 }[e.key], at = main.indexOf(document.activeElement);
       if (!step || at < 0) return;
       e.preventDefault();
       main[(at + step + main.length) % main.length].focus();
     });
+
+    // before it: something to click, so the song can begin
+    this.screens.begin = h('button', { type: 'button', class: 'title-begin', onclick: () => this.begin() }, 'Click or press any key');
 
     // hosting
     this.hostName = nameField('title-host-name');
@@ -80,7 +86,7 @@ export class Title {
 
     // Esc goes back a step
     this.root.addEventListener('keydown', (e) => {
-      if (e.key !== 'Escape' || this.at === 'main') return;
+      if (e.key !== 'Escape' || this.at === 'main' || this.at === 'begin') return;
       e.preventDefault();
       if (this.at === 'joining') this.cancel(); else this.go('main');
     });
@@ -88,7 +94,30 @@ export class Title {
     this.menu = h('div', { class: 'title-menu' }, ...Object.values(this.screens), this.status);
     this.root.append(this.menu);
     for (const f of [this.hostName, this.joinName]) f.addEventListener('change', () => this.keepName(f.value));
-    if (join) { this.code.value = join; this.join(); } else this.go('main');
+    if (join) { this.code.value = join; this.join(); } else if (heard) this.wait(heard); else this.go('main');
+  }
+
+  /** Only the logo and the fire, till a click anywhere, a key, or the browser letting the song play without one. */
+  wait(heard) {
+    this.go('begin');
+    this.root.addEventListener('pointerdown', () => {
+      if (this.at === 'begin') this.root.addEventListener('mousedown', (e) => e.preventDefault(), { once: true });      // or the press would take the keyboard from the menu
+      this.begin();
+    }, { once: true });
+    this.anyKey = (e) => {
+      if (e.ctrlKey || e.altKey || e.metaKey || /^(Shift|Control|Alt|Meta|Tab|F\d+)$/.test(e.key)) return;     // the browser's own, or on the way to one
+      e.preventDefault();                                  // it isn't also for the button that comes up
+      this.begin();
+    };
+    addEventListener('keydown', this.anyKey, { capture: true });
+    heard.then(() => this.begin());
+  }
+
+  begin() {
+    removeEventListener('keydown', this.anyKey, { capture: true });
+    if (!this.up || this.at !== 'begin') return;
+    this.screens.main.classList.add('arriving');
+    this.go('main');
   }
 
   /** A form on the panel (or with nothing to submit, just a page), with a way back. */
@@ -104,7 +133,7 @@ export class Title {
     for (const [k, el] of Object.entries(this.screens)) el.hidden = k !== screen;
     this.busy(false);
     this.say('');
-    const first = { main: this.cameFrom ?? this.screens.main.firstChild, host: this.hostGo, join: this.code.value ? this.joinGo : this.code, joining: this.screens.joining.querySelector('button'), credits: this.screens.credits.querySelector('button') }[screen];
+    const first = { begin: this.screens.begin, main: this.cameFrom ?? this.screens.main.firstChild, host: this.hostGo, join: this.code.value ? this.joinGo : this.code, joining: this.screens.joining.querySelector('button'), credits: this.screens.credits.querySelector('button') }[screen];
     first?.focus();
   }
 

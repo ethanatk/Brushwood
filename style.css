@@ -32,6 +32,16 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d141a; fon
 /* the main menu, under the logo (src/ui/title.js); it keeps clear of the fire below */
 .title-menu { position: relative; display: grid; justify-items: center; gap: var(--ui-3); width: min(330px, 88vw); margin-top: var(--ui-2); text-align: left; }
 .title-main { width: min(250px, 80vw); }
+.title-begin {           /* before the menu: the first click or key also lets the theme song play. Late, so it isn't seen if none is needed */
+  margin-top: var(--ui-4); padding: var(--ui-2) var(--ui-4); border: 0; background: none; color: var(--ui-paper); cursor: pointer; outline: none;
+  font: 400 var(--ui-l)/1.4 var(--ui-text); letter-spacing: 0.04em; text-shadow: 0 1px 3px rgb(0 0 0 / 0.6); animation: title-in 0.8s 0.5s backwards;
+}
+@keyframes title-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .title-begin { animation: title-in 0.8s 0.5s backwards, title-breathe 2.8s 1.3s ease-in-out infinite; }
+  .title-main.arriving { animation: title-in 1.2s ease-out; }
+  @keyframes title-breathe { 50% { opacity: 0.45; } }
+}
 .title-main .ui-button { min-height: 40px; font-size: var(--ui-l); }
 .title-sheet { width: 100%; }
 .title-sheet .ui-button.main { margin-top: var(--ui-2); }
@@ -40,6 +50,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d141a; fon
 .title-credits { max-height: 46vh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--ui-line) transparent; }
 .title-credits > .ui-stack { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: var(--ui-3) var(--ui-4); align-items: start; }
 .title-credits .ui-sub { margin-top: 0; }
+.title-credits .credits-by { grid-column: 1 / -1; font-size: var(--ui-l); }
 .credits-list { margin: 0; padding: 0; list-style: none; }
 .credits-list li { display: grid; }
 .credits-list a { color: var(--ui-sun); }

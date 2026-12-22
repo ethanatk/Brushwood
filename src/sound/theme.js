@@ -23,6 +23,16 @@ export class Theme {
     for (const e of ['pointerdown', 'keydown']) addEventListener(e, this.woken, { capture: true });
   }
 
+  /** Settles once the browser lets the song be heard: at once, or after a click or key. */
+  get allowed() {
+    const c = this.engine.ctx;
+    if (!c || c.state === 'running') return Promise.resolve();
+    return new Promise((done) => {
+      const look = () => { if (c.state === 'running') { c.removeEventListener('statechange', look); done(); } };
+      c.addEventListener('statechange', look);
+    });
+  }
+
   /** Play while the engine is awake, and stop where we are while it isn't. */
   follow() {
     const c = this.engine.ctx;

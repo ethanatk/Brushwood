@@ -988,7 +988,7 @@ function quietBehind(on) { for (const el of document.body.children) if (el.id !=
 document.addEventListener('keydown', (e) => { if (title.up) e.stopPropagation(); });
 const theme = new Theme(sound);           // the theme song, until you step in
 const title = new Title({
-  ready, net, options: optionsMenu, hiker: hiker.menu, join: params.get('join'), name: params.get('name'),
+  ready, net, options: optionsMenu, hiker: hiker.menu, join: params.get('join'), name: params.get('name'), heard: opt.sound ? theme.allowed : null,
   enter: () => {
     started = true;
     quietBehind(false);
