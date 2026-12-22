@@ -1,5 +1,9 @@
-// The fog's tendrils: thin strands that creep over the ground, curl up from it, and reach for whoever walks by.
-// Drawn by AtmospherePass (atmosphere.js), together with the even fog they grow out of.
+// What moves in the fog near by. Drawn by AtmospherePass (atmosphere.js), together with the even fog it's part of.
+//
+//   sheets     ordinary fog: soft, ragged sheets lying low, sliding slowly by on the wind
+//
+// And once in a while (uGrasp; when is up to weather.js) tendrils: thin strands that creep over the ground, curl up
+// from it, and reach for whoever walks by. They grow out of the sheets, and sink back into them.
 //
 //   strands    a strand runs wherever two smooth noise fields both pass through their middle value: that is a
 //              curling line in space, never a blob. The two fields drift at different speeds, so where they
@@ -16,7 +20,8 @@ import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
 export const tendrils = {
-  uTendrils: { value: 0 },                           // how much fog there is here to grow them (0..1): weather.js
+  uTendrils: { value: 0 },                           // how much fog there is here for either (0..1): weather.js
+  uGrasp: { value: 0 },                              // 0 ordinary fog, its sheets … 1 tendrils
   uCreep: { value: new THREE.Vector2() },            // how far they have crept with the wind (m)
   uReach: { value: 7 },                              // m: how strongly strands are drawn toward the walker (0: not)
   tStrands: { value: null },
@@ -54,16 +59,17 @@ function strandVolume() {
 }
 tendrils.tStrands.value = strandVolume();
 
-/** Every frame: how much fog lies here (0..1), and the wind (its way, its strength) they creep along on. */
-export function updateTendrils(dt, fog, dir, wind) {
-  tendrils.uTendrils.value = fog;
-  const c = tendrils.uCreep.value, v = Math.min(0.35 + 0.5 * wind, 1.6) * dt;
+/** Every frame: how much fog lies here and how far it has turned to tendrils (0..1), and the wind (its way, its
+ *  strength) it creeps along on. */
+export function updateTendrils(dt, fog, grasp, dir, wind) {
+  tendrils.uTendrils.value = fog; tendrils.uGrasp.value = grasp;
+  const c = tendrils.uCreep.value, v = Math.min(0.25 + 0.5 * wind, 1.6) * dt;
   c.x += dir.x * v; c.y += dir.y * v;                // (added up, so a wind that turns doesn't swing the whole pattern round)
 }
 
 const NOISE_GLSL = /* glsl */ `
 precision highp sampler3D;
-uniform sampler3D tStrands; uniform float uTendrils, uReach; uniform vec2 uCreep;`;
+uniform sampler3D tStrands; uniform float uTendrils, uGrasp, uReach; uniform vec2 uCreep;`;
 
 /** For the pass that draws the air: fogFingers(p), and layTendrils(col, uv, px, z) to lay the picture of the strands
     over col. z: how far off col is (m, along the view); viewZ(uv) must give that for any spot. Needs uTime. */
@@ -71,7 +77,7 @@ export const TENDRIL_GLSL = /* glsl */ `
 ${NOISE_GLSL}
 uniform sampler2D tTendrils;
 
-/** Fingers along the edge of far-off fog, seen from afar: 0 between them … 1 along one. */
+/** The edge or top of far-off fog, seen from afar: 0 in its hollows … 1 on its heights. Soft billows; fingers when it grasps. */
 float fogFingers(vec2 p) {
   vec2 q = p - uCreep;
   vec3 a = textureLod(tStrands, vec3(q / 1500.0, uTime * 0.0011), 0.0).rgb;
@@ -80,7 +86,9 @@ float fogFingers(vec2 p) {
   float f = 1.0 - abs(b.r - 0.5) * 4.6;                              // thin crests, wide gaps
   float g = 1.0 - abs(b.g - 0.5) * 6.0;
   float broken = smoothstep(0.3, 0.68, a.b);                         // broken off here and there: fingers, not rings
-  return clamp(max(f, g * 0.8), 0.0, 1.0) * mix(0.15, 1.15, broken);
+  float fingers = clamp(max(f, g * 0.8), 0.0, 1.0) * mix(0.15, 1.15, broken);
+  float billows = smoothstep(0.2, 0.8, a.r * 0.5 + b.r * 0.35 + b.b * 0.15);
+  return mix(billows * 0.75, fingers, 0.2 + 0.8 * uGrasp);
 }
 
 vec3 layTendrils(vec3 col, vec2 uv, vec2 px, float z) {
@@ -129,7 +137,7 @@ float strandsAt(vec3 q, float high, float m, vec2 eye, out float lit, out float 
   float b = textureLod(tStrands, p.zyx / 26.0 + vec3(t * 0.006, 0.31 - t * 0.003, 0.0), 0.0).g - 0.5;
   // each stretch of ground reaches out and draws back in its own time
   float grow = smoothstep(0.25, 0.7, textureLod(tStrands, vec3(p.xz / 90.0, t * 0.008), 0.0).r);
-  float top = mix(1.7, 6.5, grow);                                   // m: how high they rise here
+  float top = mix(1.7, 6.5, grow) * mix(0.35, 1.0, uGrasp);          // m: how high they rise here (coming on, they grow up from the ground)
   float taper = clamp(1.0 - high / top, 0.0, 1.0);
   float wide = 0.014 + 0.05 * taper * (0.5 + 0.5 * grow) + 0.0007 * m;   // (wider far off, where they'd be too fine to see)
   float off = sqrt(a * a + b * b);
@@ -148,13 +156,28 @@ float strandsAt(vec3 q, float high, float m, vec2 eye, out float lit, out float 
   return 0.9 * strand + 0.5 * wisp + 0.09 * web + 0.26 * bed;
 }
 
-/** The tendrils between the eye and something tEnd m off: rgb their light, a how much they cover. air: how thick the
+/** How thick the sheets of ordinary fog are at q (1/m), high m above the ground. lit: how much light reaches in. */
+float sheetsAt(vec3 q, float high, out float lit) {
+  vec3 p = vec3(q.x - uCreep.x, high, q.z - uCreep.y);
+  float t = uTime;
+  vec2 wind = textureLod(tStrands, p / vec3(75.0, 40.0, 75.0) + vec3(0.0, t * 0.0012, 0.0), 0.0).rg - 0.5;
+  p.xz += wind * 26.0;                                               // drawn out and bent, never round
+  float big = textureLod(tStrands, p / vec3(95.0, 26.0, 95.0) + vec3(0.0, 0.2 - t * 0.0016, 0.0), 0.0).r;
+  float small = textureLod(tStrands, p / vec3(34.0, 12.0, 34.0) + vec3(0.0, -t * 0.0035, t * 0.001), 0.0).g;
+  float rag = textureLod(tStrands, p / vec3(21.0, 7.0, 21.0) + vec3(t * 0.002, 0.5, 0.0), 0.0).b;
+  float n = big * 0.58 + small * 0.28 + rag * 0.14;
+  float sheet = smoothstep(0.46, 0.63, n + 0.035 * exp(-high / 0.8));   // most of all along the ground
+  lit = clamp(0.74 + 0.5 * (small - 0.5) + 0.03 * high, 0.0, 1.0);
+  return 0.17 * sheet * exp(-high / 2.2) * (1.0 - smoothstep(4.5, 6.5, high));
+}
+
+/** The sheets and tendrils between the eye and something tEnd m off: rgb their light, a how much they cover. air: how thick the
     even fog between is (1/m). j: a jitter, 0..1. */
 vec4 fogTendrils(vec3 ro, vec3 rd, float tEnd, float air, float j) {
   const float FAR = 85.0;
   float end = min(tEnd, FAR), T = 1.0, m = 0.8, len = 0.5;
   vec3 acc = vec3(0.0), base = fogColor(rd);
-  vec3 pale = base * 1.12 + uSunColor * 0.01 * (1.0 - uCloudCover * 0.6), deep = base * vec3(0.36, 0.46, 0.62);
+  vec3 pale = base * (1.12 + 1.5 * uNight * uGrasp) + uSunColor * 0.01 * (1.0 - uCloudCover * 0.6), deep = base * vec3(0.36, 0.46, 0.62);   // (by night the strands catch the moon, or they'd be lost)
   for (int i = 0; i < 52; i++) {
     float at = m + len * j;
     if (at >= end) break;
@@ -162,13 +185,19 @@ vec4 fogTendrils(vec3 ro, vec3 rd, float tEnd, float air, float j) {
     float high = q.y - floorAt(q.xz), fine = 0.18 + 0.022 * at, next;
     if (high > 6.5) next = max(fine, (high - 6.5) * 0.7);            // over them all: come down in long steps
     else {
-      float lit, near, d = strandsAt(q, max(high, 0.0), at, ro.xz, lit, near);
+      float lit = 0.7, d = 0.0;
+      next = 0.4 + 0.08 * at;
+      if (uGrasp < 0.99) d = sheetsAt(q, max(high, 0.0), lit) * (1.0 - uGrasp);
+      if (uGrasp > 0.01) {
+        float litS, near, s = strandsAt(q, max(high, 0.0), at, ro.xz, litS, near) * smoothstep(0.0, 0.7, uGrasp);
+        lit = (lit * d + litS * s) / max(d + s, 1e-5); d += s;
+        next = clamp(near, fine, 0.7 + 0.05 * at);                   // fine steps by a strand, long ones between
+      }
       d *= uTendrils * smoothstep(1.2, 3.5, at) * mix(0.4, 1.0, smoothstep(3.0, 14.0, at)) * (1.0 - smoothstep(FAR * 0.55, FAR, at)) * (1.0 - smoothstep(uWxAir.z + 10.0, uWxAir.z + 80.0, q.y));   // (they reach out above the fog's top)
       float o = T * (1.0 - exp(-d * min(len, end - m)));
       acc += o * mix(base, mix(deep, pale, lit), exp(-air * at));    // sunk in the fog before it
       T -= o;
       if (T < 0.02) break;
-      next = clamp(near, fine, 0.7 + 0.05 * at);               // fine steps by a strand, long ones between
     }
     m += len; len = next;
   }
@@ -177,7 +206,7 @@ vec4 fogTendrils(vec3 ro, vec3 rd, float tEnd, float air, float j) {
 }
 `;
 
-/** The picture of the strands, half the view's size. */
+/** The picture of the sheets and strands, half the view's size. */
 export class TendrilLayer {
   /** uniforms: those of the pass that lays it over the view (its camera, depth, sky and ground). glsl: the shader
    *  code for the sky and the ground's height. */

@@ -306,8 +306,8 @@ float underTop(float y, float top) {
     a windstorm. Marched in 20 steps growing with distance, through the weather picture. j: a jitter, 0..1.
     lift: how far the fog's top stands above or below its usual height on this ray (m), and how far the eye is above it
     all (0..1: from there the fog is worked out, not marched, as the steps are longer than it is deep); clear: how far round the eye
-    the even fog is thinner, for the tendrils to show (m, 0: not). */
-vec3 weatherAir(vec3 col, vec3 ro, vec3 rd, float tEnd, float j, vec2 lift, float clear) {
+    the even fog is thinner, for what moves in it to show (m, 0: not), and how thick it still is there (0..1). */
+vec3 weatherAir(vec3 col, vec3 ro, vec3 rd, float tEnd, float j, vec2 lift, vec2 clear) {
   tEnd = min(tEnd, 30000.0);
   float ratio = pow(max(tEnd, 12.0) / 6.0, 1.0 / 19.0);
   float r0 = 0.0, r1 = 6.0, T = 1.0, accR = 0.0, accW = 0.0;
@@ -322,7 +322,7 @@ vec3 weatherAir(vec3 col, vec3 ro, vec3 rd, float tEnd, float j, vec2 lift, floa
       veil *= 0.25 + 1.5 * smoothstep(0.25, 0.8, aNoise(sq) * 0.65 + aNoise(sq * 3.7 + 5.0) * 0.35);
     }
     float bank = 0.026 * w.g * w.g * (1.0 - smoothstep(uWxAir.z + lift.x - 25.0, uWxAir.z + lift.x + 45.0, q.y)) * (1.0 - lift.y);
-    if (clear > 0.0) bank *= mix(0.3, 1.0, smoothstep(0.15, 1.0, m / clear));
+    if (clear.x > 0.0) bank *= mix(clear.y, 1.0, smoothstep(0.15, 1.0, m / clear.x));
     float hill = 0.012 * uWxAir2.y * smoothstep(0.7, 0.97, w.b) * smoothstep(uWxAir.w - 60.0, uWxAir.w + 50.0, q.y) * (1.0 - smoothstep(1250.0, 1450.0, q.y));
     float spray = 0.0028 * uWxAir2.x * exp(-max(q.y, 0.0) / 9.0);
     float dens = veil + bank + hill + spray;
@@ -542,7 +542,7 @@ export class AtmospherePass extends Pass {
           vec3 rd = normalize((uCamWorld * vec4(vdir, 0.0)).xyz);
           vec3 col;
           float wj = aHash(gl_FragCoord.xy * 0.73 + fract(uTime * 3.17) * 37.0);   // the weather march's jitter (TAA smooths it)
-          float clearing = 75.0 * uTendrils;                       // m: how far round the eye the even fog makes way for the tendrils
+          vec2 clearing = vec2(75.0 * uTendrils, mix(0.5, 0.3, uGrasp));                       // m: how far round the eye the even fog makes way for the sheets and tendrils
           if (d < 1.0) {
             float t = viewDist(d, vdir);
             vec3 c = texture2D(tColor, vUv).rgb;

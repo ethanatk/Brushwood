@@ -25,6 +25,8 @@ export const PRESETS = {
   'Overcast':       { cloud: 0.9,  sunK: 1.0, dark: 0.85, fog: 0.00028, fogFalloff: 0.008, haze: 0.00008, wet: 0, wave: 1.1, chop: 0.35, wind: 1.2, rain: 0, snow: 0, snowCover: 0, storm: 0, map: [0, 0, 0.9, 0.6] },
   'Morning fog':    { cloud: 0.5,  sunK: 1.0, dark: 1.0,  fog: 0.025,   fogFalloff: 0.045, haze: 0.00018, wet: 0.25, wave: 0.6, chop: 0.05, wind: 0.3, rain: 0, snow: 0, snowCover: 0, storm: 0, map: [0, 0, 0.5, 0.2], bank: 0.8 },
   'Thick fog':      { cloud: 0.6,  sunK: 1.0, dark: 0.95, fog: 0.0002,  fogFalloff: 0.01,  haze: 0.0001,  wet: 0.4, wave: 0.6, chop: 0.04, wind: 0.3, rain: 0, snow: 0, snowCover: 0, storm: 0, map: [0, 1, 0.4, 0.1], lid: 150, bank: 1 },
+  // the fog that reaches for you (fogTendrils.js). It comes by itself now and then: see eerie()
+  'Grasping fog':   { cloud: 0.6,  sunK: 1.0, dark: 0.95, fog: 0.0002,  fogFalloff: 0.01,  haze: 0.0001,  wet: 0.4, wave: 0.6, chop: 0.04, wind: 0.3, rain: 0, snow: 0, snowCover: 0, storm: 0, map: [0, 1, 0.4, 0.1], lid: 150, bank: 1, grasp: 1 },
   'Rain':           { cloud: 0.97, sunK: 1.0, dark: 0.62, fog: 0.0018,  fogFalloff: 0.004, haze: 0.00045, wet: 1, wave: 1.5, chop: 0.65, wind: 1.7, rain: 1, snow: 0, snowCover: 0, storm: 0, map: [0, 0, 0.97, 0.8] },
   'Storm':          { cloud: 1.0,  sunK: 1.0, dark: 0.42, fog: 0.0026,  fogFalloff: 0.004, haze: 0.0007,  wet: 1, wave: 2.6, chop: 1.0, wind: 2.8, rain: 1.6, snow: 0, snowCover: 0, storm: 1, map: [0, 0, 1, 0.8] },
   'Windstorm':      { cloud: 0.75, sunK: 1.0, dark: 0.8,  fog: 0.0004,  fogFalloff: 0.006, haze: 0.00012, wet: 0.6, wave: 3.3, chop: 1.25, wind: 4.0, rain: 0.15, snow: 0, snowCover: 0, storm: 0, map: [0.1, 0, 0.75, 0.3] },
@@ -34,6 +36,9 @@ export const PRESETS = {
 const EXTRA = { sunCloud: -1, snowLine: 470, spray: 0, fogLid: 120, ceil: CLOUD_BASE, hill: 0, veilSnow: 0, conv: 0, bank: 0 };
 const forcedNow = (name) => { const p = PRESETS[name]; const o = { ...EXTRA }; for (const k of Object.keys(p)) if (k !== 'map' && k !== 'lid') o[k] = p[k]; if (p.lid) o.fogLid = p.lid; o.spray = smooth(2.4, 3.6, p.wind); return o; };
 
+const HAUNTED = 0.34;                                // how many nights the fog, if there is any, grasps
+const NEAR = [65, 110];                              // m: with Bigfoot this near it does at any hour; nothing of it past this
+const thick = (name) => PRESETS[name].map[1] === 1;
 const MAP = 128, SPAN = 96000, STEP = SPAN / MAP;   // the picture: 750 m a texel
 const DECK = 1600;                                   // m: where the sky draws the low cloud (atmosphere.js)
 const FADE = 2.5;                                    // s: from one picture to the next
@@ -48,7 +53,9 @@ export class Weather {
     this.model = new WeatherModel(seed);
     this.name = NATURAL;
     this.forced = null; this.forceK = 0;
-    this.now = forcedNow('Partly cloudy');
+    this.now = { ...forcedNow('Partly cloudy'), grasp: 0 };
+    this.seed = seed;
+    this.grasp = 0; this.bigfoot = Infinity;               // how far the fog grasps by itself; how far off Bigfoot is (main.js)
     this.target = { ...this.now };
     this.local = {}; this.sun = {}; this.ground = { wet: 0, cover: 0, line: 470, sea: 0.8 };
     this.clock = { t: 0, shift: 0 };
@@ -91,7 +98,7 @@ export class Weather {
   /** The weather over the island's middle at a clock (as for update()), as the model has it: for the host's UFO,
    *  which goes by the clock rather than by what's drawn (a host in the background draws nothing). */
   forecast(clock) {
-    if (this.name !== NATURAL) { const p = PRESETS[this.name]; return { cloud: p.cloud, fog: p.fog > 0.01 || this.name === 'Thick fog' ? 1 : 0 }; }
+    if (this.name !== NATURAL) { const p = PRESETS[this.name]; return { cloud: p.cloud, fog: p.fog > 0.01 || thick(this.name) ? 1 : 0 }; }
     const s = this.model.sample(0, 0, clock.t, dayHour(clock.t, clock.shift));
     return { cloud: 1 - (1 - s.low) * (1 - 0.45 * s.high), fog: s.fog };
   }
@@ -127,6 +134,8 @@ export class Weather {
       sunCover = 1 - (1 - q.low) * (1 - 0.35 * q.high);
     }
     this.ground = this.model.ground(t, clock.shift);
+    const eerie = this.eerie(t - clock.shift, hod);
+    if (jumped) this.grasp = eerie; else this.grasp += (eerie - this.grasp) * (1 - Math.exp(-dt / 12));   // it comes on slowly
     const natural = this.natural(s, sunCover, cam.y);
     const target = this.forced ? lerpNow(natural, forcedNow(this.forced), this.forceK) : natural;
     if (jumped) Object.assign(this.now, target);
@@ -154,7 +163,7 @@ export class Weather {
     atmos.uWxAir.value.set(1, n.veilSnow, n.fogLid, n.ceil);
     atmos.uWxAir2.value.set(n.spray, n.hill, 0, n.conv);
 
-    updateTendrils(dt, n.bank, this.dir, n.wind);
+    updateTendrils(dt, n.bank, n.grasp, this.dir, n.wind);
 
     // lightning: a few flickers, now and then
     if (n.storm > 0.5) {
@@ -167,6 +176,16 @@ export class Weather {
     this.snow.update(camera, time, n.snow, n.wind);
     this.words = this.say();
     return moving;
+  }
+
+  /** Does fog, if there is any, reach for people now (0..1)? In the dead of some nights, the same ones for every player,
+   *  and when Bigfoot is close. t: hours of the sky's clock since the island began; hod: its hour. */
+  eerie(t, hod) {
+    let h = Math.imul(Math.floor((t + 12) / 24) + 1, 0x9e3779b1) ^ Math.imul(this.seed | 0, 0x85ebca6b);     // the night, from noon to noon
+    h = Math.imul(h ^ (h >>> 15), 0xc2b2ae35); h = Math.imul(h ^ (h >>> 13), 0x27d4eb2f);
+    const from = (hod + 12) % 24;                            // hours since noon
+    const night = ((h ^ (h >>> 16)) >>> 0) / 4294967296 < HAUNTED ? smooth(10, 11.5, from) * (1 - smooth(16, 17.2, from)) : 0;
+    return Math.max(night, 1 - smooth(NEAR[0], NEAR[1], this.bigfoot));
   }
 
   /** The model's weather where the camera is, as the numbers the game reads. */
@@ -198,7 +217,8 @@ export class Weather {
       hill: smooth(0.6, 0.95, s.low) * (1 - smooth(900, 1100, s.ceil)),
       veilSnow: snowAt(150),
       conv: s.conv,
-      bank: smooth(0.03, 0.45, s.fog),        // the fog's tendrils: here before it's thick, gone after it (fogTendrils.js)
+      bank: smooth(0.03, 0.45, s.fog),        // the fog's sheets and tendrils: here before it's thick, gone after it (fogTendrils.js)
+      grasp: this.grasp,
     };
   }
 
@@ -254,10 +274,11 @@ export class Weather {
 
   /** The weather here in words, for the dev panel. */
   say() {
-    const n = this.now, s = this.local, fog = this.forced ? (this.forced === 'Thick fog' ? 1 : 0) : s.fog;
+    const n = this.now, s = this.local, fog = this.forced ? (thick(this.forced) ? 1 : 0) : s.fog;
     const fall = n.rain + n.snow;
     let name;
     if (n.wind >= 3) name = 'Windstorm' + (fall > 0.3 ? (n.snow > n.rain ? ' with snow' : ' with rain') : '');
+    else if (fog > 0.35 && n.grasp > 0.5) name = 'Grasping fog';
     else if (fog > 0.7) name = 'Thick fog';
     else if (fog > 0.35) name = 'Fog';
     else if (n.snow > 0.06 && n.rain > 0.06) name = 'Sleet';

@@ -883,7 +883,9 @@ function frame(dt) {
   if (started && net.role !== 'client') bigfoot.step(dt);
   if (started) ufo.step(dt, net.role !== 'client');
   swimView.update(dt, time, net.players);
-  bigfootView.update(camera, dt, bigfoot.where(net.role === 'client', net.renderTime()));
+  const him = bigfoot.where(net.role === 'client', net.renderTime());
+  bigfootView.update(camera, dt, him);
+  weather.bigfoot = him ? Math.hypot(him.x - camera.position.x, him.z - camera.position.z) : Infinity;   // fog near him is not like other fog
 
   const changing = weather.update(dt, camera, time, weatherClock());
   if (changing) lightDirty = true;
