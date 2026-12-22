@@ -1,4 +1,4 @@
-// The light campfires, the headlights of ATVs, and once in a blue moon a saucer (ufoView.js) throw on the world around them: on every material that takes the sun's shadows
+// The light campfires, the headlights of ATVs, flashlights, and once in a blue moon a saucer (ufoView.js) throw on the world around them: on every material that takes the sun's shadows
 // (main.js, `shadowed`), from the nearest few fires, with shadows from the nearest one.
 //
 // Not three's own PointLight: its shadows would redraw every tree on the island six times a frame,
@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 
 export const LIT = 4;                   // fires that light the ground, at most
-export const LAMPS = 3;                 // ATVs whose headlights are seen on the ground, at most
+export const LAMPS = 6;                 // headlights and flashlights seen on the ground, at most
 export const REACH = 26;                // m the light carries
 /** The saucer's beam: its color, how wide it is at the hatch (m), and how much wider for every meter down. */
 export const SHIP_COLOR = [0.26, 1.0, 0.86], BEAM_AT = 1.55, BEAM_OUT = 0.085;
@@ -24,7 +24,7 @@ export const fireUniforms = {
   uFireTurn: { value: 0 },
   uLampCount: { value: 0 },
   uLampAt: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4()) },    // in view space; w: how bright
-  uLampDir: { value: Array.from({ length: LAMPS }, () => new THREE.Vector3()) },
+  uLampDir: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4()) },    // w: 0 a headlight, 1 a flashlight
   uShipAt: { value: new THREE.Vector4() },                                         // the hatch of the saucer, in view space; w: how bright (0: it isn't here)
   uShipDown: { value: new THREE.Vector3(0, -1, 0) },                               // straight down, in view space
   uShipLong: { value: 1 },                                                         // m from the hatch to the ground
@@ -37,7 +37,7 @@ const PARS = /* glsl */ `
     #define FIRE_SKIN 0.05      // m: how close behind its own surface a thing doesn't shade itself
   #endif
   uniform vec4 uShipAt; uniform vec3 uShipDown, uShipColor; uniform float uShipBeam, uShipLong;
-  uniform int uLampCount; uniform vec4 uLampAt[${LAMPS}]; uniform vec3 uLampDir[${LAMPS}];
+  uniform int uLampCount; uniform vec4 uLampAt[${LAMPS}]; uniform vec4 uLampDir[${LAMPS}];
   uniform int uFireCount; uniform vec4 uFireAt[${LIT}]; uniform vec3 uFireColor;
   uniform highp samplerCube uFireShade; uniform float uFireShadeOn, uFireTurn; uniform mat3 uFireToWorld;
   // how much of fire 0's light gets here. The flames are wide, so shadows soften as they lengthen.
@@ -76,11 +76,13 @@ const LIGHT = /* glsl */ `
     vec3 toLamp = uLampAt[i].xyz - geometryPosition;
     float d2 = dot(toLamp, toLamp);
     if (d2 > 8100.0) continue;
-    float d = sqrt(d2), along = -dot(toLamp, uLampDir[i]) / max(d, 1e-3);
-    float beam = 0.22 * smoothstep(0.55, 0.9, along) + 0.78 * smoothstep(0.90, 0.985, along);       // a wide spill round a tight beam
+    float d = sqrt(d2), along = -dot(toLamp, uLampDir[i].xyz) / max(d, 1e-3);
+    bool hand = uLampDir[i].w > 0.5;
+    float beam = hand ? 0.10 * smoothstep(0.76, 0.90, along) + 0.90 * smoothstep(0.945, 0.984, along)      // a round spot, with a faint ring of spill
+      : 0.22 * smoothstep(0.55, 0.9, along) + 0.78 * smoothstep(0.90, 0.985, along);       // a wide spill round a tight beam
     if (beam <= 0.0) continue;
     directLight.direction = toLamp / d;
-    directLight.color = vec3(1.0, 0.9, 0.74) * (uLampAt[i].w * beam * smoothstep(8100.0, 2500.0, d2) / (0.3 * d2 + 100.0));
+    directLight.color = vec3(1.0, 0.9, 0.74) * (uLampAt[i].w * beam * smoothstep(8100.0, 2500.0, d2) / (hand ? 0.35 * d2 + 30.0 : 0.3 * d2 + 100.0));
     directLight.visible = true;
     RE_Direct(directLight, geometryPosition, normalize(geometryNormal + 0.25 * directLight.direction), geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
   }
@@ -106,6 +108,16 @@ export function takeFirelight(shader) {
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>\n${PARS}`)
     .replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>\n${LIGHT}`);
+}
+
+/** The lamps shining this frame: { far (m from the camera), at, dir (in the world), power, hand: a flashlight }. The nearest are seen. */
+export function aimLamps(lamps, camera) {
+  const near = lamps.sort((p, q) => p.far - q.far).slice(0, LAMPS), U = fireUniforms, v = new THREE.Vector3();
+  U.uLampCount.value = near.length;
+  near.forEach(({ at, dir, power, hand }, k) => {
+    v.copy(at).applyMatrix4(camera.matrixWorldInverse); U.uLampAt.value[k].set(v.x, v.y, v.z, power);
+    v.copy(dir).transformDirection(camera.matrixWorldInverse); U.uLampDir.value[k].set(v.x, v.y, v.z, hand ? 1 : 0);
+  });
 }
 
 /** What stands in the way of the nearest fire's light, drawn all round it into a cube. */

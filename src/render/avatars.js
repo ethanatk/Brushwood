@@ -24,6 +24,7 @@ export class Avatars {
     this.afloat = null;         // (x, z): how high someone's feet are, swimming there: the waves are each player's own
     this.ground = null;         // (x, z): how high the ground is there
     this.axe = null;            // the axe they chop with (main.js)
+    this.flashlight = null;     // and the flashlight they wear (flashlights.js)
   }
 
   async load() { await this.kit.ready(); }
@@ -37,7 +38,7 @@ export class Avatars {
     tag.querySelector('.name').textContent = p.name;
     this.tags.appendChild(tag);
     this.scene.add(root);
-    const f = { root, fig: null, look: null, tag, last: null, speed: 0, wait: 0, vy: 0, face: null };
+    const f = { root, fig: null, look: null, tag, last: null, light: null, speed: 0, wait: 0, vy: 0, face: null };
     this.dress(f, p);
     return f;
   }
@@ -54,6 +55,7 @@ export class Avatars {
       f.fig = fig; f.look = look;
       if (!this.riding(p.id)) f.root.add(fig.root);
       if (this.axe) fig.hold(this.axe.clone());
+      if (this.flashlight) fig.clip(this.flashlight.clone());
     });
   }
 
@@ -105,6 +107,7 @@ export class Avatars {
       const riding = this.riding(p.id);
       if (f.fig && !riding && f.fig.root.parent !== f.root) { f.fig.root.position.set(0, 0, 0); f.fig.root.rotation.set(0, 0, 0); f.root.add(f.fig.root); }
       const mode = modeName(s.mode), tent = mode === 'tent';
+      f.light = s.light ?? null;
       f.root.position.set(s.x, mode === 'swim' && this.afloat ? this.afloat(s.x, s.z) : s.y, s.z);
       f.root.rotation.set(0, s.yaw, 0);
       if (mode === 'climb' && this.ground && !riding) this.onRock(f, s, dt); else f.face = null;

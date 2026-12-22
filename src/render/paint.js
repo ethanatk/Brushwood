@@ -22,11 +22,12 @@
 import * as THREE from 'three';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { atmos, haze, lighting } from './atmosphere.js';
-import { LIT, fireUniforms } from './fireLight.js';
+import { LAMPS, LIT, fireUniforms } from './fireLight.js';
 
 const INKS = 20;                  // the look's 18, and two for grey weather (GREY_INKS)
 const FIRE_INKS = ['#8e1f10', '#d9481c', '#f5862a', '#ffc04a', '#fff0bd'];   // flames, whatever the hour
 const EMBER_INKS = ['#20130f', '#472313', '#7c3d1b', '#b5642c', '#dd9a52', '#f4cf93', '#a3200e', '#ee4a16'];   // and what they light, as far as the light goes
+const TORCH_INKS = ['#141a1a', '#26321f', '#465628', '#74803c', '#a9a45c', '#ddcb92', '#f8ecc8', '#4a3524', '#80603e', '#b8946a', '#8a8674', '#c4bda6'];     // what a flashlight shows at night: the land's own greens and earths, warm
 /** '#rrggbb' → [r, g, b], sRGB 0..1 as written (THREE.Color would turn it linear). */
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
 // Inks and haze for four lights. Haze: [colour, how much] at the mid, far and horizon distances.
@@ -85,6 +86,7 @@ export class PaintPass extends Pass {
         uGain: { value: new THREE.Vector2(1, 1) },
         tFire: { value: null }, uFireOn: { value: 0 }, uDark: { value: 0 }, uFireInk: { value: FIRE_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) },
         uEmberInk: { value: EMBER_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uFireCount: fireUniforms.uFireCount, uFireAt: fireUniforms.uFireAt, uLens: { value: new THREE.Vector2(1, 1) },
+        uTorchInk: { value: TORCH_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uTorch: { value: 0 }, uLampCount: fireUniforms.uLampCount, uLampAt: fireUniforms.uLampAt, uLampDir: fireUniforms.uLampDir,
       },
       vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
       fragmentShader: /* glsl */ `
@@ -96,6 +98,7 @@ export class PaintPass extends Pass {
         uniform vec2 uGain;                 // lightness, colourfulness
         uniform sampler2D tFire; uniform float uFireOn, uDark; uniform vec3 uFireInk[5];
         uniform vec3 uEmberInk[8]; uniform int uFireCount; uniform vec4 uFireAt[${LIT}]; uniform vec2 uLens;   // lens: half the view's width and height, 1 m off
+        uniform vec3 uTorchInk[${TORCH_INKS.length}]; uniform float uTorch; uniform int uLampCount; uniform vec4 uLampAt[${LAMPS}], uLampDir[${LAMPS}];
         varying vec2 vUv;
 
         float viewZ(vec2 uv) { float d = texture2D(tDepth, uv).x; return d >= 1.0 ? 1e6 : exp2(d * uLogFar) - 1.0; }
@@ -197,6 +200,17 @@ export class PaintPass extends Pass {
             ember = max(smoothstep(0.02, 0.6, ember * uDark), beside);       // the ring, its ash and soot, at any hour
           }
 
+          // in a flashlight's beam (fireLight.js), the inks of what it lights, or the night's would turn its warm light blue
+          float torch = 0.0;
+          if (uLampCount > 0 && zc < 90.0) {
+            vec3 at = vec3((vUv * 2.0 - 1.0) * uLens * zc, -zc);
+            for (int i = 0; i < ${LAMPS}; i++) if (i < uLampCount && uLampDir[i].w > 0.5) {
+              vec3 to = uLampAt[i].xyz - at; float d2 = dot(to, to), along = -dot(to, uLampDir[i].xyz) / max(sqrt(d2), 1e-3);
+              torch += uLampAt[i].w * (0.10 * smoothstep(0.76, 0.90, along) + 0.90 * smoothstep(0.945, 0.984, along)) * smoothstep(8100.0, 2500.0, d2) / (0.35 * d2 + 30.0);
+            }
+            torch = smoothstep(0.1, 1.6, torch * uTorch) * smoothstep(-0.045, -0.015, lab.z);       // only what has taken its warm light: not water, nor the sky's blue
+          }
+
           // ---- inks: pulled toward the nearest ink (hue and colourfulness mostly, lightness a little)
           if (uInkMix > 0.0) {
             float es[INKS], bd = 1e9;
@@ -218,6 +232,12 @@ export class PaintPass extends Pass {
               float warm = smoothstep(-0.03, 0.05, lab.z);
               turn = 4.0 * warm * (1.0 - warm) * ember;
               best = mix(best / bw, eb / ew, ember * warm) * bw;
+            }
+            if (torch > 0.0) {
+              vec3 tb = vec3(0.0); float tw = 0.0, td = 1e9, tn[${TORCH_INKS.length}];
+              for (int k = 0; k < ${TORCH_INKS.length}; k++) { vec3 d = uTorchInk[k] - lab; tn[k] = d.x * d.x * 0.6 + dot(d.yz, d.yz) * 2.0; td = min(td, tn[k]); }
+              for (int k = 0; k < ${TORCH_INKS.length}; k++) { float w = exp((td - tn[k]) / 0.004); tb += uTorchInk[k] * w; tw += w; }
+              best = mix(best / bw, tb / tw, torch) * bw;
             }
             best /= bw;
             float k = uInkMix * (sky ? 0.35 : 0.6 * (1.0 - 0.75 * hz.w));   // eased off in the haze, or it breaks into stripes
@@ -294,6 +314,7 @@ export class PaintPass extends Pass {
     u.uHaze.value = s.haze * lighting.layers * (1 - 0.6 * atmos.uCloudCover.value ** 3) * (1 - 0.5 * day);
     const fire = this.fire();
     u.uDark.value = Math.min(1, 0.1 + atmos.uNight.value + 0.5 * (1 - Math.min(Math.max(atmos.uSunDir.value.y * 4, 0), 1)));   // by day the sun drowns a fire's light
+    u.uTorch.value = this.fireGain * u.uDark.value;
     u.uLens.value.set(this.camera.aspect, 1).multiplyScalar(Math.tan((this.camera.fov * Math.PI) / 360));
     u.tFire.value = fire; u.uFireOn.value = fire ? this.fireGain : 0;
     u.uLines.value = s.lines; u.uPaper.value = s.paper;

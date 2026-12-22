@@ -8,7 +8,6 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { lie } from '../game/drive.js';
 import { floraUniforms } from './flora.js';
-import { fireUniforms, LAMPS } from './fireLight.js';
 import { carried } from './motion.js';
 
 const FAR = 500;                        // m: not drawn beyond this
@@ -31,6 +30,7 @@ export class AtvView {
     Object.assign(this, { scene, atvs, island, shadowed, riderNow, color, mine, seat });
     this.rigs = new Map();              // atv id → rig
     this.lit = 0;                       // 0 by day .. 1 with the lights on
+    this.lamps = [];                    // headlights shining this frame, for aimLamps() (fireLight.js)
     this.root = new THREE.Matrix4(); this.sprung = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.e = new THREE.Euler(0, 0, 0, 'YXZ'); this.one = new THREE.Vector3(1, 1, 1); this.p = new THREE.Vector3();
     this.dial = document.createElement('canvas'); this.dial.width = 256; this.dial.height = 128;
     this.face = new THREE.CanvasTexture(this.dial); this.face.colorSpace = THREE.SRGBColorSpace; this.face.flipY = false;      // glTF's UVs run downward
@@ -125,7 +125,7 @@ export class AtvView {
   update(camera, dt, exposure, night) {
     for (const id of this.rigs.keys()) if (this.atvs.all.get(id)?.kind !== 'atv') this.remove(id);
     this.lit += ((night > 0.2 ? 1 : 0) - this.lit) * (1 - Math.exp(-dt * 6));
-    const press = [], lamps = [], mine = this.mine();
+    const press = [], lamps = (this.lamps = []), mine = this.mine();
     for (const a of this.atvs.all.values()) {
       if (a.kind !== 'atv') continue;
       let r = this.rigs.get(a.id);
@@ -156,20 +156,13 @@ export class AtvView {
       for (const m of r.of.screen) m.emissiveIntensity = own ? 0.9 / exposure : 0;
       if (own) this.gauge(d.speed);
       if (far < 60 && d.y - d.on.y < 0.6) press.push([far, d.x, d.z, -Math.sin(d.yaw), -Math.cos(d.yaw)]);
-      if (on > 0.02 && far < 250) lamps.push([far, r, on]);
       r.root.updateMatrixWorld();
+      if (on > 0.02 && far < 250) lamps.push({ far, at: new THREE.Vector3(0, this.lamp.y, this.lamp.z).applyMatrix4(r.body.matrixWorld), dir: new THREE.Vector3(0, -0.045, -1).transformDirection(r.body.matrixWorld), power: (on * 1150) / exposure });
       if (fresh || !shown) for (const m of r.meshes) m.userData.was.copy(m.matrixWorld);
     }
     press.sort((p, q) => p[0] - q[0]).splice(PRESS);
     floraUniforms.uPressN.value = press.length;
     press.forEach(([, ...p], k) => floraUniforms.uPress.value[k].set(...p));
-    lamps.sort((p, q) => p[0] - q[0]).splice(LAMPS);
-    fireUniforms.uLampCount.value = lamps.length;
-    lamps.forEach(([, r, on], k) => {
-      const at = this.p.set(0, this.lamp.y, this.lamp.z).applyMatrix4(r.body.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
-      fireUniforms.uLampAt.value[k].set(at.x, at.y, at.z, (on * 1150) / exposure);
-      fireUniforms.uLampDir.value[k].set(0, -0.045, -1).transformDirection(r.body.matrixWorld).transformDirection(camera.matrixWorldInverse);
-    });
   }
 
   /** Turn the bars, and put the rider's hands on them. */

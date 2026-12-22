@@ -36,7 +36,8 @@ import { BigfootView } from './render/bigfootView.js';
 import { UfoView } from './render/ufoView.js';
 import { UfoPass } from './render/ufoPass.js';
 import { CampfireView } from './render/campfireView.js';
-import { FireShadows, takeFirelight } from './render/fireLight.js';
+import { FireShadows, aimLamps, takeFirelight } from './render/fireLight.js';
+import { Flashlights } from './render/flashlights.js';
 import { FirePass } from './render/firePass.js';
 import { Pack } from './game/pack.js';
 import { Loose } from './game/loose.js';
@@ -346,7 +347,7 @@ const ufoPass = new UfoPass(camera, ufo, ufoView, () => scenePass.depth, () => (
 composer.insertPass(ufoPass, composer.passes.indexOf(firePass) + 1);
 firePass.view = fireView;
 let fireShadows;
-let swimView;
+let swimView, flashlights;
 let hands, axe, snagView, tentHands, rideHands;
 
 async function start() {
@@ -402,6 +403,8 @@ async function start() {
   avatars.axe = tool.getObjectByName('axe').clone();
   avatars.axe.castShadow = true;
   axe.give(tool);
+  flashlights = new Flashlights({ camera, avatars, shadowed, ui, dark: () => atmos.uNight.value > 0.5 });
+  await flashlights.load();
   snagView.onStroke = (t, e) => { if (net.players.get(e.by) && !net.players.get(e.by).me) avatars.chop(e.by); };
 
   await looseView.load();
@@ -533,7 +536,7 @@ const minimap = new Minimap({ ui, pool, me: () => ({ x: camera.position.x, z: ca
 let avatars;
 const net = new Net({
   seed: SEED, key: playerKey, bigfoot,
-  self: () => { const p = controls.base; return rideHands?.self() ?? { x: p.x, y: p.y, z: p.z, yaw: controls.yaw, mode: controls.held ? 'tent' : onFoot() }; },      // where your feet are
+  self: () => { const p = controls.base; return { ...(rideHands?.self() ?? { x: p.x, y: p.y, z: p.z, yaw: controls.yaw, mode: controls.held ? 'tent' : onFoot() }), light: flashlights?.aim() ?? null }; },      // where your feet are
   world: worldNow,
   setWorld: (w) => { if (!away) { if (started) saves.write(); away = { world: worldNow(), me: whereYouAre() }; } setWorld(w); },      // the first of these is on the way in: your own island is put by
   answer: (from, m) => { if (Object.hasOwn(parts, m?.in)) parts[m.in].answer(from, m.m); },
@@ -764,7 +767,7 @@ function buildPanel() {
   lk.add(paint.settings, 'paper', 0, 2, 0.05).name('Paper');
   const v = gui.addFolder('Viewpoints');
   for (const name of Object.keys(views)) v.add({ go: () => goTo(name) }, 'go').name(name);
-  v.add({ toggle: () => controls.setMode(controls.mode === 'walk' ? 'fly' : 'walk') }, 'toggle').name('Walk / fly (F)');
+  v.add({ toggle: () => controls.setMode(controls.mode === 'walk' ? 'fly' : 'walk') }, 'toggle').name('Walk / fly (G)');
   const b = gui.addFolder('Bigfoot (to try him out)');
   for (const [name, kind] of [['Watch me', 'watch'], ['Walk by, far off', 'roam'], ['Knock on a tree', 'knock'], ['Throw rocks', 'rocks']]) b.add({ go: () => callBigfoot(kind) }, 'go').name(name);
   const s = gui.addFolder('UFO (to try it out)');
@@ -786,13 +789,13 @@ function buildPanel() {
 const help = document.getElementById('help');
 const keeping = h('p', { class: 'ui-dim ui-small' }), startOver = button('Start over…', () => over.show());
 const overHost = h('p', { class: 'ui-dim' }, 'Your game will end for everyone in it.');
-help.append(keys([[['E'], 'Pick up, or chop'], [['B'], 'Build a fire'], [['T'], 'Tent'], [['V'], 'Vehicles'], [['I'], 'Pack'], [['M'], 'Map and compass'], [['N'], 'Play together'], [['Y'], 'Your hiker'], [['O'], 'Options'], [['K'], 'All controls'], [['H'], 'Hide this']]));
+help.append(keys([[['E'], 'Pick up, or chop'], [['B'], 'Build a fire'], [['T'], 'Tent'], [['V'], 'Vehicles'], [['F'], 'Flashlight'], [['I'], 'Pack'], [['M'], 'Map and compass'], [['N'], 'Play together'], [['Y'], 'Your hiker'], [['O'], 'Options'], [['K'], 'All controls'], [['H'], 'Hide this']]));
 ui.menu({
   id: 'controls', title: 'Controls', key: 'KeyK',
   build: (body) => {
     body.classList.add('ui-columns');
     const part = (title, rows) => body.append(h('section', {}, h('h3', { class: 'ui-sub' }, title), keys(rows)));
-    part('Getting about', [[['W', 'A', 'S', 'D'], 'Move'], [['Shift'], 'Walk'], [['Caps'], 'Swap run and walk'], [['R'], 'Keep running'], [['Space'], 'Jump'], [['F'], 'Walk or fly'], [['Space', 'C'], 'Fly up or down'], [['Shift'], 'Fly faster']]);
+    part('Getting about', [[['W', 'A', 'S', 'D'], 'Move'], [['Shift'], 'Walk'], [['Caps'], 'Swap run and walk'], [['R'], 'Keep running'], [['Space'], 'Jump'], [['G'], 'Walk or fly'], [['Space', 'C'], 'Fly up or down'], [['Shift'], 'Fly faster'], [['F'], 'Flashlight on or off']]);
     part('On rock', [[['W'], 'Climb a face too steep to walk up'], [['S'], 'Climb down; walk backward off the top to start down'], [['A', 'D'], 'Climb across'], [['Space'], 'Let go']]);
     part('In the water', [[['W'], 'Swim; you float once it’s deep enough'], [['Shift'], 'An easy breaststroke'], [['R'], 'Keep swimming']]);
     part('Gathering', [[['E'], 'Pick up; hold to keep going'], [['Q'], 'Drop one'], [['Shift', 'Q'], 'Drop the whole stack'], [['1–8'], 'Choose a slot'], [['Wheel'], 'Next slot'], [['I'], 'Open your pack']]);
@@ -920,6 +923,8 @@ function frame(dt) {
   tentView.update(camera, time, dt, w.wind, renderer.toneMappingExposure);
   atvView.update(camera, dt, renderer.toneMappingExposure, atmos.uNight.value);
   boatView.update(camera, dt, renderer.toneMappingExposure, atmos.uNight.value);
+  flashlights.update(renderer.toneMappingExposure);
+  aimLamps([...atvView.lamps, ...flashlights.lamps], camera);
   fireView.update(camera, time, dt, state.dayMinutes, w.rain, renderer.toneMappingExposure, atmos.uNight.value);
   fireShadows.update(fireView.lit[0]?.size > 0.05 ? fireView.lit[0] : null, camera, time);
   firePass.update(w.wind, renderer.toneMappingExposure, atmos.uNight.value);
@@ -993,4 +998,4 @@ function bench(n = 40) {
 function play(s) { for (let i = 0; i < s * 30; i++) { tick(1 / 30); frame(1 / 30); } }
 
 // for checking from the console
-Object.assign(window, { app: { bench, play, pace, shadowTurns, csm, lighting, renderer, scene, camera, composer, atmosPass, taa, controls, state, weather, island, net, ui, saves, minimap, pack, loose, fires, felling, tents, tentView, get tentHands() { return tentHands; }, vehicles, atvView, boatView, bigfoot, bigfootView, ufo, ufoView, ufoPass, get rideHands() { return rideHands; }, Net, looseView, get snagView() { return snagView; }, get axe() { return axe; }, get swimView() { return swimView; }, fireView, firePass, get fireShadows() { return fireShadows; }, get hands() { return hands; }, get avatars() { return avatars; }, get terrain() { return terrain; }, get flora() { return flora; }, get waterfalls() { return waterfalls; }, paint, setLook, goTo, bring, weatherClock, HALF } });
+Object.assign(window, { app: { bench, play, pace, shadowTurns, csm, lighting, renderer, scene, camera, composer, atmosPass, taa, controls, state, weather, island, net, ui, saves, minimap, pack, loose, fires, felling, tents, tentView, get tentHands() { return tentHands; }, vehicles, atvView, boatView, bigfoot, bigfootView, ufo, ufoView, ufoPass, get rideHands() { return rideHands; }, Net, looseView, get snagView() { return snagView; }, get axe() { return axe; }, get swimView() { return swimView; }, get flashlights() { return flashlights; }, fireView, firePass, get fireShadows() { return fireShadows; }, get hands() { return hands; }, get avatars() { return avatars; }, get terrain() { return terrain; }, get flora() { return flora; }, get waterfalls() { return waterfalls; }, paint, setLook, goTo, bring, weatherClock, HALF } });

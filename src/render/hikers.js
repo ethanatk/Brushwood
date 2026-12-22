@@ -22,6 +22,7 @@ const LOOPS = ['idle', ...GAITS, 'sit', 'crawl', 'ride', 'helm', 'bench', 'tread
 const BLEND = 7;                 // 1/s: how fast one way of moving gives way to another
 const SPRING = 16;               // 1/s: and how fast leaving the ground and coming down are
 const CRAWL = 0.4;               // m/s a crawl is drawn at, at its own pace
+const LEAN = 0.35;               // rad: the most that what's clipped to a strap leans back with the chest
 const GRIP_LEAN = 0.45;         // rad a handle leans from square across the fist toward the fingertips, as in a real grip
 
 export class HikerKit {
@@ -128,6 +129,25 @@ export class Figure {
     tool.rotateX(-GRIP_LEAN);
     this.hand.add(tool);
     tool.visible = false;
+  }
+
+  /** Wear something clipped to the left strap of the pack, on the chest (its back at its origin, facing -Z). */
+  clip(thing) {
+    const sk = this.meshes[0].skeleton, chest = this.root.getObjectByName('chest'), rest = sk.boneInverses[sk.bones.indexOf(chest)];
+    new THREE.Matrix4().multiplyMatrices(rest, this.strap()).decompose(thing.position, thing.quaternion, thing.scale);
+    chest.add(thing);
+    this.lens = thing.getObjectByName('lens');
+  }
+
+  /** Where that strap crosses the chest, the hiker standing at rest, leaning back as the chest does there. */
+  strap() {
+    if (this.info.strap) return this.info.strap;
+    const x = -0.1, y = this.info.height * 0.745, up = 0.015, down = -0.045;
+    const body = new THREE.Mesh(this.meshes.find((m) => m.name.startsWith('hiker')).userData.src), ray = new THREE.Raycaster();
+    const front = (h) => { ray.set(new THREE.Vector3(x, y + h, -1), new THREE.Vector3(0, 0, 1)); return ray.intersectObject(body)[0]?.point.z ?? -0.1; };
+    const top = front(up), foot = front(down), lean = Math.min(Math.max(Math.atan2(top - foot, up - down), 0), LEAN);
+    const at = new THREE.Vector3(x, y, (top + foot) / 2 + Math.tan(lean) * -(up + down) / 2);
+    return (this.info.strap = new THREE.Matrix4().makeRotationX(lean).setPosition(at));
   }
 
   /** Every frame. speed: m/s over the ground (climbing: along the rock, less than 0 going down it); mode: walk, fly, tent, atv, helm, bench, swim or climb; stroke: how far through one they are (0..1), if it's kept elsewhere;

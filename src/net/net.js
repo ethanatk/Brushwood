@@ -18,6 +18,10 @@ const SEND_HZ = 15;
 const MODES = { walk: 0, fly: 1, tent: 2, atv: 3, swim: 4, climb: 5, boat: 6, aboard: 7 };      // how someone is getting about (boat: at its helm; aboard: on its bench)
 /** The name of a way of getting about, from its number in a track. */
 export const modeName = (n) => Object.keys(MODES).find((k) => MODES[k] === n) ?? 'walk';
+/** Which way someone's flashlight shines, [yaw, pitch], as it came over the network; null if it's off, or makes no sense. */
+const beam = (l) => (Array.isArray(l) && l.length === 2 && l.every(Number.isFinite) ? l : null);
+/** From angle a, k of the way to b, turning the short way round. */
+const turned = (a, b, k) => { const d = b - a; return a + (d - Math.round(d / (2 * Math.PI)) * 2 * Math.PI) * k; };
 const DELAY = 0.15;             // s: others are drawn this far in the past, so there's always a next snapshot
 const SHAKY = 15000;            // ms a dropped connection has to come back before it counts as gone
 
@@ -110,7 +114,7 @@ async function post(path, obj) {
 
 /**
  * The game session: solo, hosting, or joined to someone. The game supplies:
- *   self()        → { x, y, z, yaw, mode }  where you are (y at your feet)
+ *   self()        → { x, y, z, yaw, mode, light }  where you are (y at your feet); light: which way your flashlight shines, [yaw, pitch], or null
  *   world()       → { hour, timeRuns, dayMinutes, weather }  (host)
  *   setWorld(w)   apply the host's time and weather (when joined)
  *   seed          the island this tab built
@@ -128,7 +132,7 @@ export class Net {
     this.code = null;
     this.myId = null;
     this.name = '';
-    this.players = new Map();   // id → { id, name, color, look, track: [{ t, x, y, z, yaw, mode }] }
+    this.players = new Map();   // id → { id, name, color, look, track: [{ t, x, y, z, yaw, mode, light }] }
     this.look = clean(null);    // how you'd like to look (look.js); the game sets it
     this.links = new Map();     // host: peer id → Link
     this.status = '';
@@ -193,7 +197,7 @@ export class Net {
       this.restyle(id, msg.look);
     } else if (msg.t === 'p' && ch === 'pos') {
       const p = this.players.get(id);
-      if (p) push(p.track, { t: this.now(), x: msg.x, y: msg.y, z: msg.z, yaw: msg.yaw, mode: msg.m });
+      if (p) push(p.track, { t: this.now(), x: msg.x, y: msg.y, z: msg.z, yaw: msg.yaw, mode: msg.m, light: beam(msg.l) });
     }
   }
 
@@ -307,9 +311,9 @@ export class Net {
       // offset seen is the one with the least network delay in it
       const off = msg.time - this.now();
       this.offset = this.offset === null ? off : Math.max(Math.min(this.offset, off), this.offset - 0.002);
-      for (const [id, x, y, z, yaw, mode] of msg.p) {
+      for (const [id, x, y, z, yaw, mode, light] of msg.p) {
         const p = this.players.get(id);
-        if (p && !p.me) push(p.track, { t: msg.time, x, y, z, yaw, mode });
+        if (p && !p.me) push(p.track, { t: msg.time, x, y, z, yaw, mode, light: beam(light) });
       }
       if (this.welcomed) this.game.bigfoot.hear(msg.time, msg.b);
     }
@@ -349,14 +353,14 @@ export class Net {
     if (this.sendTimer < 1 / SEND_HZ) return;
     this.sendTimer %= 1 / SEND_HZ;
     const s = this.game.self();
-    const r = (v) => Math.round(v * 100) / 100;
+    const r = (v) => Math.round(v * 100) / 100, light = s.light?.map((v) => Math.round(v * 1000) / 1000);
     if (this.role === 'client' && this.welcomed) {
-      this.hostLink.send({ t: 'p', x: r(s.x), y: r(s.y), z: r(s.z), yaw: r(s.yaw), m: MODES[s.mode] ?? 0 }, 'pos');
+      this.hostLink.send({ t: 'p', x: r(s.x), y: r(s.y), z: r(s.z), yaw: r(s.yaw), m: MODES[s.mode] ?? 0, l: light }, 'pos');
     } else if (this.role === 'host' && this.links.size) {
-      const p = [['host', r(s.x), r(s.y), r(s.z), r(s.yaw), MODES[s.mode] ?? 0]];
+      const p = [['host', r(s.x), r(s.y), r(s.z), r(s.yaw), MODES[s.mode] ?? 0, light]];
       for (const pl of this.players.values()) {
         const last = pl.track[pl.track.length - 1];
-        if (!pl.me && last) p.push([pl.id, last.x, last.y, last.z, last.yaw, last.mode]);
+        if (!pl.me && last) p.push([pl.id, last.x, last.y, last.z, last.yaw, last.mode, last.light]);
       }
       this.broadcast({ t: 's', time: this.now(), p, b: this.game.bigfoot.tell() }, null, 'pos');
       if (this.worldTimer > 3) { this.worldTimer = 0; this.worldChanged(); }
@@ -372,9 +376,8 @@ export class Net {
     if (!a || t >= b.t) return b;
     if (t <= a.t) return a;
     const k = (t - a.t) / (b.t - a.t);
-    let dy = b.yaw - a.yaw;
-    dy -= Math.round(dy / (2 * Math.PI)) * 2 * Math.PI;      // turn the short way round
-    return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k, yaw: a.yaw + dy * k, mode: b.mode };
+    const light = a.light && b.light ? [turned(a.light[0], b.light[0], k), a.light[1] + (b.light[1] - a.light[1]) * k] : b.light;
+    return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k, yaw: turned(a.yaw, b.yaw, k), mode: b.mode, light };
   }
 }
 
