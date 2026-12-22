@@ -11,6 +11,7 @@
 //   join           a code to join at once (?join= in the address: on the way to a host whose island had to be built first)
 // and calls netChanged() when net's status changes, welcomed() once a host lets us in, and ended(why) if that fails.
 import { h, button } from './ui.js';
+import { credits } from './credits.js';
 
 const NAME = 'camping.name';
 const code6 = /^\d{6}$/;
@@ -35,6 +36,7 @@ export class Title {
       button('Join a game', () => this.go('join'), { wide: true }),
       button('Your hiker', () => this.hiker.show(), { wide: true }),
       button('Options', () => this.options.show(), { wide: true }),
+      button('Credits', () => this.go('credits'), { wide: true }),
     ];
     this.screens = {
       main: h('nav', { class: 'title-main ui-stack', 'aria-label': 'Main menu' }, ...main),
@@ -66,6 +68,10 @@ export class Title {
       h('p', { id: 'title-code-hint', class: 'ui-dim ui-small' }, 'The 6 digits your host gives you.'),
       this.joinGo);
 
+    // whose work is in the game
+    this.screens.credits = this.sheet('credits', 'Credits', null, ...credits());
+    this.screens.credits.classList.add('title-credits');
+
     // on the way into someone's game
     this.joiningLine = h('p', {});
     this.screens.joining = h('section', { class: 'ui-panel title-sheet ui-stack', 'aria-labelledby': 'title-joining-h' },
@@ -85,9 +91,9 @@ export class Title {
     if (join) { this.code.value = join; this.join(); } else this.go('main');
   }
 
-  /** A form on the panel, with a way back. */
+  /** A form on the panel (or with nothing to submit, just a page), with a way back. */
   sheet(id, title, onsubmit, ...kids) {
-    return h('form', { class: 'ui-panel title-sheet', 'aria-labelledby': `title-${id}-h`, onsubmit },
+    return h(onsubmit ? 'form' : 'section', { class: 'ui-panel title-sheet', 'aria-labelledby': `title-${id}-h`, onsubmit },
       h('header', { class: 'ui-head' }, h('h2', { id: `title-${id}-h`, class: 'ui-title' }, title), button('Back', () => this.go('main'), { bare: true, shortcut: 'Esc' })),
       h('div', { class: 'ui-stack' }, ...kids));
   }
@@ -98,7 +104,7 @@ export class Title {
     for (const [k, el] of Object.entries(this.screens)) el.hidden = k !== screen;
     this.busy(false);
     this.say('');
-    const first = { main: this.cameFrom ?? this.screens.main.firstChild, host: this.hostGo, join: this.code.value ? this.joinGo : this.code, joining: this.screens.joining.querySelector('button') }[screen];
+    const first = { main: this.cameFrom ?? this.screens.main.firstChild, host: this.hostGo, join: this.code.value ? this.joinGo : this.code, joining: this.screens.joining.querySelector('button'), credits: this.screens.credits.querySelector('button') }[screen];
     first?.focus();
   }
 

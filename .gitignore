@@ -5,3 +5,5 @@ node_modules/
 *.blend1
 .claude/data/
 __pycache__/
+# recorded instruments the theme song is made from (tools/music/fetch-samples.mjs downloads them)
+samples/

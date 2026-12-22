@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brushwood - theme song</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-content: center; gap: 16px; justify-items: center; padding: 24px; box-sizing: border-box; background: #14211d; color: #f4ecd6; font: 16px/1.5 system-ui, sans-serif; text-align: center; }
+  img { width: min(520px, 86vw); } h1 { margin: 0; font-size: 22px; } p { margin: 0; color: #c9c8b2; }
+  audio { width: min(520px, 86vw); } button { font: inherit; padding: 6px 12px; color: inherit; background: #2a4038; border: 1px solid #8aa08f; border-radius: 3px; cursor: pointer; }
+  div { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; max-width: 560px; }
+</style>
+<img src="../assets/brand/brushwood-logo.svg" alt="Brushwood">
+<h1>Theme song</h1>
+<audio id="a" controls></audio>
+<label><input type="checkbox" id="loop"> Loop, as it would on the menu</label>
+<p>Jump to:</p>
+<div id="jump"></div>
+<p id="status" role="status">Loading…</p>
+<script>
+  const a = document.getElementById('a'), status = document.getElementById('status');
+  // fetched whole, because the game's little server can't send part of a file, which jumping about needs
+  fetch('../assets/music/theme.mp3', { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+    .then((b) => { a.src = URL.createObjectURL(new Blob([b], { type: 'audio/mpeg' })); status.textContent = ''; }, (e) => { status.textContent = `Couldn’t load the song (${e.message}).`; });
+  document.getElementById('loop').onchange = (e) => { a.loop = e.target.checked; };
+  for (const [t, name] of [[0, 'The lone note'], [19, 'Solo piano'], [47, 'Guitar and cellos join'], [73.5, 'Horn melody'], [98.4, 'The build'], [109.6, 'The note returns'], [114.1, 'Full orchestra'], [162, 'Final climax'], [176, 'Home']]) {
+    const b = document.createElement('button'); b.textContent = `${name} ${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+    b.onclick = () => { a.currentTime = t; a.play(); }; document.getElementById('jump').append(b);
+  }
+</script>
+</html>

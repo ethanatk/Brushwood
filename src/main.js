@@ -68,6 +68,7 @@ import { loadLook, saveLook } from './look.js';
 import { Engine } from './sound/engine.js';
 import { Soundscape } from './sound/soundscape.js';
 import { Doings } from './sound/doings.js';
+import { Theme } from './sound/theme.js';
 
 const params = new URLSearchParams(location.search);
 const SEED = Number(params.get('seed') ?? 1701);
@@ -985,12 +986,14 @@ function frame(dt) {
 function quietBehind(on) { for (const el of document.body.children) if (el.id !== 'loading' && el.tagName !== 'DIALOG') el.inert = on; }
 // keys pressed on the title screen are its own: none reach the game (whose listeners are on the window)
 document.addEventListener('keydown', (e) => { if (title.up) e.stopPropagation(); });
+const theme = new Theme(sound);           // the theme song, until you step in
 const title = new Title({
   ready, net, options: optionsMenu, hiker: hiker.menu, join: params.get('join'), name: params.get('name'),
   enter: () => {
     started = true;
     quietBehind(false);
     endLoad();
+    theme.leave();
     news.splice(0).forEach(tell);
     ui.takeMouse();
   },
@@ -1022,4 +1025,4 @@ function bench(n = 40) {
 function play(s) { for (let i = 0; i < s * 30; i++) { tick(1 / 30); frame(1 / 30); } }
 
 // for checking from the console
-Object.assign(window, { app: { bench, play, pace, shadowTurns, csm, lighting, renderer, scene, camera, composer, atmosPass, taa, controls, state, weather, island, net, ui, saves, minimap, pack, loose, fires, felling, tents, tentView, get tentHands() { return tentHands; }, vehicles, atvView, boatView, bigfoot, bigfootView, ufo, ufoView, ufoPass, get rideHands() { return rideHands; }, Net, looseView, get snagView() { return snagView; }, get axe() { return axe; }, get swimView() { return swimView; }, get flashlights() { return flashlights; }, fireView, firePass, get fireShadows() { return fireShadows; }, get hands() { return hands; }, get avatars() { return avatars; }, get terrain() { return terrain; }, get flora() { return flora; }, get waterfalls() { return waterfalls; }, paint, sound, soundscape, get doings() { return doings; }, setLook, goTo, bring, weatherClock, HALF } });
+Object.assign(window, { app: { bench, play, pace, shadowTurns, csm, lighting, renderer, scene, camera, composer, atmosPass, taa, controls, state, weather, island, net, ui, saves, minimap, pack, loose, fires, felling, tents, tentView, get tentHands() { return tentHands; }, vehicles, atvView, boatView, bigfoot, bigfootView, ufo, ufoView, ufoPass, get rideHands() { return rideHands; }, Net, looseView, get snagView() { return snagView; }, get axe() { return axe; }, get swimView() { return swimView; }, get flashlights() { return flashlights; }, fireView, firePass, get fireShadows() { return fireShadows; }, get hands() { return hands; }, get avatars() { return avatars; }, get terrain() { return terrain; }, get flora() { return flora; }, get waterfalls() { return waterfalls; }, paint, sound, theme, soundscape, get doings() { return doings; }, setLook, goTo, bring, weatherClock, HALF } });

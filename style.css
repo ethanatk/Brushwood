@@ -36,6 +36,13 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d141a; fon
 .title-sheet { width: 100%; }
 .title-sheet .ui-button.main { margin-top: var(--ui-2); }
 .title-sheet .ui-label { margin-bottom: 0; }
+.title-menu:has(.title-credits:not([hidden])) { width: min(640px, 92vw); }
+.title-credits { max-height: 46vh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--ui-line) transparent; }
+.title-credits > .ui-stack { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: var(--ui-3) var(--ui-4); align-items: start; }
+.title-credits .ui-sub { margin-top: 0; }
+.credits-list { margin: 0; padding: 0; list-style: none; }
+.credits-list li { display: grid; }
+.credits-list a { color: var(--ui-sun); }
 .title-status { margin: 0; min-height: 1.45em; text-align: center; font: 400 var(--ui-m)/1.45 var(--ui-text); color: var(--ui-paper); text-shadow: 0 1px 3px rgb(0 0 0 / 0.6); }
 @media (max-height: 640px) { #loading { gap: var(--ui-3); padding-top: 24px; } .load-title { width: min(56vw, 460px); } }
 
