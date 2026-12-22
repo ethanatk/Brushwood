@@ -5,6 +5,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { CSM } from 'three/addons/csm/CSM.js';
+import { CSMFrustum } from 'three/addons/csm/CSMFrustum.js';
 import GUI from 'three/addons/libs/lil-gui.module.min.js';
 
 import { createIsland, HALF } from './world/island.js';
@@ -162,6 +163,43 @@ const csm = new CSM({
   lightDirection: new THREE.Vector3(-1, -1, -1).normalize(), camera, lightNear: 1, lightFar: 6000, lightMargin: 500,
 });
 csm.fade = true;
+
+// CSM lines each shadow map's texels up on a grid fixed to the sun's direction, and that grid turns about the
+// world's origin. As the sun moves (about 15° an hour of play), 3 km out the grid swept ~0.5 m past
+// the ground every clock tick, two texels of the near map, so every shadow edge redrew its stair-steps
+// at a new offset 30 times a second: flicker. Here each map's grid turns about a point of its own that
+// stays on the grid and keeps within a texel of the camera, so the sun's motion slides the edges near
+// you by a sliver of a texel a tick instead. (CSM.update, from three r170, but for the anchors.)
+{
+  const R = new THREE.Matrix4(), Ri = new THREE.Matrix4(), toLight = new THREE.Matrix4(), up = new THREE.Vector3(0, 1, 0);
+  const box = new THREE.Box3(), c = new THREE.Vector3(), cam = new THREE.Vector3(), a = new THREE.Vector3();
+  const lightFrustum = new CSMFrustum({ webGL: true });
+  const anchors = csm.lights.map(() => null);
+  const snap = (v, from, w) => from + Math.floor((v - from) / w) * w;
+  csm.update = function () {
+    R.lookAt(new THREE.Vector3(), this.lightDirection, up);
+    Ri.copy(R).invert();
+    cam.setFromMatrixPosition(this.camera.matrixWorld).applyMatrix4(Ri);
+    toLight.multiplyMatrices(Ri, this.camera.matrixWorld);
+    this.frustums.forEach((frustum, i) => {
+      const light = this.lights[i], sc = light.shadow.camera;
+      const tw = (sc.right - sc.left) / this.shadowMapSize, th = (sc.top - sc.bottom) / this.shadowMapSize;
+      // the anchor, in the sun's frame: stepped a whole number of texels toward the camera (so the grid
+      // doesn't shift), and slid freely along the sun's rays (which doesn't move the grid either)
+      if (!anchors[i]) anchors[i] = cam.clone().applyMatrix4(R);
+      a.copy(anchors[i]).applyMatrix4(Ri);
+      a.set(snap(cam.x, a.x, tw), snap(cam.y, a.y, th), cam.z);
+      anchors[i].copy(a).applyMatrix4(R);
+      frustum.toSpace(toLight, lightFrustum);
+      box.makeEmpty();
+      for (let j = 0; j < 4; j++) { box.expandByPoint(lightFrustum.vertices.near[j]); box.expandByPoint(lightFrustum.vertices.far[j]); }
+      box.getCenter(c);
+      c.set(snap(c.x, a.x, tw), snap(c.y, a.y, th), box.max.z + this.lightMargin).applyMatrix4(R);
+      light.position.copy(c);
+      light.target.position.copy(c).add(this.lightDirection);
+    });
+  };
+}
 function setShadows(on) {
   quality.shadows = on;
   renderer.shadowMap.enabled = on;
