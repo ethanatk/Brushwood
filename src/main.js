@@ -503,9 +503,8 @@ async function comeBack() {
   const w = isl?.world;
   if (w && [w.hour, w.dayMinutes].every(Number.isFinite)) {
     const now = w.clock === CLOCK;
-    // (a save from before the weather changed by itself kept a preset: the weather is natural now)
-    const kept = Number.isFinite(w.wx) ? w.weather : NATURAL;
-    setWorld({ hour: params.has('hour') ? state.hour : w.hour, weather: params.has('weather') ? state.weather : kept, timeRuns: now ? !!w.timeRuns : state.timeRuns, dayMinutes: now ? w.dayMinutes : state.dayMinutes, day: w.day, wx: params.has('weather') ? 0 : w.wx });
+    // (a weather forced from the panel is for trying it out: it isn't brought back, and the weather is natural again)
+    setWorld({ hour: params.has('hour') ? state.hour : w.hour, weather: state.weather, timeRuns: now ? !!w.timeRuns : state.timeRuns, dayMinutes: now ? w.dayMinutes : state.dayMinutes, day: w.day, wx: params.has('weather') ? 0 : w.wx });
   }
   // ?weather=front (windstorm, fog, snow, snowToRain): bring that weather on now
   if (BRING[asked]) bring(asked, true);
