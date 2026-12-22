@@ -10,7 +10,7 @@ const { Vector3, Camera } = await import('three');
 const { Controls } = await import('../src/controls.js');
 const { Swim } = await import('../src/game/swim.js');
 const { STEEP } = await import('../src/game/jump.js');
-const { UP, DOWN, SEE, LET_GO, rock } = await import('../src/game/climb.js');
+const { UP, DOWN, SEE, TALL, LET_GO, rock } = await import('../src/game/climb.js');
 const { createIsland } = await import('../src/world/island.js');
 const { Ground } = await import('../src/world/ground.js');
 const { FALL } = await import('../src/world/rivers.js');
@@ -51,7 +51,7 @@ function sound(h) {
 }
 
 // up a sheer face and over the top, at the pace one climbs, the view kept out from the rock
-for (const [s, tall] of [[6, 20], [1.6, 10]]) {
+for (const [s, tall] of [[6, 20], [2.2, 10]]) {
   const h = face(s, tall), island = land(h), c = player(island, -3, 0, -Math.PI / 2), ok = sound(h);
   let from = null, to = null, y0 = 0, wall = Infinity;
   const end = go(c, 80, ['KeyW'], (c, t) => {
@@ -74,11 +74,28 @@ for (const [s, tall] of [[6, 20], [1.6, 10]]) {
 
 // a hillside steep, but not too steep to stand on: no climbing, but slower up it the steeper it is
 {
-  const h = face(1.0, 10), c = player(land(h), -3, 0, -Math.PI / 2), ok = sound(h);
-  let fast = 0;
-  go(c, 6, ['KeyW'], (c) => { ok(c); assert(!c.climbing); if (c.base.x > 2 && c.base.x < 8) fast = Math.max(fast, c.vel.length()); });
-  assert(fast > 2 && fast < 3.5, `${fast} m/s up a 45° slope`);
-  console.log(`up a 45° hillside: ${fast.toFixed(1)} m/s, not climbing`);
+  let last = Infinity;
+  for (const [deg, least, most] of [[45, 2, 3.5], [52, 1.4, 2], [58, 1.1, 1.6]]) {
+    const s = Math.tan((deg * Math.PI) / 180), h = face(s, 10), c = player(land(h), -3, 0, -Math.PI / 2), ok = sound(h);
+    let fast = 0;
+    go(c, 12, ['KeyW'], (c) => { ok(c); assert(!c.climbing && !c.jump.on, `climbing or falling on a ${deg}° slope`); if (c.base.x > 2 && c.base.x < 9 / s) fast = Math.max(fast, c.vel.length()); });
+    assert(fast > least && fast < most && fast < last && Math.abs(c.base.y - 20) < 1e-6, `${fast} m/s up a ${deg}° slope, to ${c.base.y}`);
+    last = fast;
+    console.log(`up a ${deg}° hillside: ${fast.toFixed(1)} m/s, not climbing`);
+  }
+}
+
+// rock too steep to stand on, but not TALL: scrambled over on foot, never at a bound; a little more of it, and it's climbed
+for (const [s, tall] of [[2.2, 1.6], [4, 1.5], [6, 1]]) {
+  const h = face(s, tall), c = player(land(h), -3, 0, -Math.PI / 2), ok = sound(h);
+  let last = 11.7, most = 0;
+  go(c, 6, ['KeyW'], (c) => { ok(c); assert(!c.climbing && !c.jump.on, `climbing ${tall} m of rock`); const y = c.camera.position.y; most = Math.max(most, y - last); last = y; });
+  assert(Math.abs(c.base.y - (10 + tall)) < 1e-6 && most < 0.2, `at ${c.base.y}, the eyes rising ${most} m in a frame`);
+  console.log(`over ${tall} m of rock at ${Math.round((Math.atan(s) * 180) / Math.PI)}°: on foot, the eyes rising ${(most * 100).toFixed(0)} cm at most in a frame`);
+}
+for (const s of [2.2, 6]) {
+  const c = player(land(face(s, TALL + 0.6)), -3, 0, -Math.PI / 2);
+  assert(go(c, 6, ['KeyW'], (c) => c.climbing) < 6, `never climbed ${TALL + 0.6} m of rock`);
 }
 
 // Space lets go: down to the foot of the rock; still pushing into it, one takes hold again, but not at once

@@ -2,12 +2,14 @@
 // the mouse; Esc gives it back.
 import * as THREE from 'three';
 import { Jump, STEEP } from './game/jump.js';
-import { ACROSS, DOWN, HOLD, LET_GO, SEE, UP, across, hang, rock } from './game/climb.js';
+import { ACROSS, DOWN, HOLD, LET_GO, SEE, UP, across, hang, rock, tall } from './game/climb.js';
 
 const WALK = 3.6;              // m/s, an easy walking pace
 const RUN = 6;                 // m/s, a hard run (about 13 mph)
 const AIRBORNE = 1.8;          // 1/s: how much say one has in where one goes, in the air (10 on the ground)
-const SCRAMBLE = 0.6;          // the slope (rise over run, about 31°) beyond which going up it slows you, more and more up to STEEP
+const SCRAMBLE = 0.6;          // the slope (rise over run, about 31°) beyond which going up it slows you, more and more up to
+const LABOR = 1.2;             // this one (about 50°); steeper still, you gain height no faster than you do on this
+const RISE = 5;                // m/s: up a step quicker than this, the knees bend, and the view follows after
 const PUSH = 2.2;              // m/s: letting go of rock, how hard one pushes off from it
 const CLEAR = 0.45;            // m the eyes are kept from the ground as drawn: the camera draws nothing nearer than 0.3 m,
                                // and the corners of what it does draw reach 0.42 m, so any nearer and the rock shows a hole
@@ -201,7 +203,7 @@ export class Controls {
   scramble(p, dir) {
     if (!dir.x && !dir.z) return 1;
     const g = rock(this.heightAt, p.x, p.z, 0.3, this.g), up = g.s * (dir.x * g.x + dir.z * g.z);
-    return 1 - 0.7 * smooth(SCRAMBLE, STEEP, up);
+    return (1 - 0.7 * smooth(SCRAMBLE, LABOR, up)) * Math.min(1, LABOR / Math.max(up, 1e-6));
   }
 
   /** On foot, having just moved from (x0, z0) to p: if that was up into a rock face, or backward off the top of one,
@@ -219,6 +221,7 @@ export class Controls {
       const x = x0 + dx * ((i - 0.5) / n), z = z0 + dz * ((i - 0.5) / n);           // halfway into that bit of it
       const g = rock(h, x + ux * 0.15, z + uz * 0.15, 0.3, this.g);
       if (g.s < STEEP || way * (ux * g.x + uz * g.z) < 0.3 || this.swim.water(x, z).depth > 0.6) return;
+      if (!tall(h, x, z, g.x, g.z, way)) return;
       p.x = x; p.z = z;
       this.hold(g, way);
       return;
@@ -230,7 +233,7 @@ export class Controls {
     const j = this.jump;
     if (this.letGo > 0 || this.swimming || j.y > ground + 0.05) return;
     const g = rock(this.heightAt, p.x, p.z, 0.3, this.g);
-    if (g.s < STEEP || dir.x * g.x + dir.z * g.z < 0.5) return;
+    if (g.s < STEEP || dir.x * g.x + dir.z * g.z < 0.5 || !tall(this.heightAt, p.x, p.z, g.x, g.z)) return;
     j.stop();
     this.feet = ground; p.y = ground + this.eye;
     this.hold(g, 1);
@@ -309,6 +312,7 @@ export class Controls {
     const j = this.jump, s = this.swim;
     let feet = j.move(s, this.heightAt, p.x, p.z, dt, this.vel.length(), this.feet ?? p.y - this.eye, this.feet !== null, moved, ground);
     if (j.landed) { this.eye -= Math.min(j.landed * 0.035, 0.4); this.nudge(-Math.min(j.landed, 12) * 0.004); j.landed = 0; }      // the knees give
+    if (!j.on && !s.on && this.feet !== null) this.eye = Math.max(this.eye - Math.max(feet - this.feet - RISE * dt, 0), Math.min(this.eye, 0.9));
     if (!j.on) feet = Math.max(feet + this.eye, s.brim(p.x, p.z, -Math.sin(this.yaw), -Math.cos(this.yaw))) - this.eye;      // no wave closes over the eyes
     return (this.feet = feet);
   }

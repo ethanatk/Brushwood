@@ -11,7 +11,7 @@ export const G = 9.8;                   // m/s²
 const DEEP = 0.95;                      // m of water too deep to jump from: one wades, pushing through it
 const WANTED = 0.15;                    // s a press of Space is kept, so that one just before landing still counts
 const LEDGE = 0.25;                     // m dropped in one step, beyond what a steep slope would, and one is falling
-export const STEEP = 1.2;                     // the slope (rise over run, about 50°) beyond which nobody stands: they slide down
+export const STEEP = 1.73;              // the slope (rise over run, about 60°) beyond which nobody stands: they slide down
 const SLIDE = 8;                        // m/s: the fastest one slides down a steep face
 const SPRAWL = 3;                       // m/s down at which a landing is felt
 
