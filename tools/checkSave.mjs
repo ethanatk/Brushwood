@@ -55,7 +55,7 @@ const pitch = (who, [x, z], steps) => {
 };
 pitch('host', spots[0], STEPS.length); pitch('p1', spots[1], 5);
 g.parts.tents.answer('host', { t: 'door', id: 't1', open: true });
-g.parts.fires.answer('host', { t: 'build', x: spots[2][0], z: spots[2][1], rot: 0, wood: [{ item: 'stick', n: 12 }] });
+g.parts.fires.answer('host', { t: 'build', x: spots[2][0], z: spots[2][1], rot: 0, wood: [{ item: 'driftwood', n: 12 }] });
 g.parts.fires.answer('host', { t: 'build', x: spots[3][0], z: spots[3][1], rot: 0, wood: [{ item: 'stick', n: 5 }] });
 g.run(0.5);                             // the small one burns out
 for (const who of ['host', 'p1']) for (const [x, z] of spots.slice(4)) { if ([...g.parts.vehicles.all.values()].some((a) => a.owner === who)) break; g.parts.vehicles.answer(who, { t: 'bring', kind: 'atv', x, z, rot: 0 }); }

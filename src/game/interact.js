@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { ITEMS, icon, label } from './items.js';
 import { typing } from '../ui/ui.js';
-import { BUILD } from './fires.js';
+import { STICKS } from './fires.js';
 import { WHY } from './fireHands.js';
 import { TENT_WHY } from './tentHands.js';
 
@@ -136,7 +136,7 @@ export class Interact {
     if (p) {
       this.target = this.ride.target = this.fire.target = this.axe.target = this.tent.target = null;
       this.view.light(null);
-      this.say(p, this.island.height(p.x, p.z) + 1, p.no ? { text: `${WHY[p.no]}` } : { k: 'E', text: `Build a campfire · ${BUILD} sticks` });
+      this.say(p, this.island.height(p.x, p.z) + 1, p.no ? { text: `${WHY[p.no]}` } : { k: 'E', text: `Build a campfire · ${STICKS} sticks` });
       return;
     }
     const t = (this.target = this.find());

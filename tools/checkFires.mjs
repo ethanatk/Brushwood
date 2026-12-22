@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createIsland } from '../src/world/island.js';
 import { ITEMS } from '../src/game/items.js';
 import { Pack } from '../src/game/pack.js';
-import { Fires, kindling, BUILD, MAX_FUEL, HOURS_EACH } from '../src/game/fires.js';
+import { Fires, kindling, BUILD, MAX_FUEL, HOURS_EACH, RELIGHT, STICKS } from '../src/game/fires.js';
 
 const LOG = ITEMS.log.fuel, FULL = Math.floor((MAX_FUEL + 1 - BUILD) / LOG);     // a log's worth, and how many go on a new fire before one is too many
 const isl = createIsland(1701);
@@ -38,6 +38,10 @@ for (let k = 0; k < 4000; k++) {
 console.log('places on land:', why);
 assert(good.length > 300);
 const [X, Z] = good[0];
+
+// what each is worth: five sticks light a fire, sticks and driftwood burn briefly, a log for hours
+assert.equal(STICKS, 5);
+assert.deepEqual(['stick', 'driftwood', 'log'].map((i) => ITEMS[i].fuel * HOURS_EACH), [0.75, 1.5, 6]);
 
 // kindling: sticks before driftwood, never logs
 a.pack.add('log', FULL + 1);
@@ -80,12 +84,12 @@ assert.equal(c.fires.feed('f1', 'log'), false);
 people.host.fires.answer('p3', { t: 'feed', id: 'f1', wood: [{ item: 'log', n: 1 }] }); flush();
 assert.deepEqual(c.why, ['kindling']);
 b.fires.feed('f1', 'stick'); flush();
-assert(first(c).lit && first(c).fuel === 3 && b.pack.count('stick') === 2);
+assert(first(c).lit && first(c).fuel === RELIGHT && b.pack.count('stick') === 2);
 
 // nonsense from a guest is ignored
 for (const m of [null, {}, { t: 'build', wood: 'x' }, { t: 'build', x: NaN, z: 0, rot: 0, wood: [{ item: 'stick', n: 5 }] }, { t: 'feed', id: 'f1', wood: [{ item: '__proto__', n: 1 }] }, { t: 'feed', id: 'f1', wood: [{ item: 'stick', n: -3 }] }, { t: 'feed', id: 'f1', wood: [{ item: 'stick', n: 1e9 }] }]) host.fires.answer('p1', m);
 flush();
-assert.equal(first(host).fuel, 3);
+assert.equal(first(host).fuel, RELIGHT);
 
 // gone once it is cold, old, and nobody is about
 burn(70); assert(!first(host).lit);

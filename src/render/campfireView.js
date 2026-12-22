@@ -160,7 +160,7 @@ export class CampfireView {
   }
 
   /** How big the flames are, 0..1.3, by the fuel there is. */
-  sizeFor(f) { return f.lit ? 0.3 + 0.35 * smooth(0, 6, f.fuel) + 0.5 * smooth(5, 22, f.fuel) : 0; }
+  sizeFor(f) { return f.lit ? 0.3 + 0.35 * smooth(0, 3, f.fuel) + 0.5 * smooth(5, 22, f.fuel) : 0; }
 
   update(camera, time, dt, dayMinutes, rain, exposure, night) {
     this.time = time;

@@ -14,11 +14,11 @@
 import { ITEMS, isItem } from './items.js';
 import { nextAfter, nums, sound } from './save.js';
 
-// fuel is counted in sticks' worth (ITEMS[…].fuel)
-export const BUILD = 5;                 // kindling to build and light a fire
-export const RELIGHT = 3;               // kindling to light a cold one
+// Sticks and driftwood lie about everywhere, so they are for lighting a fire and logs are for keeping it going.
+export const STICKS = 5, STICKS_AGAIN = 3;          // to build and light a fire, and to light a cold one; or other kindling worth as much
+export const BUILD = STICKS * ITEMS.stick.fuel, RELIGHT = STICKS_AGAIN * ITEMS.stick.fuel;      // that as fuel (ITEMS[…].fuel)
 export const MAX_FUEL = 24;
-export const HOURS_EACH = 1.5;          // in-game hours a stick's worth burns: a log lasts six (six minutes of play)
+export const HOURS_EACH = 1.5;          // in-game hours 1 of fuel burns: a log lasts six (six minutes of play), driftwood 1.5, a stick 0.75
 export const RING = 0.95;               // m: the ring of stones, to its outside
 const APART = 5;                        // m between fires
 const LEVEL = 0.5;                      // m the ground may rise across the ring

@@ -1,7 +1,7 @@
 // The player's side of campfires: choosing where one goes, and what E does when looking at one.
 //   B choose a spot (E build it there, B again to stop) · E at a fire: put wood on, or light it again
 import { ITEMS, icon, label } from './items.js';
-import { BUILD, HOURS_EACH, MAX_FUEL, RELIGHT, kindling } from './fires.js';
+import { BUILD, HOURS_EACH, MAX_FUEL, RELIGHT, STICKS, STICKS_AGAIN, kindling } from './fires.js';
 import { meter } from '../ui/ui.js';
 
 const FAR = 5, NEAR = 1.7;              // m: how far off a fire can be laid, and how close
@@ -24,14 +24,14 @@ export class FireHands {
   }
 
   /** Sticks' worth of kindling in the pack. */
-  get handy() { return this.pack.slots.reduce((n, s) => n + (s && ITEMS[s.item].kindling ? ITEMS[s.item].fuel * s.n : 0), 0); }
+  get handy() { return this.pack.slots.reduce((n, s) => n + (s && ITEMS[s.item].kindling ? (ITEMS[s.item].fuel / ITEMS.stick.fuel) * s.n : 0), 0); }
 
   /** B: start or stop choosing. */
   toggle() {
     if (this.placing) { this.stop(); return; }
     if (!kindling(this.pack, BUILD)) {
       const n = this.handy;
-      this.ui.toast(`A campfire takes ${BUILD} sticks. You have ${n || 'none'}.`, { id: 'kindling', icon: icon('stick') });
+      this.ui.toast(`A campfire takes ${STICKS} sticks. You have ${n || 'none'}.`, { id: 'kindling', icon: icon('stick') });
       return;
     }
     this.placing = {};
@@ -101,7 +101,7 @@ export class FireHands {
   /** What the prompt beside a fire says: { k, text, more }. */
   says(f) {
     const item = this.offer(f), fuel = meter({ label: 'Fuel', value: Math.ceil(f.fuel / 3), max: MAX_FUEL / 3 });
-    if (!f.lit) return item ? { k: 'E', text: `Light it again with ${RELIGHT} sticks` } : { text: `Burnt out. ${RELIGHT} sticks would light it again` };
+    if (!f.lit) return item ? { k: 'E', text: `Light it again with ${STICKS_AGAIN} sticks` } : { text: `Burnt out. ${STICKS_AGAIN} sticks would light it again` };
     const hours = Math.max(1, Math.round(f.fuel * HOURS_EACH));
     const left = `about ${hours} ${hours === 1 ? 'hour' : 'hours'} left`;
     if (item) return { k: 'E', text: `Put on a ${label(item).toLowerCase().replace(/^driftwood$/, 'piece of driftwood')}`, more: fuel, note: left };

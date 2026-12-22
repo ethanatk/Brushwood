@@ -2,7 +2,7 @@
 import { ITEMS, icon, label } from '../game/items.js';
 import { SlotGrid, button, h, meter } from './ui.js';
 
-const MAX_FUEL = Math.max(...Object.values(ITEMS).map((i) => i.fuel ?? 0));
+const FUELS = Object.values(ITEMS).map((i) => i.fuel).filter(Boolean), PIP = Math.min(...FUELS);        // one pip: what the poorest wood is worth
 
 /** drop(slot, n): put n from a slot on the ground. */
 export function packView({ ui, pack, drop }) {
@@ -33,7 +33,7 @@ export function packView({ ui, pack, drop }) {
     one.disabled = all.disabled = !s;
     const it = s && ITEMS[s.item];
     about.replaceChildren(...(it
-      ? [h('h3', { class: 'ui-title' }, label(s.item, s.n)), h('p', {}, it.about), it.fuel && meter({ label: 'Fuel', value: it.fuel, max: MAX_FUEL })].filter(Boolean)
+      ? [h('h3', { class: 'ui-title' }, label(s.item, s.n)), h('p', {}, it.about), it.fuel && meter({ label: 'Fuel', value: it.fuel / PIP, max: Math.max(...FUELS) / PIP })].filter(Boolean)
       : [h('h3', { class: 'ui-title ui-dim' }, 'Empty'), h('p', { class: 'ui-dim' }, pack.slots.some(Boolean) ? 'Nothing in this slot.' : 'Look for sticks under the trees, and driftwood on the beach.')]));
   }
   pack.onChange = draw;
