@@ -800,7 +800,7 @@ function buildPanel() {
 const help = document.getElementById('help');
 const keeping = h('p', { class: 'ui-dim ui-small' }), startOver = button('Start over…', () => over.show());
 const overHost = h('p', { class: 'ui-dim' }, 'Your game will end for everyone in it.');
-help.append(keys([[['E'], 'Pick up, or chop'], [['B'], 'Build a fire'], [['T'], 'Tent'], [['V'], 'Vehicles'], [['F'], 'Flashlight'], [['I'], 'Pack'], [['M'], 'Map and compass'], [['N'], 'Play together'], [['Y'], 'Your hiker'], [['O'], 'Options'], [['K'], 'All controls'], [['H'], 'Hide this']]));
+help.append(keys([[['E'], 'Pick up, or chop'], [['B'], 'Build a fire'], [['T'], 'Tent'], [['V'], 'Vehicles'], [['F'], 'Flashlight'], [['I'], 'Pack'], [['M'], 'Map and compass'], [['N'], 'Play together'], [['Y'], 'Your hiker'], [['O'], 'Options'], [['K'], 'All controls'], [['H'], 'Hide this'], [[';'], 'Clear the screen']]));
 ui.menu({
   id: 'controls', title: 'Controls', key: 'KeyK',
   build: (body) => {
@@ -817,7 +817,7 @@ ui.menu({
     part('The ATV', [[['E'], 'Get on, or off once stopped'], [['W', 'S'], 'Go, slow down, back up'], [['A', 'D'], 'Steer'], [['Space'], 'Hand brake, to skid'], [['R'], 'Keep going']]);
     part('The boat', [[['E'], 'Climb in, or out once it’s slow'], [['W', 'S'], 'Ahead, slow down, astern'], [['A', 'D'], 'Steer'], [['R'], 'Keep going'], [['Space'], 'On a bench: take the empty helm']]);
     part('The map', [[['M'], 'Show or hide it'], [['+', '−'], 'Closer, or more of the island']]);
-    part('The game', [[['N'], 'Play together'], [['Y'], 'Your hiker'], [['O'], 'Options'], [['P'], 'Painted look'], [['H'], 'Hide the keys and sliders'], [['K'], 'This list'], [['Esc'], 'Let go of the mouse']]);
+    part('The game', [[['N'], 'Play together'], [['Y'], 'Your hiker'], [['O'], 'Options'], [['P'], 'Painted look'], [['H'], 'Hide the keys and sliders'], [[';'], 'Clear the screen, all but the map and your items; again to bring it back'], [['K'], 'This list'], [['Esc'], 'Let go of the mouse']]);
     body.append(h('section', { class: 'ui-stack' }, h('h3', { class: 'ui-sub' }, 'Your island'), keeping, startOver, button('Main menu', () => (net.role === 'solo' ? toTitle() : leave.show()))));
   },
   refresh: () => {
@@ -847,6 +847,8 @@ const leave = ui.menu({
   refresh: () => { leaveSays.textContent = net.role === 'host' ? 'Your game will end for everyone in it. Your camp is saved.' : 'You’ll leave your friend’s game and go back to your own island.'; },
 });
 ui.dock({ el: help, key: 'KeyH', onToggle: (on) => { if (gui) gui.domElement.style.display = on ? '' : 'none'; } });
+ui.side({ el: document.getElementById('hud'), wanted: () => opt.readouts });
+ui.keys.set(';', { toggle: () => { if (ui.clear()) ui.toast('Press ; to bring everything back.', { id: 'clear' }); } });
 
 // ---------------------------------------------------------------- the loop
 let drawn = null, opened = 0;     // ms: when the last frame was for, and the first

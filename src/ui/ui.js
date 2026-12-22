@@ -15,6 +15,7 @@
 // Only one menu is open at a time.
 //
 //   ui.dock({ el, key, … })   a side panel that leaves the game running
+//   ui.clear()                put away the side panels showing, or bring those back
 //   ui.toast(text, { icon })  a line that comes and goes
 //   ui.prompt.show({ … })     what a key would do to the thing you're looking at
 //   h, button, card, key, keys, meter, swatches, choice, check, range, SlotGrid   the parts
@@ -190,14 +191,15 @@ export class UI {
   constructor({ canvas, onPause = () => {} }) {
     Object.assign(this, { canvas, onPause });
     this.open = null;                                     // the menu that is open
-    this.keys = new Map();                                // key code → what opens with it
+    this.keys = new Map();                                // key code → what opens with it (or the character, for one that moves about between keyboards)
+    this.sides = []; this.cleared = null;                 // what clear() puts away; and what it has, till they're back
     this.prompt = new Prompt();
     this.toasts = h('div', { class: 'ui-toasts', role: 'status', 'aria-live': 'polite' });
     this.lines = new Map();
     document.body.append(this.prompt.el, this.toasts);
     addEventListener('keydown', (e) => {
       if (typing(e) || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-      const it = this.keys.get(e.code);
+      const it = this.keys.get(e.code) ?? this.keys.get(e.key);
       if (!it || (this.open && this.open !== it)) return;
       e.preventDefault();
       it.toggle();
@@ -244,19 +246,34 @@ export class UI {
     return menu;
   }
 
-  /** A side panel. `uses`: it has things to click, so its key lets go of the mouse too. */
-  dock({ el, key: code, uses = false, onToggle = () => {} }) {
+  /** A side panel. `uses`: it has things to click, so its key lets go of the mouse too. `stays`: clear() leaves it be. */
+  dock({ el, key: code, uses = false, stays = false, onToggle = () => {} }) {
+    const show = (on) => { el.hidden = !on; onToggle(on); };
     const dock = {
       el,
       toggle: () => {
-        el.hidden = !el.hidden;
+        show(el.hidden);
         if (uses && !el.hidden && document.pointerLockElement === this.canvas) document.exitPointerLock();
-        onToggle(!el.hidden);
       },
     };
+    if (!stays) this.sides.push({ el, show });
     el.classList.add('ui-panel', 'ui-dock');
     if (code) this.keys.set(code, dock);
     return dock;
+  }
+
+  /** Something else at the side for clear() to put away. wanted(): should it still come back? */
+  side({ el, wanted = () => true }) { this.sides.push({ el, show: (on) => { el.hidden = !(on && wanted()); } }); }
+
+  /** Put away whatever is showing at the sides, for a clear view; or bring back what was. The slots and the map stay, and so does
+   *  what comes and goes in play (prompts, lines in passing, friends' names). A panel's own key still shows it meanwhile.
+   *  Returns whether the view is now clear. */
+  clear() {
+    if (this.cleared) { for (const s of this.cleared) s.show(true); this.cleared = null; return false; }
+    const on = this.sides.filter((s) => !s.el.hidden);
+    for (const s of on) s.show(false);
+    if (on.length) this.cleared = on;
+    return on.length > 0;
   }
 
   /** Give the mouse back to the game. The browser may refuse (just after Esc, say); then a click does it. */
