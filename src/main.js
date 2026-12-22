@@ -238,7 +238,7 @@ function shadowed(mat) {
 const island = createIsland(SEED);
 const pool = new WorkerPool(SEED);
 const env = new SkyEnvironment(renderer);
-const weather = new Weather(scene, SEED);
+const weather = new Weather(scene, SEED, renderer);
 const ocean = new Ocean(scene);
 let terrain, flora, waterfalls;
 
@@ -252,8 +252,8 @@ const state = {
   wx: 0,                          // h the weather has been brought on ahead of the clock, from the panel
 };
 weather.set(state.weather);
-/** The weather's clock: game hours since the island began, and how far the sky's clock is behind it. */
-const weatherClock = () => ({ t: state.day * 24 + state.hour + state.wx, shift: state.wx });
+/** The weather's clock: game hours since the island began, how far the sky's clock is behind it, and hours a second. */
+const weatherClock = () => ({ t: state.day * 24 + state.hour + state.wx, shift: state.wx, rate: state.timeRuns && started ? 24 / (state.dayMinutes * 60) : 0 });
 
 const ground = new Ground(island, FALL);       // the ground as it's drawn: what feet stand on
 const groundAt = (x, z) => ground.height(x, z);

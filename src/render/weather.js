@@ -3,7 +3,13 @@
 // shaders (the cloud deck and the high cloud in the sky, cloud shadows on the land, veils of rain and snow, fog
 // banks, cloud lying on the hills: atmosphere.js), and the weather where the camera is becomes the few numbers the
 // rest of the game reads (`now`). The presets can still be forced, from the dev panel or the address.
+//
+// The picture is laid out on the air, not on the ground: it drifts with the clouds' shapes, every frame, so a front's
+// edge comes over as one with its clouds. (Fixed to the ground, the edge stood still while the clouds slid through it,
+// then leapt after them each time a new picture was done.) What changes within the air is slow, and fades from each
+// picture to the next, which is painted ahead of time, a row or so a frame.
 import * as THREE from 'three';
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { atmos } from './atmosphere.js';
 import { MOTION_OUT, MOTION_NONE } from './motion.js';
 import { SHELTER, SHELTER_PARS, shelter } from './tentView.js';
@@ -29,6 +35,7 @@ const forcedNow = (name) => { const p = PRESETS[name]; const o = { ...EXTRA }; f
 
 const MAP = 128, SPAN = 96000, STEP = SPAN / MAP;   // the picture: 750 m a texel
 const DECK = 1600;                                   // m: where the sky draws the low cloud (atmosphere.js)
+const FADE = 2.5;                                    // s: from one picture to the next
 const WRAP = 1.3e6;                                  // m: the clouds' shapes repeat (and jump once) this far downwind
 
 const clamp = (x, a = 0, b = 1) => Math.min(Math.max(x, a), b);
@@ -36,7 +43,7 @@ const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t *
 const lerp = (a, b, t) => a + (b - a) * t;
 
 export class Weather {
-  constructor(scene, seed) {
+  constructor(scene, seed, renderer) {
     this.model = new WeatherModel(seed);
     this.name = NATURAL;
     this.forced = null; this.forceK = 0;
@@ -44,17 +51,32 @@ export class Weather {
     this.target = { ...this.now };
     this.local = {}; this.sun = {}; this.ground = { wet: 0, cover: 0, line: 470, sea: 0.8 };
     this.clock = { t: 0, shift: 0 };
+    this.t = 0;                      // the weather's hour as drawn: the clock's, evened out (see update)
     this.flash = 0; this.nextFlash = 5;
     this.rain = makePrecip(scene, 9000, false);
     this.snow = makePrecip(scene, 9000, true);
     // the picture of the weather round the camera: r rain or snow, g fog on the ground, b low cloud, a high cloud
-    this.data = new Uint8Array(MAP * MAP * 4);
-    const t = this.tex = new THREE.DataTexture(this.data, MAP, MAP, THREE.RGBAFormat);
-    t.minFilter = t.magFilter = THREE.LinearFilter;
-    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
-    t.needsUpdate = true;
-    atmos.tWx.value = t;
-    this.next = null; this.row = MAP; this.painted = false;
+    this.renderer = renderer;
+    this.pictures = [0, 1, 2].map(() => {                    // the one fading out, the one fading in, the one being painted
+      const data = new Uint16Array(MAP * MAP * 4), tex = new THREE.DataTexture(data, MAP, MAP, THREE.RGBAFormat, THREE.HalfFloatType);
+      return { data, tex, x: 0, z: 0, t: 0, hod: 0, row: 0, sum: [0, 0, 0, 0] };   // x, z: its corner, in the air's own frame (m)
+    });
+    this.from = this.to = this.next = null; this.fade = 0; this.painted = false;
+    this.force = new THREE.Vector4();                        // the forced preset's picture
+    this.shown = new THREE.WebGLRenderTarget(MAP, MAP, { type: THREE.HalfFloatType, depthBuffer: false });   // (linear, clamped)
+    atmos.tWx.value = this.shown.texture;
+    this.mix = new FullScreenQuad(new THREE.ShaderMaterial({
+      uniforms: { tFrom: { value: null }, tTo: { value: null }, uShift: { value: new THREE.Vector2() }, uFade: { value: 0 }, uForce: { value: this.force }, uForceK: { value: 0 } },
+      vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: /* glsl */ `
+        uniform sampler2D tFrom, tTo; uniform vec2 uShift; uniform float uFade, uForceK; uniform vec4 uForce;
+        void main() {
+          ivec2 at = ivec2(gl_FragCoord.xy);
+          vec4 was = texelFetch(tFrom, clamp(at + ivec2(uShift), ivec2(0), ivec2(${MAP - 1})), 0);   // the same spot of air
+          gl_FragColor = mix(mix(was, texelFetch(tTo, at, 0), uFade), uForce, uForceK);
+        }`,
+      depthTest: false, depthWrite: false,
+    }));
     this.dir = new THREE.Vector2(0.85, 0.53);
     this.words = '';
   }
@@ -77,13 +99,19 @@ export class Weather {
   find(what, clock) { return this.model.find(what, clock.t, dayHour(clock.t, clock.shift)); }
 
   /**
-   * Every frame. clock: { t, shift }: the weather's hour, and how far the sky's clock is behind it (the dev panel
-   * can bring weather on sooner without moving the clock). Returns true while the weather is changing.
+   * Every frame. clock: { t, shift, rate }: the weather's hour, how far the sky's clock is behind it (the dev panel
+   * can bring weather on sooner without moving the clock), and how fast it runs (hours a second). Returns true while
+   * the weather is changing.
    */
   update(dt, camera, time, clock) {
-    const jumped = Math.abs(clock.t - this.clock.t) > 0.5 || clock.shift !== this.clock.shift;
+    // The clock ticks 30 times a second, out of step with the frames, and a host's sets it right now and then: run on
+    // smoothly at its pace instead, leaning toward it, or the clouds would go in little jerks.
+    this.t += clock.rate * dt;
+    this.t += (clock.t - this.t) * (1 - Math.exp(-dt));
+    const jumped = Math.abs(clock.t - this.clock.t) > 0.5 || Math.abs(clock.t - this.t) > 0.5 || clock.shift !== this.clock.shift;
     this.clock.t = clock.t; this.clock.shift = clock.shift;
-    const t = clock.t, hod = dayHour(t, clock.shift), cam = camera.position;
+    if (jumped) this.t = clock.t;
+    const t = this.t, hod = dayHour(t, clock.shift), cam = camera.position;
     const toK = this.name === NATURAL ? 0 : 1;
     if (toK !== this.forceK) { this.forceK = clamp(this.forceK + Math.sign(toK - this.forceK) * dt / 4); if (!this.painted) this.forceK = toK; }
     if (this.forceK === 0 && this.name === NATURAL) this.forced = null;
@@ -115,9 +143,11 @@ export class Weather {
     this.dir.lerp(new THREE.Vector2(s.dir[0], s.dir[1]), 1 - Math.exp(-dt * 0.5)).normalize();
     atmos.uWindDir.value.copy(this.dir);
 
-    // the picture, a couple of rows a frame (all at once when the weather jumps)
-    this.paint(t, hod, cam, jumped || !this.painted);
-    const [cx, cz] = this.model.carry(t), w = (v) => ((v % WRAP) + WRAP) % WRAP;
+    // the picture, drifting with the air
+    const [cx, cz] = this.model.carry(t);
+    this.paint(dt, clock.rate, cam, jumped || !this.painted, k);
+    atmos.uWxRect.value.set(this.to.x + cx, this.to.z + cz, 1 / SPAN, 0);
+    const w = (v) => ((v % WRAP) + WRAP) % WRAP;
     atmos.uWxCarry.value.set(w(cx), w(cz));
     atmos.uWxCam.value.copy(cam);
     atmos.uWxAir.value.set(1, n.veilSnow, n.fogLid, n.ceil);
@@ -168,34 +198,54 @@ export class Weather {
     };
   }
 
-  /** The picture of the weather round the camera, MAP rows over a few dozen frames. */
-  paint(t, hod, cam, all) {
-    if (this.row >= MAP || all) {
-      const x0 = Math.floor(cam.x / STEP) * STEP - SPAN / 2, z0 = Math.floor(cam.z / STEP) * STEP - SPAN / 2;
-      this.next = { x: x0, z: z0, t, hod, data: this.next?.data ?? new Uint8Array(MAP * MAP * 4) };
-      this.row = 0;
-    }
-    const N = this.next, d = N.data, s = {}, fk = this.forceK, F = this.forced ? PRESETS[this.forced].map : null;
-    const rows = all ? MAP : 2;
-    for (let k = 0; k < rows && this.row < MAP; k++, this.row++) {
-      const j = this.row;
+  /** Keep the picture of the weather round the camera going: a fade from one to the next, while the one after that is
+   *  painted. now: one of this very moment, at once (when the weather jumps). k: how far to ease the forced picture. */
+  paint(dt, rate, cam, now, k) {
+    if (now) {
+      const p = this.begin(this.pictures[0], this.t, cam);
+      this.rows(p, MAP);
+      this.from = this.to = p; this.next = null; this.fade = 0;
+    } else this.fade += dt / FADE;
+    if (this.next) this.rows(this.next, Math.ceil(this.fade * MAP));
+    if (this.fade >= 1) { this.from = this.to; this.to = this.next; this.next = null; this.fade = Math.min(this.fade - 1, 1); }
+    // the next one begins as this one starts to show: it'll be fully there two fades from now, so it's of that time
+    if (!this.next) this.next = this.begin(this.pictures.find((p) => p !== this.from && p !== this.to), this.t + rate * FADE * 2, cam);
+
+    const { from, to, force } = this, u = this.mix.material.uniforms, f = this.fade, fk = this.forceK;
+    if (this.forced) { const F = PRESETS[this.forced].map; force.lerp(new THREE.Vector4(...F), fk > 0 && this.painted ? k : 1); }
+    u.tFrom.value = from.tex; u.tTo.value = to.tex; u.uFade.value = f; u.uForceK.value = this.forced ? fk : 0;
+    u.uShift.value.set(Math.round((to.x - from.x) / STEP), Math.round((to.z - from.z) / STEP));
+    const mean = (i) => lerp(from.sum[i], to.sum[i], f) / (MAP * MAP);
+    atmos.uWxMean.value.set(mean(0), mean(1), mean(2), mean(3)).lerp(force, u.uForceK.value);
+    const was = this.renderer.getRenderTarget();
+    this.renderer.setRenderTarget(this.shown);
+    this.mix.render(this.renderer);
+    this.renderer.setRenderTarget(was);
+    this.painted = true;
+  }
+
+  /** Start a picture of the weather at hour t, round the camera. Its texels lie on one grid fixed in the air. */
+  begin(p, t, cam) {
+    const [cx, cz] = this.model.carry(t);
+    p.t = t; p.hod = dayHour(t, this.clock.shift); p.row = 0; p.sum.fill(0);
+    p.x = Math.floor((cam.x - cx) / STEP) * STEP - SPAN / 2; p.z = Math.floor((cam.z - cz) / STEP) * STEP - SPAN / 2;
+    return p;
+  }
+
+  /** Paint a picture's rows up to `end`. */
+  rows(p, end) {
+    end = Math.min(end, MAP);
+    if (p.row >= end) return;
+    const [cx, cz] = this.model.carry(p.t), s = this._s || (this._s = {}), half = THREE.DataUtils.toHalfFloat, v = [0, 0, 0, 0];
+    for (; p.row < end; p.row++) {
       for (let i = 0; i < MAP; i++) {
-        this.model.sample(N.x + (i + 0.5) * STEP, N.z + (j + 0.5) * STEP, N.t, N.hod, s);
-        let r = s.precip / 1.6, g = s.fog, b = s.low, a = s.high;
-        if (F && fk > 0) { r = lerp(r, F[0], fk); g = lerp(g, F[1], fk); b = lerp(b, F[2], fk); a = lerp(a, F[3], fk); }
-        const o = (j * MAP + i) * 4;
-        d[o] = Math.round(255 * clamp(r)); d[o + 1] = Math.round(255 * clamp(g)); d[o + 2] = Math.round(255 * clamp(b)); d[o + 3] = Math.round(255 * clamp(a));
+        this.model.sample(p.x + cx + (i + 0.5) * STEP, p.z + cz + (p.row + 0.5) * STEP, p.t, p.hod, s);
+        v[0] = clamp(s.precip / 1.6); v[1] = s.fog; v[2] = s.low; v[3] = s.high;
+        const o = (p.row * MAP + i) * 4;
+        for (let c = 0; c < 4; c++) { p.data[o + c] = half(v[c]); p.sum[c] += v[c]; }
       }
     }
-    if (this.row >= MAP) {                                   // done: show it
-      this.data.set(d);
-      const m = [0, 0, 0, 0];
-      for (let i = 0; i < d.length; i++) m[i & 3] += d[i];
-      atmos.uWxMean.value.set(...m.map((v) => v / (255 * MAP * MAP)));
-      atmos.uWxRect.value.set(N.x, N.z, 1 / SPAN, 0);
-      this.tex.needsUpdate = true;
-      this.painted = true;
-    }
+    if (p.row >= MAP) p.tex.needsUpdate = true;
   }
 
   /** The weather here in words, for the dev panel. */
