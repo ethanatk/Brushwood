@@ -11,7 +11,7 @@
 // The host's game decides all of it. Everyone else is told where he is and what he's doing 15 times a second, along
 // with where the players are (net.js), and these, as they happen:
 //   events   { t: 'stir' }                 he'll be about soon: have him ready to draw
-//            { t: 'knock', x, z }          a blow on the tree standing here (no sound yet: the tree shudders)
+//            { t: 'knock', x, z }          a blow on the tree standing here (heard, and the tree shudders)
 //            { t: 'rock', a, b, s, look }  a rock thrown from a to b ([x, y, z]), s seconds in the air
 // He faces (-sin yaw, -cos yaw), as players do. How he looks and moves his limbs is render/bigfootView.js.
 import { Net, push } from '../net/net.js';

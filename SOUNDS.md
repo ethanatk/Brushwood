@@ -1,7 +1,8 @@
 # Sound effects: working list
 
 Started 19DEC2026. The sounds made in code (fire, water, wind and rain) and the recordings (footsteps,
-wood, thunder, menus) both went into the game on 21DEC2026.
+wood, thunder, menus) both went into the game on 21DEC2026, and so did the ATV,
+the boat, Bigfoot and the UFO.
 
 **Listen to them one by one** at `design/sounds.html` on the island server. None has been judged by ear yet:
 Claude can't hear, and chose and tuned them by measurements and pictures of the sound. Expect some to need
@@ -140,7 +141,42 @@ Soft, natural sounds (paper, canvas, wood) would suit the park poster look bette
 | [x] | UI-10 | You're in: joined a game | The host lets you in | Hit ×1 | You | 3 |
 | [x] | UI-11 | Connection lost or game ended | The host leaves or the link drops | Hit ×1 | You | 2 |
 
-## 7. Later: features not built yet
+## 7. ATV and boat
+
+Made in code. Each engine is three loops, ticking over, pulling and flat out, and is always between two of them.
+
+| | ID | Sound | When it plays | Type | Heard | Pri. |
+|---|---|---|---|---|---|---|
+| [x] | VEH-01 | ATV engine: one big cylinder | While someone rides it; follows the throttle, the speed and how hard it's working | Loop ×3 | Place | 1 |
+| [x] | VEH-02 | ATV starter, and the engine catching | Someone gets on | Hit ×3 | Place | 2 |
+| [x] | VEH-04 | Tires rolling | While it rolls; by the ground and the speed | Loop | Place | 2 |
+| [x] | VEH-05 | Skidding | Hand brake on, or sliding sideways | Loop | Place | 2 |
+| [x] | VEH-06 | Racks and springs shaken, with a thud | Landing a jump; running into something | Hit ×5 | Place | 2 |
+| [x] | VEH-07 | Splashing into water and through it | Fording (shares the swimmer's splash, and VEH-13) | Hit, loop | Place | 2 |
+| [x] | VEH-10 | Outboard: two small cylinders, bubbling when slow | While someone is at the helm | Loop ×3 | Place | 1 |
+| [x] | VEH-11 | Cord pulled, and the engine catching | Someone takes the helm | Hit ×3 | Place | 2 |
+| [x] | VEH-12 | Hull slapping the water | Under way, dropping off a wave | Hit | Place | 2 |
+| [x] | VEH-13 | Water off the hull | Under way | Loop | Place | 1 |
+| [x] | VEH-14 | Running aground: a thud and a scrape | The keel hits the bottom | Hit | Place | 2 |
+| [x] | VEH-15 | Getting on and off, in and out | Anyone does | Hit | Place | 3 |
+
+## 8. Bigfoot and the UFO
+
+Both are rare, and nothing announces them: these are only what you'd hear if they were really there.
+
+| | ID | Sound | When it plays | Type | Heard | Pri. |
+|---|---|---|---|---|---|---|
+| [x] | BIG-01 | A knock on a tree, with a faint echo | He knocks; as long after as sound takes to come | Hit | Place | 1 |
+| [x] | BIG-02 | A rock whirring past | He throws one | Hit | Place | 2 |
+| [x] | BIG-03 | The rock landing, and its one hop | It comes down; by the ground | Hit | Place | 1 |
+| [x] | BIG-04 | His tread, and twigs snapping when he runs | He moves within about 45 m (90 at a run) | Hit | Place | 2 |
+| [x] | UFO-01 | A low, wavering hum | The saucer is within about 800 m | Loop | Place | 1 |
+| [x] | UFO-02 | The beam: a glassy shimmer | While it's on | Loop | Place | 2 |
+| [x] | UFO-03 | The beam coming on | It comes on | Hit | Place | 2 |
+| [x] | UFO-04 | The beam going off | It goes off | Hit | Place | 2 |
+| [x] | UFO-05 | A rush, and a boom behind it | It darts away | Hit | Place | 1 |
+
+## 9. Later: features not built yet
 
 Parked until each feature exists, since its design will change what it needs.
 
@@ -177,6 +213,7 @@ priorities count only within this group. Wildlife should go quiet in heavy rain 
 - **Wood growing back, and cold fire rings disappearing:** both happen only when nobody is near.
 - **Snow falling and fog:** the island just gets quieter, with the wind turned down.
 - **Flying, viewpoints and the Look test panel:** testing tools, not part of the game.
+- **Bigfoot's voice:** he has none. The far-off light in the sky is silent too: it's kilometers away.
 - **Music:** not a sound effect, so not listed here.
 
 ## Decided
@@ -192,15 +229,6 @@ priorities count only within this group. Wildlife should go quiet in heavy rain 
 - **Wildlife (19DEC2026):** no wildlife sounds until the animals are built and in the game. That comes
   later.
 
-## To decide before building
-
-- **The ATV (added 19DEC2026) has no sounds in this list yet:** its engine, skids, landings, bumps and
-   splashing.
-- **Bigfoot (added 20DEC2026) is silent for now**, by choice. When sounds start he needs: his knock on a
-   tree (the main one; it must carry about 60 m), a thrown rock's whoosh, and its thud on the ground.
-- **The UFO (added 21DEC2026) is silent for now** too. When sounds start: a low, wavering hum near the
-   saucer, the beam coming on and going off, and the rush as it leaves. The far-off light stays silent.
-
 ## Notes for whoever builds it
 
 - **The recordings:** the originals stay out of the repository, in `reference/sounds`. [cutSounds.mjs](tools/cutSounds.mjs)
@@ -214,6 +242,9 @@ priorities count only within this group. Wildlife should go quiet in heavy rain 
   wooden stick, and a tree coming down is knocks, cracks and thuds together. MOV-16 (treading water) is single
   soft swirls, not a loop. LAT-01 still lacks the swing of the axe and the creak before the fall; LAT-02 lacks canvas
   flapping in the wind and a zipper.
+- **Engines:** [motors.js](src/sound/motors.js) decides how fast each fires and how hard it works, and blends its loops.
+  A friend's throttle isn't sent, so it's worked out from how their speed changes. `node tools/checkMotors.mjs` drives
+  both and checks this. [strangers.js](src/sound/strangers.js) has Bigfoot and the saucer.
 - **Footsteps** go by distance: a step is as long as the hikers' own walk, jog and run make it at that speed, and
   [underfoot.js](src/sound/underfoot.js) says what it lands on.
 - **Kenney's sound packs** (kenney.nl, CC0) were to be used as well, but the field recordings covered it.

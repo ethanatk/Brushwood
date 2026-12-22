@@ -1,11 +1,14 @@
 // The sounds of what people do: walking, jumping, swimming and climbing; picking wood up and putting it down; building
-// and feeding fires, felling trees, pitching tents; thunder after lightning; and the menus.
+// and feeding fires, felling trees, pitching tents; thunder after lightning; and the menus. What they ride is in motors.js,
+// and what else is about in strangers.js.
 //
 // Like the soundscape (soundscape.js), it only watches the game and sends nothing: each player's browser hears what it
 // is told of already, theirs and their friends' alike. The game's own hooks hold one listener each, so `also` listens
 // in without taking their place. Whatever goes wrong in here, the game goes on.
 import { modeName } from '../net/net.js';
 import { underfoot } from './underfoot.js';
+import { Motors } from './motors.js';
+import { Strangers } from './strangers.js';
 
 const clamp = (x, a = 0, b = 1) => Math.min(Math.max(x, a), b);
 const any = (a, b) => a + (b - a) * Math.random();
@@ -15,10 +18,11 @@ const chance = (p) => Math.random() < p;
 const MIX = {
   step: 0.32, water: 0.4, wade: 0.34, squelch: 0.12, brush: 0.12, rustle: 0.035, twig: 0.2, jump: 0.2, land: 0.6, plunge: 0.8, stroke: 0.36, tread: 0.12, climb: 0.3, slide: 0.45,
   pick: 0.4, drop: 0.5, log: 0.65, pack: 0.16, stones: 0.42, strike: 0.5, chop: 0.8, fell: 0.9, crash: 1.1, peg: 0.55, cloth: 0.4, thunder: 1.0, menu: 0.18, tap: 0.18, no: 0.22, friend: 0.35,
+  starter: 0.5, bump: 0.8, splash: 0.75, slap: 0.42, aboard: 0.4, knock: 1.3, rock: 0.75, tread: 0.6, beam: 0.6, rush: 1.1,
 };
 const FAR = { step: 38, work: 75, chop: 160, crash: 320 };      // m: how far off each can be heard
 // what each kind of ground sounds like: [sound, how loud, how fast it's played, dulled above (Hz)]
-const GROUND = {
+export const GROUND = {
   grass: ['turf', 0.75, 0.95, 5000], forest: ['earth', 0.85, 0.9, 4200], sand: ['sand', 0.7, 1, 9000], wetSand: ['sand', 0.6, 0.72, 2600],
   shingle: ['shingle', 1, 1, 14000], rock: ['stone', 0.85, 1.12, 14000], snow: ['snow', 0.85, 1, 9000], water: ['shallow', 1, 1, 9000],
 };
@@ -39,17 +43,21 @@ export function also(o, name, then, first = () => undefined) {
 
 export class Doings {
   /** scape: the Soundscape, for where your ears are. The rest are the game's own (main.js). */
-  constructor({ engine, scape, island, ground, weather, controls, avatars, net, ui, pack, loose, fires, felling, snags, tents, swimView, steps }) {
+  constructor({ engine, scape, island, ground, weather, controls, avatars, net, ui, pack, loose, fires, felling, snags, tents, swimView, steps, vehicles, rides, atvView, boatView, bigfoot, bigfootView, ufo, ufoView }) {
     Object.assign(this, { engine, scape, island, ground, weather, controls, avatars, net });
     this.feet = new Map();                // who → how far they've gone since their last step, and whether they were in the air
     this.sliding = engine.loop('slide', 'places');
     this.heard = {};                      // how many times each thing has been heard, for checking
     this.last = {}; this.time = 0;
-    this.bolts = [];
+    this.bolts = []; this.soon = [];
     this.gathering({ pack, loose });
     this.camp({ fires, felling, snags, tents, steps });
     this.water(swimView);
     this.menus({ ui, pack, net });
+    const all = { doings: this, engine, scape, island, ground, weather };
+    this.motors = new Motors({ ...all, vehicles, rides, views: { atv: atvView, boat: boatView } });
+    this.strangers = new Strangers({ ...all, bigfoot, bigfootView, ufo, ufoView });
+    this.boarding(vehicles);
     weather.onBolt = (b) => this.bolts.push({ ...b, left: b.far / 343 });
   }
 
@@ -73,11 +81,23 @@ export class Doings {
   /** Not again within s seconds. */
   rested(what, s, now = performance.now() / 1000) { if (now - (this.last[what] ?? -1e9) < s) return false; this.last[what] = now; return true; }
 
+  /** Do it s seconds from now, as the game goes. */
+  later(s, then) { this.soon.push({ at: this.time + s, then }); }
+
   // ------------------------------------------------------------ every frame
   update(dt) {
-    if (!this.engine.awake) { this.feet.clear(); this.bolts.length = 0; return; }
+    if (!this.engine.awake) { this.feet.clear(); this.bolts.length = this.soon.length = 0; this.motors.forget(); this.strangers.forget(); return; }
     this.time += dt;
-    try { this.moving(dt); this.storm(dt); } catch (e) { if (!this.failed) { this.failed = true; console.error('sound:', e); } }
+    for (const [what, f] of [['moving', () => this.moving(dt)], ['storm', () => this.storm(dt)], ['motors', () => this.motors.update(dt)], ['strangers', () => this.strangers.update(dt)], ['soon', () => this.due()]]) {
+      try { f(); } catch (e) { if (!this.failed?.[what]) { (this.failed ??= {})[what] = true; console.error('sound:', what, e); } }        // (said once, and the rest goes on)
+    }
+  }
+
+  due() {
+    if (!this.soon.length) return;
+    const now = this.soon.filter((q) => q.at <= this.time);
+    this.soon = this.soon.filter((q) => q.at > this.time);
+    for (const q of now) q.then();
   }
 
   moving(dt) {
@@ -235,6 +255,16 @@ export class Doings {
       else if (e.t === 'door') { this.at('cloth', 'swish', x, y + 0.6, z, { rate: 0.9 }); flap(1, 0.6); }
       else if (e.t === 'hit' && steps[e.step].kind === 'pole') { flap(3); this.at('peg', 'stick', x, y, z, { gain: 0.5, rate: 1.1 }); }
       else if (e.t === 'hit') { this.at('peg', 'stick', x, y, z, { rate: 1.45 + 0.12 * (e.n ?? 1), gain: 0.8 }); this.at('peg', 'thud', x, y, z, { rate: 1.6, gain: 0.5 }); }      // higher as it goes in
+    });
+  }
+
+  // ------------------------------------------------------------ getting on and off
+  boarding(vehicles) {
+    also(vehicles, 'onEvent', (e, a) => {
+      if (!a || !['on', 'off', 'helm'].includes(e.t)) return;
+      const { x, z } = a, y = Math.max(this.ground(x, z), 0) + 0.5;
+      this.at('aboard', 'cloth', x, y, z, { gain: 0.7, rate: 0.9 });
+      if (a.kind === 'boat') this.at('aboard', 'knock', x, y, z, { gain: 0.6, rate: 0.5, cut: 1400, wait: 0.12 }); else this.at('aboard', 'clank', x, y, z, { gain: 0.3, rate: 0.8, cut: 2500, wait: 0.1 });
     });
   }
 

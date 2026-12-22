@@ -1,4 +1,4 @@
-// The sounds made in code: flames, wind, rain and water. (Most footsteps, wood, thunder and the like are recordings: recordings.js.)
+// The sounds made in code: flames, wind, rain and water; engines; and something in the sky. (Most footsteps, wood, thunder and the like are recordings: recordings.js.)
 //
 // Each is worked out once, as plain samples, by a worker while the island loads (synthWorker.js), then played by
 // engine.js. Nothing here needs a browser, so tools/checkSound.mjs can look the results over too.
@@ -379,6 +379,132 @@ const slide = (secs, r) => loop(secs, (m) => {
   return o;
 });
 
+// ---------------------------------------------------------------- engines
+/** What f makes of a loop, filters and all, with no seam where it comes round: they've been running a whole time round already. */
+function round(x, f) { const n = x.length, y = new Float32Array(n * 2); y.set(x); y.set(x, n); return f(y).slice(n); }
+
+/** An engine running steadily: hz times a second a cylinder fires, and the exhaust rings with it.
+ *  pipe: [Hz, s, how loud] of each thing that rings; uneven: how unlike one cylinder is to the other; rough: how unlike one
+ *  stroke is to the next; puff: the gas itself; air: what it draws in; whine: [times hz, how loud], the gears and belt. */
+function motor(secs, r, { hz, pipe, uneven = 0, rough = 0.12, puff = 0.2, air = 0.1, whine = [], hard = 1.2, bubbles = 0 }) {
+  const n = len(secs), many = 2 * Math.round((secs * hz) / 2), every = n / many, o = new Float32Array(n);
+  for (let k = 0; k < many; k++) {
+    const amp = (1 + uneven * (k % 2 ? -1 : 1)) * (1 + rough * (r() * 2 - 1)), at = Math.floor(every * (k + 0.5 + 0.06 * rough * (r() * 2 - 1))) % n;           // (it comes round between two strokes)
+    for (const [f, tau, a] of pipe) {                       // (like ping, but every stroke pushes the same way)
+      const w = (TAU * f * (1 + 0.02 * rough * (r() * 2 - 1))) / RATE, d = Math.exp(-1 / (tau * RATE)), long = Math.min(Math.ceil(tau * 6 * RATE), n);
+      for (let i = 0, j = at, e = amp * a; i < long; i++, j++) { if (j >= n) j -= n; o[j] += e * Math.sin(w * i) * Math.min(1, i / 20); e *= d; }
+    }
+    tap(o, at, r, Math.min(0.3 / hz, 0.008), puff * amp, 3200, 180);
+    if (bubbles) for (let b = 0; b < 3; b++) bubble(o, (at + r() * every) % n, pitch(r, 180, 900), bubbles * near(r) * 3, 0.15);
+  }
+  const drawn = loop(secs, (m) => filt(filt(pink(m, r), 'hp', 240), 'lp', 2600));
+  add(o, mul(drawn, (i) => 0.55 + 0.45 * Math.cos((TAU * i) / every)), air * 4);
+  for (const [times, a] of whine) { const f = Math.round(hz * times * secs) / secs, w = wander(secs, r, 0.5, 3), b = TAU * Math.round(secs * 1.5) / n; for (let i = 0; i < n; i++) o[i] += a * (1 + 0.4 * w(i)) * Math.sin((TAU * f * i) / RATE + 2.5 * Math.sin(b * i)); }
+  let sum = 0;
+  for (const v of o) sum += v * v;
+  const g = hard / (2 * Math.sqrt(sum / n));
+  return round(o, (x) => filt(filt(mul(x, () => 1).map((v) => Math.tanh(v * g)), 'hp', 38), 'lp', 7500));
+}
+// the ATV: one big cylinder. The outboard: two small ones, letting go under water
+const ATV = { pipe: [[78, 0.018, 0.5], [172, 0.012, 0.85], [390, 0.007, 0.8], [930, 0.0035, 0.55]], uneven: 0.04 };
+const BOAT = { pipe: [[108, 0.013, 0.9], [245, 0.008, 0.7], [610, 0.004, 0.3], [1450, 0.002, 0.14]], uneven: 0.16 };
+/** How fast each of their loops fires (Hz), from ticking over to nearly flat out: motors.js goes between them. */
+export const FIRES = { atv: [12.5, 28, 56], boat: [14, 38, 80] };
+
+/** An electric starter turning the engine over until it catches. */
+function starter(r) {
+  const secs = 0.62, o = new Float32Array(len(secs)), hz = between(r, 9, 11);
+  let ph = 0;
+  for (let i = 0; i < o.length; i++) { const t = i / RATE, load = Math.abs(Math.sin(Math.PI * hz * t)), up = smooth(0, 0.06, t) * (1 - smooth(0.47, 0.56, t)); ph += (TAU * (330 - 90 * load)) / RATE; o[i] = up * (0.35 * Math.sin(ph) + 0.2 * Math.sin(2.02 * ph) + 0.12 * Math.sin(5 * ph)) * (0.5 + 0.5 * load); }
+  add(o, mul(filt(pink(o.length, r), 'bp', 1300, 0.6), (i) => { const t = i / RATE; return 0.8 * smooth(0, 0.04, t) * (1 - smooth(0.46, 0.56, t)) * (0.3 + 0.7 * Math.abs(Math.sin(Math.PI * hz * t))); }));
+  tap(o, 100, r, 0.004, 0.7, 3500, 300);
+  for (const t of [0.44, 0.5]) { ping(o, len(t), 82, 0.03, 0.8); tap(o, len(t), r, 0.012, 0.5, 2200, 100); }
+  return [fade(o, 0.06)];
+}
+/** A cord pulled: the ratchet spinning up, the engine coughing, the cord running back. */
+function cord(r) {
+  const secs = 0.85, o = new Float32Array(len(secs));
+  for (let t = 0.02, k = 0; t < 0.33; k++) { tap(o, len(t), r, 0.0014, 0.3 + 0.5 * smooth(0, 0.25, t), 6500, 700); t += 0.021 - 0.013 * smooth(0, 0.22, t); }
+  add(o, mul(sweep(pink(o.length, r), 'bp', (i) => 700 + 1900 * smooth(0, 0.3, i / RATE), 0.8), (i) => 1.1 * smooth(0, 0.2, i / RATE) * (1 - smooth(0.28, 0.38, i / RATE))));
+  for (const t of [0.2, 0.31, 0.39]) { ping(o, len(t), between(r, 95, 125), 0.022, 0.8); tap(o, len(t), r, 0.01, 0.5, 2400, 120); }
+  for (let t = 0.46; t < 0.74; t += 0.017) tap(o, len(t), r, 0.001, 0.13, 7000, 1500);
+  return [fade(o, 0.08)];
+}
+/** Knobbly tires rolling over earth, and flinging bits of it up under the fenders. */
+const tires = (secs, r) => loop(secs, (m) => {
+  const w = wander(secs, r, 1, 9, 12), o = mul(filt(filt(pink(m, r), 'hp', 60), 'lp', 900), (i) => 1.6 * Math.max(0.3, 1 + 0.4 * w(i)));
+  for (let k = 0; k < secs * 230; k++) tap(o, Math.floor(r() * (m - 4000)), r, between(r, 0.001, 0.005), 0.5 * near(r), pitch(r, 700, 4000), 180);
+  return o;
+});
+/** Locked or sliding tires tearing at the ground. */
+const skid = (secs, r) => loop(secs, (m) => {
+  const w = wander(secs, r, 4, 23, 20), o = mul(filt(filt(pink(m, r), 'hp', 260), 'lp', 3000), (i) => 1.7 * Math.max(0.25, 1 + 0.5 * w(i)));
+  for (let k = 0; k < secs * 520; k++) tap(o, Math.floor(r() * (m - 4000)), r, between(r, 0.0008, 0.004), 0.6 * near(r), pitch(r, 1200, 6500), 350);
+  return o;
+});
+/** Springs, racks and levers shaken all at once. */
+function clank(r) {
+  const o = new Float32Array(len(0.5));
+  for (let k = 0, m = 4 + Math.floor(r() * 3); k < m; k++) {
+    const at = len(0.004 + 0.15 * (k / m) ** 1.2 + 0.012 * r()), a = 0.8 * 0.72 ** k, f = pitch(r, 300, 620);
+    for (const [q, b] of [[1, 1], [2.32, 0.7], [4.25, 0.45], [6.63, 0.2]]) ping(o, at, f * q * between(r, 0.98, 1.02), between(r, 0.018, 0.045) / Math.sqrt(q), a * b);
+    tap(o, at, r, 0.003, a, 5000, 400);
+  }
+  return [fade(o, 0.1)];
+}
+
+// ---------------------------------------------------------------- the thing in the sky
+/** A low hum that is never quite one note, with something higher wavering in it. Every pitch comes round whole. */
+function hum(secs, r) {
+  const n = len(secs), whole = (f) => Math.round(f * secs) / secs;
+  const parts = [[61, 0.45, 0.3], [91.5, 0.45, 0.5], [122.3, 0.6, 0.6], [123.1, 0.5, 0.4], [183.5, 0.55, 1], [246, 0.45, 1.4], [368, 0.3, 2], [552, 0.24, 5], [829, 0.1, 8]];
+  return pair(() => {
+    const o = new Float32Array(n);
+    for (const [f, a, deep] of parts) {
+      const w = (TAU * whole(f)) / RATE, slow = (TAU * whole(between(r, 0.2, 0.7))) / RATE, beat = (TAU * whole(between(r, 0.15, 1.6))) / RATE, p = r() * TAU, q = r() * TAU, s = r() * TAU;
+      for (let i = 0; i < n; i++) o[i] += a * (0.68 + 0.32 * Math.sin(beat * i + q)) * Math.sin(w * i + p + deep * Math.sin(slow * i + s));
+    }
+    return add(o, loop(secs, (m) => filt(pink(m, r), 'bp', 420, 0.8)), 0.25);
+  });
+}
+/** The beam: a glassy shimmer, trembling, with a rush of air in it. */
+function beam(secs, r) {
+  const n = len(secs), whole = (f) => Math.round(f * secs) / secs, air = wander(secs, r, 0.4, 3);
+  return pair(() => {
+    const o = new Float32Array(n);
+    for (const f of [368, 552, 736, 1104, 1473, 1662, 2209]) {
+      const w = (TAU * whole(f * between(r, 0.994, 1.006))) / RATE, shake = (TAU * whole(between(r, 5.5, 8.5))) / RATE, p = r() * TAU, q = r() * TAU, a = 0.5 * (368 / f) ** 0.75;
+      for (let i = 0; i < n; i++) o[i] += a * (0.6 + 0.4 * Math.sin(shake * i + q)) * Math.sin(w * i + p + 0.8 * Math.sin(shake * i));
+    }
+    return add(o, loop(secs, (m) => mul(filt(pink(m, r), 'bp', 1500, 0.7), (i) => Math.max(0.2, 1 + 0.4 * air(i)))), 0.7);
+  });
+}
+/** The beam coming on (up: from low to high) or going off. */
+const zap = (up) => (r) => {
+  const secs = up ? 1.1 : 0.8, o = new Float32Array(len(secs)), rise = up ? 0.42 : 0.34;
+  let ph = 0;
+  for (let i = 0; i < o.length; i++) {
+    const t = i / RATE, k = smooth(0, rise, t), f = up ? 95 * (736 / 95) ** k : 736 * (70 / 736) ** k;
+    ph += (TAU * f * (1 + 0.012 * Math.sin(TAU * 27 * t))) / RATE;
+    o[i] = smooth(0, up ? 0.12 : 0.01, t) * Math.exp(-Math.max(0, t - rise) / (up ? 0.17 : 0.1)) * (0.5 * Math.sin(ph) + 0.25 * Math.sin(1.503 * ph) + 0.14 * Math.sin(3.01 * ph));
+  }
+  ping(o, len(up ? rise : 0.01), 58, 0.09, 0.7, -0.15);                          // it lands on the ground, or lets go of it
+  add(o, mul(sweep(pink(o.length, r), 'bp', (i) => (up ? 300 + 2600 * smooth(0, rise, i / RATE) : 2600 - 2200 * smooth(0, rise, i / RATE)), 0.8), (i) => 0.8 * smooth(0, 0.08, i / RATE) * Math.exp(-Math.max(0, i / RATE - rise) / 0.15)));
+  return [fade(o, 0.25)];
+};
+/** Gone, faster than anything goes: the air closing up behind it. */
+function rush(r) {
+  const secs = 4, top = 0.95;
+  return pair(() => {
+    const churn = wander(secs, r, 2, 11), T = (i) => i / RATE, e = (t) => smooth(0, top, t) ** 2.2 * Math.exp(-Math.max(0, t - top) / 0.55);
+    const o = mul(sweep(pink(len(secs), r), 'lp', (i) => (T(i) < top ? 250 + 4200 * smooth(0.1, top, T(i)) ** 2 : 150 + 4300 * Math.exp(-(T(i) - top) / 0.4)), 0.8), (i) => 1.3 * e(T(i)) * (1 + 0.25 * churn(i)));
+    let ph = 0;
+    for (let i = 0; i < o.length; i++) { const t = T(i); ph += (TAU * (t < top ? 90 + 620 * smooth(0, top, t) ** 2 : 60 + 650 * Math.exp(-(t - top) / 0.22))) / RATE; o[i] += 0.4 * e(t) * Math.sin(ph); }
+    add(o, mul(filt(white(o.length, r), 'bp', 55, 0.9), (i) => { const u = T(i) - top - 0.05; return u < 0 ? 0 : 5 * smooth(0, 0.03, u) * Math.exp(-u / 0.35); }));
+    return fade(o, 1);
+  });
+}
+
 // ---------------------------------------------------------------- the list
 // id: what it's called in SOUNDS.md; n: how many different ones; rms: how loud a loop is made, 0..1, peak: how high a hit goes.
 const L = (id, label, make, rms = 0.1) => ({ id, label, loop: true, n: 1, rms, make: (r) => { const o = make(r); return Array.isArray(o) ? o : [o]; } });
@@ -416,6 +542,25 @@ export const SOUNDS = {
   snow: H('MOV-07', 'Footsteps: snow', 8, snowStep, 0.6),
   strike: H('FIR-05', 'Lighting the kindling', 3, strike, 0.7),
   slide: L('MOV-23', 'Sliding down rock', (r) => slide(6, r)),
+
+  atv0: L('VEH-01', 'ATV engine, ticking over', (r) => motor(5, r, { ...ATV, hz: FIRES.atv[0], rough: 0.3, puff: 0.3, air: 0.05, whine: [[23, 0.012]] })),
+  atv1: L('VEH-01', 'ATV engine, pulling', (r) => motor(3, r, { ...ATV, hz: FIRES.atv[1], rough: 0.17, puff: 0.35, air: 0.14, whine: [[11.4, 0.03]], hard: 1.6 })),
+  atv2: L('VEH-01', 'ATV engine, flat out', (r) => motor(3, r, { ...ATV, hz: FIRES.atv[2], rough: 0.12, puff: 0.4, air: 0.2, whine: [[9.7, 0.05]], hard: 1.9 })),
+  starter: H('VEH-02', 'ATV starter', 3, starter, 0.6),
+  tires: L('VEH-04', 'Tires on earth', (r) => tires(7, r)),
+  skid: L('VEH-05', 'Skidding', (r) => skid(5, r)),
+  clank: H('VEH-06', 'Racks and springs shaken', 5, clank, 0.6),
+  boat0: L('VEH-10', 'Outboard, ticking over', (r) => motor(5, r, { ...BOAT, hz: FIRES.boat[0], rough: 0.26, puff: 0.2, air: 0.03, bubbles: 0.14 })),
+  boat1: L('VEH-10', 'Outboard, under way', (r) => motor(3, r, { ...BOAT, hz: FIRES.boat[1], rough: 0.14, puff: 0.3, air: 0.12, whine: [[13, 0.03]], bubbles: 0.07, hard: 1.5 })),
+  boat2: L('VEH-10', 'Outboard, flat out', (r) => motor(3, r, { ...BOAT, hz: FIRES.boat[2], rough: 0.1, puff: 0.35, air: 0.18, whine: [[8, 0.045]], hard: 1.8 })),
+  cord: H('VEH-11', 'Outboard pulled to life', 3, cord, 0.6),
+  wash: L('VEH-13', 'Water off the hull', (r) => flow(9, r, { lo: 320, hi: 4600, wash: 0.95, stir: 0.42, rate: 260, from: 350, to: 1900, bubbles: 0.15, spots: 10 })),
+
+  hum: L('UFO-01', 'The saucer', (r) => hum(16, r)),
+  beam: L('UFO-02', 'Its beam', (r) => beam(8, r)),
+  beamOn: H('UFO-03', 'The beam comes on', 1, zap(true), 0.7),
+  beamOff: H('UFO-04', 'The beam goes off', 1, zap(false), 0.7),
+  rush: H('UFO-05', 'Gone', 1, rush),
 };
 
 /** Make one: [{ channels: [Float32Array, …] }, …], as many as it has versions, brought to its level. Always the same. */

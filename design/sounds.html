@@ -44,7 +44,7 @@
   const make = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
   const all = { ...SOUNDS };
   for (const [name, r] of Object.entries(await recorded())) all[name] = { ...r, n: r.takes.length, recorded: true };
-  const groups = [['Campfire', /^FIR/], ['Footsteps, climbing and swimming', /^MOV/], ['Wood and trees', /^(GAT|LAT)/], ['Sea, rivers and falls', /^WAT/], ['Wind, rain and thunder', /^WEA/], ['Menus', /^UI/]];
+  const groups = [['Campfire', /^FIR/], ['Footsteps, climbing and swimming', /^MOV/], ['Wood and trees', /^(GAT|LAT)/], ['Sea, rivers and falls', /^WAT/], ['Wind, rain and thunder', /^WEA/], ['ATV and boat', /^VEH/], ['The saucer', /^UFO/], ['Menus', /^UI/]];
   for (const [title, which] of groups) {
     const grid = make('div', { className: 'grid' });
     for (const [name, s] of Object.entries(all)) {

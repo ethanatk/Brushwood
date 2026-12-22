@@ -458,7 +458,7 @@ async function start() {
   await comeBack();
   buildPanel();
   setUpNetPanel();
-  doings = new Doings({ engine: sound, scape: soundscape, island, ground: groundAt, weather, controls, avatars, net, ui, pack, loose, fires, felling, snags: snagView, tents: tentView, swimView, steps: STEPS });
+  doings = new Doings({ engine: sound, scape: soundscape, island, ground: groundAt, weather, controls, avatars, net, ui, pack, loose, fires, felling, snags: snagView, tents: tentView, swimView, steps: STEPS, vehicles, rides: rideHands, atvView, boatView, bigfoot, bigfootView, ufo, ufoView });
   sound.load().catch(() => {});             // off to the side, while the rest of the island comes in
   say('Raising the island…');
   requestAnimationFrame(loop);

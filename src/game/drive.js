@@ -11,8 +11,8 @@
 export const AXLE = 0.64, TRACK = 0.44;         // m from the middle to the axles, and to the wheels (blender/atv.py)
 export const TOP = 22;                          // m/s on the flat (about 50 mph)
 const G = 9.8;
-const ENGINE = 7.6, POWER = 100;                // m/s² at most, and m²/s³: what it has to spend on going faster
-const DRAG = (POWER / TOP - 0.5) / (TOP * TOP); // so that it tops out at TOP
+export const ENGINE = 7.6, POWER = 100;                // m/s² at most, and m²/s³: what it has to spend on going faster
+export const DRAG = (POWER / TOP - 0.5) / (TOP * TOP); // so that it tops out at TOP
 const BRAKES = 9, REVERSE = 5;                  // m/s²; m/s backward
 const GRIP = 1.0;                               // the most the tires hold, next to the weight on them
 const LOCK = 0.5;                               // radians the front wheels turn
@@ -73,6 +73,7 @@ export class Drive {
     this.y = this.on.y;
     this.pitch = this.on.pitch; this.roll = this.on.roll;
     this.steer = 0; this.spin = 0;      // radians: the front wheels; how far the wheels have turned
+    this.gas = 0;                       // 1 forward .. -1 back: what the rider asks of the engine
     this.speed = 0;                     // m/s forward
     this.turning = 0;                   // radians/s
     // the body rides on springs, so it goes smoothly over what the wheels rattle across. sag (m), squat and heel (radians)
@@ -88,6 +89,7 @@ export class Drive {
   /** go: 1 forward .. -1 back; turn: 1 right .. -1 left; skid: the hand brake; hold: how good the going is, 0..1 (wet, snow). */
   step(dt, { go = 0, turn = 0, skid = false, hold = 1 } = {}) {
     if (!(dt > 0)) return;              // two frames can come at the same moment
+    this.gas = go;
     const n = Math.max(1, Math.ceil(dt / 0.02), Math.ceil((Math.hypot(...this.v) * dt) / 0.25));
     for (let i = 0; i < n; i++) this.move(dt / n, go, turn, skid, hold);
   }
