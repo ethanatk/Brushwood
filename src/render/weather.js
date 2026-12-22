@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { atmos } from './atmosphere.js';
+import { updateTendrils } from './fogTendrils.js';
 import { MOTION_OUT, MOTION_NONE } from './motion.js';
 import { SHELTER, SHELTER_PARS, shelter } from './tentView.js';
 import { WeatherModel, CLOUD_BASE, dayHour } from '../world/weatherModel.js';
@@ -22,15 +23,15 @@ export const PRESETS = {
   'Clear':          { cloud: 0.1,  sunK: 1.0, dark: 1.0,  fog: 0.0001,  fogFalloff: 0.012, haze: 0.000022, wet: 0, wave: 0.8, chop: 0.1, wind: 0.6, rain: 0, snow: 0, snowCover: 0, storm: 0, map: [0, 0, 0.1, 0.05] },
   'Partly cloudy':  { cloud: 0.42, sunK: 1.0, dark: 1.0,  fog: 0.00014, fogFalloff: 0.010, haze: 0.000035, wet: 0, wave: 1.0, chop: 0.25, wind: 1.0, rain: 0, snow: 0, snowCover: 0, storm: 0, map: [0, 0, 0.42, 0.2] },
   'Overcast':       { cloud: 0.9,  sunK: 1.0, dark: 0.85, fog: 0.00028, fogFalloff: 0.008, haze: 0.00008, wet: 0, wave: 1.1, chop: 0.35, wind: 1.2, rain: 0, snow: 0, snowCover: 0, storm: 0, map: [0, 0, 0.9, 0.6] },
-  'Morning fog':    { cloud: 0.5,  sunK: 1.0, dark: 1.0,  fog: 0.025,   fogFalloff: 0.045, haze: 0.00018, wet: 0.25, wave: 0.6, chop: 0.05, wind: 0.3, rain: 0, snow: 0, snowCover: 0, storm: 0, map: [0, 0, 0.5, 0.2] },
-  'Thick fog':      { cloud: 0.6,  sunK: 1.0, dark: 0.95, fog: 0.0002,  fogFalloff: 0.01,  haze: 0.0001,  wet: 0.4, wave: 0.6, chop: 0.04, wind: 0.3, rain: 0, snow: 0, snowCover: 0, storm: 0, map: [0, 1, 0.4, 0.1], lid: 150 },
+  'Morning fog':    { cloud: 0.5,  sunK: 1.0, dark: 1.0,  fog: 0.025,   fogFalloff: 0.045, haze: 0.00018, wet: 0.25, wave: 0.6, chop: 0.05, wind: 0.3, rain: 0, snow: 0, snowCover: 0, storm: 0, map: [0, 0, 0.5, 0.2], bank: 0.8 },
+  'Thick fog':      { cloud: 0.6,  sunK: 1.0, dark: 0.95, fog: 0.0002,  fogFalloff: 0.01,  haze: 0.0001,  wet: 0.4, wave: 0.6, chop: 0.04, wind: 0.3, rain: 0, snow: 0, snowCover: 0, storm: 0, map: [0, 1, 0.4, 0.1], lid: 150, bank: 1 },
   'Rain':           { cloud: 0.97, sunK: 1.0, dark: 0.62, fog: 0.0018,  fogFalloff: 0.004, haze: 0.00045, wet: 1, wave: 1.5, chop: 0.65, wind: 1.7, rain: 1, snow: 0, snowCover: 0, storm: 0, map: [0, 0, 0.97, 0.8] },
   'Storm':          { cloud: 1.0,  sunK: 1.0, dark: 0.42, fog: 0.0026,  fogFalloff: 0.004, haze: 0.0007,  wet: 1, wave: 2.6, chop: 1.0, wind: 2.8, rain: 1.6, snow: 0, snowCover: 0, storm: 1, map: [0, 0, 1, 0.8] },
   'Windstorm':      { cloud: 0.75, sunK: 1.0, dark: 0.8,  fog: 0.0004,  fogFalloff: 0.006, haze: 0.00012, wet: 0.6, wave: 3.3, chop: 1.25, wind: 4.0, rain: 0.15, snow: 0, snowCover: 0, storm: 0, map: [0.1, 0, 0.75, 0.3] },
   'Snow':           { cloud: 0.88, sunK: 1.0, dark: 0.92, fog: 0.0014,  fogFalloff: 0.005, haze: 0.00035, wet: 0, wave: 1.0, chop: 0.3, wind: 0.8, rain: 0, snow: 1, snowCover: 1, storm: 0, map: [0, 0, 0.88, 0.6] },
 };
 /** What natural weather adds to a preset's numbers (presets leave these as they are). */
-const EXTRA = { sunCloud: -1, snowLine: 470, spray: 0, fogLid: 120, ceil: CLOUD_BASE, hill: 0, veilSnow: 0, conv: 0 };
+const EXTRA = { sunCloud: -1, snowLine: 470, spray: 0, fogLid: 120, ceil: CLOUD_BASE, hill: 0, veilSnow: 0, conv: 0, bank: 0 };
 const forcedNow = (name) => { const p = PRESETS[name]; const o = { ...EXTRA }; for (const k of Object.keys(p)) if (k !== 'map' && k !== 'lid') o[k] = p[k]; if (p.lid) o.fogLid = p.lid; o.spray = smooth(2.4, 3.6, p.wind); return o; };
 
 const MAP = 128, SPAN = 96000, STEP = SPAN / MAP;   // the picture: 750 m a texel
@@ -153,6 +154,8 @@ export class Weather {
     atmos.uWxAir.value.set(1, n.veilSnow, n.fogLid, n.ceil);
     atmos.uWxAir2.value.set(n.spray, n.hill, 0, n.conv);
 
+    updateTendrils(dt, n.bank, this.dir, n.wind);
+
     // lightning: a few flickers, now and then
     if (n.storm > 0.5) {
       this.nextFlash -= dt;
@@ -195,6 +198,7 @@ export class Weather {
       hill: smooth(0.6, 0.95, s.low) * (1 - smooth(900, 1100, s.ceil)),
       veilSnow: snowAt(150),
       conv: s.conv,
+      bank: smooth(0.03, 0.45, s.fog),        // the fog's tendrils: here before it's thick, gone after it (fogTendrils.js)
     };
   }
 

@@ -9,6 +9,7 @@
 //   lighting          how dramatic the light is (0 natural, 1 painterly): see "Painterly light" below
 import * as THREE from 'three';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { tendrils, TENDRIL_GLSL, TendrilLayer } from './fogTendrils.js';
 
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const C3 = (r, g, b) => new THREE.Color(r, g, b);
@@ -293,10 +294,20 @@ vec3 paintGrade(vec3 col, float tintK) {
   return max(mix(vec3(lc2), c, 1.0 + 0.22 * uDrama), 0.0);
 }
 
+/** How much of the way up to y lies in the fog under its top (m, counted down from where it ends): its density falls
+    from full 25 m under the top to none 45 m over it. */
+float underTop(float y, float top) {
+  float a = top - 25.0, b = top + 45.0;
+  return y >= b ? 0.0 : y > a ? (b - y) * (b - y) / 140.0 : 35.0 + a - y;
+}
+
 /** The weather's air along a ray of length tEnd from ro, over col: veils of rain and snow under the cloud, fog
     lying on the ground (under its top, uWxAir.z), cloud down on the hills (above uWxAir.w), sea spray blowing in
-    a windstorm. Marched in 20 steps growing with distance, through the weather picture. j: a jitter, 0..1. */
-vec3 weatherAir(vec3 col, vec3 ro, vec3 rd, float tEnd, float j) {
+    a windstorm. Marched in 20 steps growing with distance, through the weather picture. j: a jitter, 0..1.
+    lift: how far the fog's top stands above or below its usual height on this ray (m), and how far the eye is above it
+    all (0..1: from there the fog is worked out, not marched, as the steps are longer than it is deep); clear: how far round the eye
+    the even fog is thinner, for the tendrils to show (m, 0: not). */
+vec3 weatherAir(vec3 col, vec3 ro, vec3 rd, float tEnd, float j, vec2 lift, float clear) {
   tEnd = min(tEnd, 30000.0);
   float ratio = pow(max(tEnd, 12.0) / 6.0, 1.0 / 19.0);
   float r0 = 0.0, r1 = 6.0, T = 1.0, accR = 0.0, accW = 0.0;
@@ -310,7 +321,8 @@ vec3 weatherAir(vec3 col, vec3 ro, vec3 rd, float tEnd, float j) {
       vec2 sq = (q.xz - uWxCarry) / vec2(900.0, 900.0) + q.y * vec2(0.0006, 0.0004) * vec2(uWindDir.x, uWindDir.y) * 3.0;
       veil *= 0.25 + 1.5 * smoothstep(0.25, 0.8, aNoise(sq) * 0.65 + aNoise(sq * 3.7 + 5.0) * 0.35);
     }
-    float bank = 0.026 * w.g * w.g * (1.0 - smoothstep(uWxAir.z - 25.0, uWxAir.z + 45.0, q.y));
+    float bank = 0.026 * w.g * w.g * (1.0 - smoothstep(uWxAir.z + lift.x - 25.0, uWxAir.z + lift.x + 45.0, q.y)) * (1.0 - lift.y);
+    if (clear > 0.0) bank *= mix(0.3, 1.0, smoothstep(0.15, 1.0, m / clear));
     float hill = 0.012 * uWxAir2.y * smoothstep(0.7, 0.97, w.b) * smoothstep(uWxAir.w - 60.0, uWxAir.w + 50.0, q.y) * (1.0 - smoothstep(1250.0, 1450.0, q.y));
     float spray = 0.0028 * uWxAir2.x * exp(-max(q.y, 0.0) / 9.0);
     float dens = veil + bank + hill + spray;
@@ -322,9 +334,16 @@ vec3 weatherAir(vec3 col, vec3 ro, vec3 rd, float tEnd, float j) {
     if (T < 0.004 || r1 >= tEnd) break;
     r0 = r1; r1 = min(r1 * ratio, tEnd);
   }
+  if (lift.y > 0.0 && rd.y < -1e-4) {
+    float top = uWxAir.z + lift.x, into = max((ro.y - top) / -rd.y, 0.0);
+    float g = wxAt((ro + rd * min(into + 60.0, tEnd)).xz).g;
+    float o = T * (1.0 - exp(-0.026 * g * g * lift.y * (underTop(ro.y + rd.y * tEnd, top) - underTop(ro.y, top)) / -rd.y));
+    accW += o; T -= o;
+  }
   vec3 fc = fogColor(rd);
   vec3 veilC = fc * mix(0.6, 1.0, uWxAir.y);                       // rain dark grey, snow paler
   vec3 whiteC = fc * 1.04 + uSunColor * 0.035 * (1.0 - uCloudCover * 0.7);   // fog, lit
+  whiteC *= mix(vec3(1.0), mix(vec3(0.84, 0.88, 0.94), vec3(1.04), smoothstep(-30.0, 45.0, lift.x)), smoothstep(uWxAir.z + 20.0, uWxAir.z + 120.0, ro.y));   // from above: its fingers lit, the hollows between in shade
   return col * T + veilC * accR + whiteC * accW + vec3(0.7, 0.75, 0.9) * uFlash * (accR + accW) * 0.6;
 }
 
@@ -458,24 +477,44 @@ export function updateAtmosphere(hour, w) {
 // ------------------------------------------------------------------- sky and fog, after the scene
 
 export class AtmospherePass extends Pass {
-  /** source: the ScenePass, whose picture and depth this reads. */
-  constructor(camera, source) {
+  /** source: the ScenePass, whose picture and depth this reads. ground: the ground's height round the camera (ocean.js). */
+  constructor(camera, source, ground) {
     super();
     this.camera = camera; this.source = source;
     this.material = new THREE.ShaderMaterial({
       uniforms: {
-        ...atmos, ...haze,
+        ...atmos, ...haze, ...tendrils, ...ground.uniforms,
         tColor: { value: null }, tDepth: { value: null },
         uInvProj: { value: new THREE.Matrix4() }, uCamWorld: { value: new THREE.Matrix4() },
         uCamPos: { value: new THREE.Vector3() }, uLogFar: { value: 1 },
         uRaysView: { value: 0 },                 // the sun ahead of the camera, not behind
+        tTendrils: { value: null },
       },
       vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
       fragmentShader: /* glsl */ `
         ${SKY_GLSL}
         uniform sampler2D tColor; uniform highp sampler2D tDepth;
         uniform mat4 uInvProj, uCamWorld; uniform vec3 uCamPos; uniform float uLogFar, uRaysView;
-        uniform float uLayers, uFarK, uMist, uMapHalf; uniform sampler2D tValley;
+        uniform float uLayers, uFarK, uMist; uniform sampler2D tValley;
+        ${ground.glsl}
+        float viewZ(vec2 uv) { float d = texture2D(tDepth, uv).x; return d < 1.0 ? exp2(d * uLogFar) - 1.0 : 1e5; }
+        ${TENDRIL_GLSL}
+        float valleyAt(vec2 p) { return texture2D(tValley, p / (2.0 * uMapHalf) + 0.5).r; }
+        /** How far the top of a fog bank stands above or below its usual height, on the way to something t m off: it
+            ends in fingers, which reach furthest up the hollows of the land. Seen from above only: level with the top, a
+            ray runs along it, and one height for all of the ray would show as stripes. y: how far above it the eye is. */
+        vec2 fogLift(vec3 ro, vec3 rd, float t) {
+          float over = ro.y - uWxAir.z, seen = smoothstep(60.0, 220.0, over);
+          if (seen == 0.0 || (uWxMean.g < 0.002 && uTendrils < 0.002)) return vec2(0.0);
+          float cross = abs(rd.y) > 1e-4 ? -over / rd.y : 1e6;   // where the ray comes to the top
+          if (cross < 0.0) cross = 1e6;
+          float far = min(cross, t);
+          float k = seen * (1.0 - smoothstep(5000.0, 11000.0, far));
+          if (k == 0.0) return vec2(0.0, seen);
+          vec3 p = ro + rd * far;
+          float hollow = clamp(valleyAt(p.xz) - max(groundAt(p.xz).x, 0.0), -30.0, 60.0);
+          return vec2(((fogFingers(p.xz) * 1.4 - 0.4) * 75.0 + hollow * 0.7) * k, seen);
+        }
         /** Layered haze and valley mist over col, seen at p, t meters off along rd. */
         vec3 layeredHaze(vec3 col, vec3 p, vec3 rd, float t) {
           vec3 glow = fogColor(rd);                                    // the horizon's own color, that way
@@ -486,9 +525,9 @@ export class AtmospherePass extends Pass {
           float k = x < 0.4 ? 0.14 * x / 0.4 : x < 0.75 ? mix(0.14, 0.42, (x - 0.4) / 0.35) : mix(0.42, 0.8, (x - 0.75) / 0.25);
           col = mix(col, tone, min(k * uFarK * uLayers, 0.95));
           if (uMist * uLayers > 0.01 && t > 100.0) {
-            float below = texture2D(tValley, p.xz / (2.0 * uMapHalf) + 0.5).r - p.y;   // how deep in a valley
-            float drift = aNoise(p.xz / 260.0 + uWind * uTime * 4.0);
-            float m = smoothstep(8.0, 95.0, below + (drift - 0.5) * 50.0) * smoothstep(100.0, 900.0, t);
+            float below = valleyAt(p.xz) - p.y;                            // how deep in a valley
+            float m = smoothstep(8.0, 95.0, below + (fogFingers(p.xz) - 0.25) * 85.0 * smoothstep(-5.0, 45.0, below))   // it ends in fingers, up the slopes
+              * smoothstep(100.0, 900.0, t);
             col = mix(col, mix(cool, glow, 0.7) * 1.08, m * min(uMist * uLayers, 0.85));
           }
           return col;
@@ -503,18 +542,22 @@ export class AtmospherePass extends Pass {
           vec3 rd = normalize((uCamWorld * vec4(vdir, 0.0)).xyz);
           vec3 col;
           float wj = aHash(gl_FragCoord.xy * 0.73 + fract(uTime * 3.17) * 37.0);   // the weather march's jitter (TAA smooths it)
+          float clearing = 75.0 * uTendrils;                       // m: how far round the eye the even fog makes way for the tendrils
           if (d < 1.0) {
             float t = viewDist(d, vdir);
             vec3 c = texture2D(tColor, vUv).rgb;
             float cs = cloudShadow(uCamPos + rd * t) * uCloudShade;
             c *= mix(vec3(1.0), uShadeTint * 0.42, cs);
             col = layeredHaze(applyFog(c, uCamPos, rd, t), uCamPos + rd * t, rd, t);
-            col = weatherAir(col, uCamPos, rd, t, wj);
+            col = weatherAir(col, uCamPos, rd, t, wj, fogLift(uCamPos, rd, t), clearing);
+            col = layTendrils(col, vUv, px, exp2(d * uLogFar) - 1.0);
             float muS = max(dot(rd, uSunDir), 0.0);
             col += uSunGlow * uDrama * (1.0 - uCloudCover * 0.7) * (0.02 + 0.12 * pow(muS, 3.0)) * (1.0 - exp(-t / 60.0)) * exp(-t / 600.0);   // near air only: far off, the fog glows instead
           } else {
             col = skyColor(rd, true);
-            col = weatherAir(col, uCamPos, rd, rd.y > 0.002 ? (1450.0 - uCamPos.y) / rd.y : 30000.0, wj);
+            float t = rd.y > 0.002 ? (1450.0 - uCamPos.y) / rd.y : 30000.0;
+            col = weatherAir(col, uCamPos, rd, t, wj, fogLift(uCamPos, rd, t), clearing);
+            col = layTendrils(col, vUv, px, 1e5);
             // A gap in the leaves a pixel or so wide: the depth comes from one sample of the pixel,
             // so as the branches sway these pixels flip between leaf and full sky, and bright sky
             // (or the sun) behind them flares in the glow (bloom) like fireflies. Where most of the
@@ -556,7 +599,11 @@ export class AtmospherePass extends Pass {
       depthTest: false, depthWrite: false,
     });
     this.quad = new FullScreenQuad(this.material);
+    this.tendrils = new TendrilLayer(this.material.uniforms, SKY_GLSL + ground.glsl);
+    this.material.uniforms.tTendrils.value = this.tendrils.target.texture;
   }
+
+  setSize(w, h) { this.tendrils.setSize(w, h); }
 
   render(renderer, writeBuffer, readBuffer) {
     const u = this.material.uniforms, cam = this.camera;
@@ -573,11 +620,12 @@ export class AtmospherePass extends Pass {
     const facing = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion).dot(atmos.uSunDir.value);
     u.uSunScreen.value.set(s.x * 0.5 + 0.5, s.y * 0.5 + 0.5);
     u.uRaysView.value = Math.min(Math.max((facing - 0.05) / 0.35, 0), 1);
+    this.tendrils.render(renderer);
     renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
     this.quad.render(renderer);
   }
 
-  dispose() { this.material.dispose(); this.quad.dispose(); }
+  dispose() { this.tendrils.dispose(); this.material.dispose(); this.quad.dispose(); }
 }
 
 // ------------------------------------------------------------------- the sky as light

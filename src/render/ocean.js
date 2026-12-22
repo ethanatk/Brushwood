@@ -51,6 +51,8 @@ const GROUND_AT = /* glsl */ `
     }
     return g;
   }`;
+/** The ground's height round the camera, for a shader of another file: groundAt(xz) and what it reads. */
+export const groundMap = { glsl: GROUND_AT, uniforms: Object.fromEntries(['tDepthMap', 'tNearDepth', 'tCloseDepth', 'uMapHalf', 'uNear', 'uClose'].map((k) => [k, oceanUniforms[k]])) };
 // Where a river comes in there is one water, drawn by two meshes: the river's and the sea's. Both lie at
 // the higher of the two levels, and one fades out as the other fades in. Needs SHORE_GLSL and tNormal.
 export const MOUTH_GLSL = /* glsl */ `

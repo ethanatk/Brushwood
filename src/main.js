@@ -20,7 +20,7 @@ import { PaintPass } from './render/paint.js';
 import { ScenePass } from './render/scenePass.js';
 import { LAYERS, loadLayerArray, makeTerrainMaterial, terrainUniforms } from './render/terrainMaterial.js';
 import { Terrain } from './render/terrain.js';
-import { Ocean, oceanUniforms, seaLevel, swell } from './render/ocean.js';
+import { Ocean, oceanUniforms, groundMap, seaLevel, swell } from './render/ocean.js';
 import { Flora, floraUniforms } from './render/flora.js';
 import { Weather, PRESETS, NATURAL } from './render/weather.js';
 import { Controls } from './controls.js';
@@ -104,7 +104,7 @@ const scenePass = new ScenePass(scene, camera, quality.msaa);
 floraUniforms.uHardAlpha.value = quality.msaa === 0 ? 1 : 0;
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, depthBuffer: false }));
 composer.addPass(scenePass);
-const atmosPass = new AtmospherePass(camera, scenePass);
+const atmosPass = new AtmospherePass(camera, scenePass, groundMap);
 composer.addPass(atmosPass);
 const taa = new TAAPass(camera, () => scenePass.depth, () => scenePass.motion);   // steadies leaf shimmer; before the glow, so the glow is steady too
 composer.addPass(taa);
