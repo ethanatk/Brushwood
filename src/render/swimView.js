@@ -89,6 +89,7 @@ export class SwimView {
     this.stirs = new Map();             // who → where their hands were, and what they're about to do to the water
     this.fig = null; this.out = 0;      // your own; 0 out of sight .. 1 swimming
     this.v = new THREE.Vector3(); this.w = {};
+    this.onStir = () => {};             // (who, 'hand' | 'sweep' | 'tread', x, y, z, how hard 0..1): a swimmer stirs the water
     this.uniforms = { uTop: { value: 0 }, uTint: { value: new THREE.Color() }, uFade: { value: new THREE.Vector2(...FADE) } };
     controls.swim.onSplash = (v) => {
       const p = camera.position, y = controls.swim.at.level;
@@ -230,6 +231,7 @@ export class SwimView {
       if (was === null || was <= 0 || high > 0) return;
       const hard = Math.min((was - high) / dt / 1.6, 1);    // going in: how fast
       ring(h.x, h.z, 0.35 + 0.6 * hard);
+      if (speed > 1.65) this.onStir(id, 'hand', h.x, top, h.z, hard);
       if (speed > 1.5) this.spray.throw(h.x, top, h.z, Math.round(4 + 8 * hard), 1.0 + 0.7 * hard, fx * 0.8, fz * 0.8);
     });
     q.next -= dt;
@@ -239,7 +241,7 @@ export class SwimView {
       const kx = x - fx * 1.15 - fz * 0.1 * q.side, kz = z - fz * 1.15 + fx * 0.1 * q.side;
       ring(kx, kz, 0.5);
       if (id !== 'me') this.spray.throw(kx, top, kz, 5, 1.7, fx * 0.5, fz * 0.5);
-    } else if (speed > 0.5) { q.next = 0.6; ring(x + fx * 0.25, z + fz * 0.25, 0.3); }
-    else { q.next = 0.85; q.side = -q.side; ring(x + fx * 0.3 - fz * 0.35 * q.side, z + fz * 0.3 + fx * 0.35 * q.side, 0.26); }
+    } else if (speed > 0.5) { q.next = 0.6; ring(x + fx * 0.25, z + fz * 0.25, 0.3); if ((q.beat = ((q.beat ?? -1) + 1) % 3) === 0) this.onStir(id, 'sweep', x + fx * 0.4, top, z + fz * 0.4, 0.5); }
+    else { q.next = 0.85; q.side = -q.side; ring(x + fx * 0.3 - fz * 0.35 * q.side, z + fz * 0.3 + fx * 0.35 * q.side, 0.26); this.onStir(id, 'tread', x + fx * 0.3 - fz * 0.35 * q.side, top, z + fz * 0.3 + fx * 0.35 * q.side, 0.3); }
   }
 }

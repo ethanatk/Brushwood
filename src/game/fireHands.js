@@ -20,7 +20,7 @@ export class FireHands {
     Object.assign(this, { camera, controls, fires, view, pack, ui, island, flora, snags });
     this.placing = null;                // { x, z, rot, no } while choosing a spot
     this.target = null;                 // the fire being looked at
-    fires.onBack = (why) => ui.toast(`${BACK[why] ?? 'That didn’t work'}. You have your wood back.`);
+    fires.onBack = (why) => ui.no(`${BACK[why] ?? 'That didn’t work'}. You have your wood back.`);
   }
 
   /** Sticks' worth of kindling in the pack. */
@@ -31,7 +31,7 @@ export class FireHands {
     if (this.placing) { this.stop(); return; }
     if (!kindling(this.pack, BUILD)) {
       const n = this.handy;
-      this.ui.toast(`A campfire takes ${STICKS} sticks. You have ${n || 'none'}.`, { id: 'kindling', icon: icon('stick') });
+      this.ui.no(`A campfire takes ${STICKS} sticks. You have ${n || 'none'}.`, { id: 'kindling', icon: icon('stick') });
       return;
     }
     this.placing = {};
@@ -66,7 +66,7 @@ export class FireHands {
   use() {
     const p = this.placing;
     if (p) {
-      if (p.no) this.ui.toast(`${WHY[p.no]}.`, { id: 'place' });
+      if (p.no) this.ui.no(`${WHY[p.no]}.`, { id: 'place' });
       else if (p.x !== undefined) { this.fires.build(p.x, p.z, p.rot); this.stop(); }
       return true;
     }

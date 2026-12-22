@@ -61,6 +61,8 @@ export class Weather {
     this.clock = { t: 0, shift: 0 };
     this.t = 0;                      // the weather's hour as drawn: the clock's, evened out (see update)
     this.flash = 0; this.nextFlash = 5;
+    this.onBolt = () => {};          // ({ far: m off, side: -1 left .. 1 right }): lightning, just now
+    this.slot = null;
     this.rain = makePrecip(scene, 9000, false);
     this.snow = makePrecip(scene, 9000, true);
     // the picture of the weather round the camera: r rain or snow, g fog on the ground, b low cloud, a high cloud
@@ -167,8 +169,8 @@ export class Weather {
 
     // lightning: a few flickers, now and then
     if (n.storm > 0.5) {
-      this.nextFlash -= dt;
-      if (this.nextFlash < 0) { this.flash = 1; this.nextFlash = 4 + Math.random() * 10; }
+      const bolt = this.bolt(dt, clock.rate);
+      if (bolt) { this.flash = 1; this.onBolt(bolt); }
     }
     this.flash = Math.max(0, this.flash - dt * 2.5);
     atmos.uFlash.value = this.flash > 0 ? this.flash * (0.6 + 0.4 * Math.sin(time * 60)) : 0;
@@ -176,6 +178,19 @@ export class Weather {
     this.snow.update(camera, time, n.snow, n.wind);
     this.words = this.say();
     return moving;
+  }
+
+  /** Is there lightning just now? By the island's clock, at the same moments for every player, so friends see it and hear
+   *  its thunder together: one in most stretches of nine seconds. With the clock stopped, each player has their own. */
+  bolt(dt, rate) {
+    const make = (a, b) => ({ far: 250 + 5200 * a ** 1.4, side: b * 2 - 1 });
+    if (!rate) { this.slot = null; this.nextFlash -= dt; if (this.nextFlash >= 0) return null; this.nextFlash = 4 + Math.random() * 10; return make(Math.random(), Math.random()); }
+    const u = this.t / (9 * rate), n = Math.floor(u);
+    const luck = (k) => { let h = Math.imul(n + 1, 0x9e3779b1) ^ Math.imul((this.seed | 0) + k, 0x85ebca6b); h = Math.imul(h ^ (h >>> 15), 0xc2b2ae35); h = Math.imul(h ^ (h >>> 13), 0x27d4eb2f); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+    const was = this.slot;
+    if (u - n < 0.1 + 0.8 * luck(1) || was === n) return null;
+    this.slot = n;
+    return was === null || luck(2) > 0.85 ? null : make(luck(3), luck(4));            // (not the one we came in the middle of)
   }
 
   /** Does fog, if there is any, reach for people now (0..1)? In the dead of some nights, the same ones for every player,

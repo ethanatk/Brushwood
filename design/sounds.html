@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brushwood - sounds</title>
+<style>
+  @font-face { font-family: Patua; src: url(fonts/patua-one.woff2); }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #1d2a3a; color: #f0e6cf; font: 16px/1.45 system-ui, sans-serif; }
+  main { max-width: 960px; margin: 0 auto; padding: 28px 16px 60px; }
+  h1, h2 { font-family: Patua, Georgia, serif; font-weight: 400; margin: 0; }
+  h1 { font-size: 32px; } h2 { font-size: 21px; margin: 30px 0 10px; color: #f3b562; }
+  p { max-width: 65ch; margin: 8px 0; color: #cfc6b2; }
+  .bar { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 16px; align-items: center; padding: 12px 0; background: #1d2a3a; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 10px; }
+  .card { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; align-items: center; padding: 10px 12px; background: #27384c; border-radius: 8px; }
+  .card small { color: #b9b19e; }
+  .card input { grid-column: 1 / -1; width: 100%; }
+  button { min-width: 74px; padding: 9px 12px; border: 0; border-radius: 6px; background: #f0e6cf; color: #1d2a3a; font: inherit; cursor: pointer; }
+  button:disabled { opacity: 0.45; cursor: default; }
+  button[aria-pressed=true] { background: #f3b562; }
+  :focus-visible { outline: 3px solid #f3b562; outline-offset: 2px; }
+  input { accent-color: #f3b562; }
+</style>
+</head>
+<body>
+<!-- Every sound on its own, made in code or recorded, for listening to and tuning without loading the game. -->
+<main>
+  <h1>Brushwood sounds</h1>
+  <p>Each sound by itself, louder than most are in the game. The IDs are the ones in SOUNDS.md. Loops play until you stop them, and several can play at once. Recordings are marked; the game often plays two or three of them together, at other speeds.</p>
+  <div class="bar">
+    <label>Volume <input id="vol" type="range" min="0" max="100" value="80"></label>
+    <button id="stop">Stop all</button>
+    <span id="state" role="status">Getting the sounds ready…</span>
+  </div>
+  <div id="list"></div>
+</main>
+<script type="module">
+  import { SOUNDS } from '../src/sound/synth.js';
+  import { Engine } from '../src/sound/engine.js';
+  import { recorded } from '../src/sound/recordings.js';
+  const engine = window.engine = new Engine({ volume: 0.8 }), $ = (id) => document.getElementById(id), stops = [], buttons = {};
+  const make = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+  const all = { ...SOUNDS };
+  for (const [name, r] of Object.entries(await recorded())) all[name] = { ...r, n: r.takes.length, recorded: true };
+  const groups = [['Campfire', /^FIR/], ['Footsteps, climbing and swimming', /^MOV/], ['Wood and trees', /^(GAT|LAT)/], ['Sea, rivers and falls', /^WAT/], ['Wind, rain and thunder', /^WEA/], ['Menus', /^UI/]];
+  for (const [title, which] of groups) {
+    const grid = make('div', { className: 'grid' });
+    for (const [name, s] of Object.entries(all)) {
+      if (!which.test(s.id)) continue;
+      const level = make('input', { type: 'range', min: 0, max: 100, value: 70, ariaLabel: `${s.label}: loudness` }), b = make('button', { textContent: 'Play', disabled: true, ariaLabel: `Play: ${s.label}` });
+      const loop = s.loop && engine.loop(name);
+      let on = false;
+      const g = () => (level.value / 100) * (s.loop ? 1.6 : 1);
+      const show = () => { if (s.loop) { loop.set(on ? g() : 0); b.textContent = on ? 'Stop' : 'Play'; b.setAttribute('aria-pressed', on); } };
+      b.onclick = async () => { engine.wake(); await engine.ctx.resume(); if (s.loop) { on = !on; show(); } else engine.hit(name, { gain: g() }); };
+      level.oninput = show;
+      stops.push(() => { on = false; show(); });
+      buttons[name] = b;
+      grid.append(make('div', { className: 'card' }, b, make('div', {}, s.label, make('br', {}), make('small', { textContent: `${s.id} · ${s.loop ? 'loop' : s.n === 1 ? '1 version' : `${s.n} versions`}${s.recorded ? ' · recording' : ''}` })), level));
+    }
+    $('list').append(make('h2', { textContent: title }), grid);
+  }
+  $('vol').oninput = (e) => engine.setVolume(e.target.value / 100);
+  $('stop').onclick = () => stops.forEach((f) => f());
+  const tick = setInterval(() => { for (const n in buttons) buttons[n].disabled = !engine.takes.has(n); }, 200);
+  engine.load().then(() => { clearInterval(tick); for (const n in buttons) buttons[n].disabled = false; $('state').textContent = 'Ready.'; }, (e) => { clearInterval(tick); $('state').textContent = `The sounds could not be made: ${e.message}`; });
+</script>
+</body>
+</html>

@@ -20,7 +20,7 @@ export class Interact {
     this.look = new THREE.Vector3(); this.to = new THREE.Vector3();
     loose.spot = () => this.spot();
     loose.onGot = (item, n) => ui.toast((all) => `+${all} ${all === 1 ? ITEMS[item].name : ITEMS[item].plural}`, { id: `got-${item}`, icon: icon(item), sum: n });
-    loose.onMissed = () => ui.toast('Someone got there first.');
+    loose.onMissed = () => ui.no('Someone got there first.');
     addEventListener('keydown', (e) => {
       if (typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
       if (['KeyE', 'KeyQ', 'KeyB'].includes(e.code) && this.waiting()) return;
@@ -28,8 +28,8 @@ export class Interact {
       if (ride.placing && e.code === 'KeyE' && !ui.busy) { ride.use(e.repeat); return; }
       if (e.code === 'KeyQ' && !e.repeat) this.drop(pack.selected, e.shiftKey ? Infinity : 1);
       if (ui.busy) return;
-      if (controls.climbing && (e.code === 'KeyB' || e.code === 'KeyE')) { if (!e.repeat) ui.toast('Not while you’re climbing.', { id: 'climb' }); return; }        // both hands are on the rock
-      if (controls.swimming && (e.code === 'KeyB' || (e.code === 'KeyE' && !this.ride.target && !this.ride.placing))) { if (e.code === 'KeyB' && !e.repeat) ui.toast('Not while you’re swimming.', { id: 'swim' }); return; }        // both hands are busy
+      if (controls.climbing && (e.code === 'KeyB' || e.code === 'KeyE')) { if (!e.repeat) ui.no('Not while you’re climbing.', { id: 'climb' }); return; }        // both hands are on the rock
+      if (controls.swimming && (e.code === 'KeyB' || (e.code === 'KeyE' && !this.ride.target && !this.ride.placing))) { if (e.code === 'KeyB' && !e.repeat) ui.no('Not while you’re swimming.', { id: 'swim' }); return; }        // both hands are busy
       if (e.code === 'KeyE' && !tent.use(e.repeat) && !ride.use(e.repeat) && !(e.repeat ? fire.target || fire.placing : fire.use())) {
         if (axe.target) axe.swing(); else this.take();
       }
@@ -56,17 +56,17 @@ export class Interact {
   /** True, and says so, while joining a game: wood handed over now would be lost on the way. */
   waiting() {
     if (!this.joining()) return false;
-    this.ui.toast('Still joining the game…', { id: 'joining' });
+    this.ui.no('Still joining the game…', { id: 'joining' });
     return true;
   }
 
   drop(slot, n) {
     if (!this.pack.slots[slot] || this.waiting()) return;
     const feet = this.camera.position.y - this.controls.eye, s = this.spot();
-    if (this.controls.climbing) this.ui.toast('Not while you’re climbing.', { id: 'climb' });
-    else if (this.controls.swimming) this.ui.toast('It would float away. Find dry ground.');
-    else if (feet - this.island.height(s.x, s.z) > 4) this.ui.toast('You’re too high up to drop that.');
-    else if (!this.loose.drop(slot, n, s.x, s.z, s.rot)) this.ui.toast('It would float away. Find dry ground.');
+    if (this.controls.climbing) this.ui.no('Not while you’re climbing.', { id: 'climb' });
+    else if (this.controls.swimming) this.ui.no('It would float away. Find dry ground.');
+    else if (feet - this.island.height(s.x, s.z) > 4) this.ui.no('You’re too high up to drop that.');
+    else if (!this.loose.drop(slot, n, s.x, s.z, s.rot)) this.ui.no('It would float away. Find dry ground.');
   }
 
   /** The thing nearest the middle of the view, within reach. */
@@ -125,7 +125,7 @@ export class Interact {
     if (this.controls.swimming) {                            // only an ATV or a boat can be got at, to climb on or into
       this.target = this.fire.target = this.axe.target = this.tent.target = null;
       this.view.light(null);
-      if (this.tent.placing) { this.tent.stop(); this.ui.toast('Not while you’re swimming.', { id: 'swim' }); }
+      if (this.tent.placing) { this.tent.stop(); this.ui.no('Not while you’re swimming.', { id: 'swim' }); }
       if (this.fire.placing) this.fire.stop();
       const r = (this.ride.target = this.ride.find(this.look));
       if (r) this.say(r.at, r.y + 1.35, this.ride.says(r)); else this.ui.prompt.hide();

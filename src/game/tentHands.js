@@ -31,7 +31,7 @@ export class TentHands {
     this.inside = null;                 // the tent you're in
     this.crawl = null;                  // { path, t, from } on the way in or out
     this.color = localStorage.getItem('camping.tent') ?? DYES[0].id;
-    tents.onNo = (why) => ui.toast(`${TENT_WHY[why] ?? 'That didn’t work'}.`, { id: 'tent' });
+    tents.onNo = (why) => ui.no(`${TENT_WHY[why] ?? 'That didn’t work'}.`, { id: 'tent' });
     this.buildMenu();
   }
 
@@ -77,7 +77,7 @@ export class TentHands {
     if (this.placing) {
       const p = this.placing;
       if (held) return true;
-      if (p.no) this.ui.toast(`${TENT_WHY[p.no]}.`, { id: 'tent' });
+      if (p.no) this.ui.no(`${TENT_WHY[p.no]}.`, { id: 'tent' });
       else if (p.frame) { this.tents.lay(p.x, p.z, p.rot, (p.move && this.tents.mine?.color) || this.color, !!p.move); this.stop(); this.ui.toast('Peg down the four corners.', { id: 'tent', time: 4000 }); }
       return true;
     }

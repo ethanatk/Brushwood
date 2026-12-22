@@ -1,6 +1,11 @@
 # Sound effects: working list
 
-Started 19DEC2026. The game has no sound yet, and nothing on this list has been built.
+Started 19DEC2026. The sounds made in code (fire, water, wind and rain) and the recordings (footsteps,
+wood, thunder, menus) both went into the game on 21DEC2026.
+
+**Listen to them one by one** at `design/sounds.html` on the island server. None has been judged by ear yet:
+Claude can't hear, and chose and tuned them by measurements and pictures of the sound. Expect some to need
+changing. Who recorded what, and under which license: [SOURCES.md](assets/sounds/SOURCES.md).
 
 **Status:** `[ ]` to do, `[~]` in progress, `[x]` done and in the game.
 
@@ -18,18 +23,18 @@ The centerpiece of the game, so these deserve the most care.
 
 | | ID | Sound | When it plays | Type | Heard | Pri. |
 |---|---|---|---|---|---|---|
-| [ ] | FIR-01 | Flames, small fire | Low fuel; blends into FIR-02 as the fire grows | Loop | Place | 1 |
-| [ ] | FIR-02 | Flames, big fire: a low, full roar | High fuel | Loop | Place | 1 |
-| [ ] | FIR-03 | Crackles and pops | At random while lit, more often in a bigger fire | Hit ×12 | Place | 1 |
-| [ ] | FIR-04 | Building the ring: stones set down, sticks stacked | A new fire is built | Hit ×2 | Place | 1 |
-| [ ] | FIR-05 | Lighting: a strike, then kindling catching | A new fire is built, or a cold one is relit | Hit ×3 | Place | 1 |
-| [ ] | FIR-06 | Stick or driftwood landing on the fire | One is put on | Hit ×4 | Place | 1 |
-| [ ] | FIR-07 | Log landing on the fire: a heavy thud | A log is put on | Hit ×3 | Place | 1 |
-| [ ] | FIR-08 | Flare-up: a soft whoosh and a burst of sparks | Just after wood goes on; bigger for a log | Hit ×3 | Place | 1 |
+| [x] | FIR-01 | Flames, small fire | Low fuel; blends into FIR-02 as the fire grows | Loop | Place | 1 |
+| [x] | FIR-02 | Flames, big fire: a low, full roar | High fuel | Loop | Place | 1 |
+| [x] | FIR-03 | Crackles and pops | At random while lit, more often in a bigger fire | Hit ×12 | Place | 1 |
+| [x] | FIR-04 | Building the ring: stones set down, sticks stacked | A new fire is built | Hit ×2 | Place | 1 |
+| [x] | FIR-05 | Lighting: a strike, then kindling catching | A new fire is built, or a cold one is relit | Hit ×3 | Place | 1 |
+| [x] | FIR-06 | Stick or driftwood landing on the fire | One is put on | Hit ×4 | Place | 1 |
+| [x] | FIR-07 | Log landing on the fire: a heavy thud | A log is put on | Hit ×3 | Place | 1 |
+| [x] | FIR-08 | Flare-up: a soft whoosh and a burst of sparks | Just after wood goes on; bigger for a log | Hit ×3 | Place | 1 |
 | [ ] | FIR-09 | Burnt wood shifting and settling | A burnt piece sinks into the coals | Hit ×4 | Place | 2 |
-| [ ] | FIR-10 | Dying out: a last sigh and hiss | The fuel runs out | Hit ×2 | Place | 2 |
-| [ ] | FIR-11 | Coals ticking as they cool | After it goes out, while the coals still glow | Loop | Place | 2 |
-| [ ] | FIR-12 | Rain hissing on fire and hot coals | Raining on a lit or glowing fire | Loop | Place | 2 |
+| [x] | FIR-10 | Dying out: a last sigh and hiss | The fuel runs out | Hit ×2 | Place | 2 |
+| [x] | FIR-11 | Coals ticking as they cool | After it goes out, while the coals still glow | Loop | Place | 2 |
+| [x] | FIR-12 | Rain hissing on fire and hot coals | Raining on a lit or glowing fire | Loop | Place | 2 |
 | [ ] | FIR-13 | Flames fluttering in the wind | Strong wind at a lit fire | Loop | Place | 3 |
 
 ## 2. Footsteps and movement
@@ -39,41 +44,41 @@ where they are.
 
 | | ID | Sound | When it plays | Type | Heard | Pri. |
 |---|---|---|---|---|---|---|
-| [ ] | MOV-01 | Footsteps: grass | On turf | Hit ×8 | Place | 1 |
-| [ ] | MOV-02 | Footsteps: forest floor (needles, soft earth) | In the woods | Hit ×8 | Place | 1 |
-| [ ] | MOV-03 | Footsteps: dry sand | Up the beach | Hit ×8 | Place | 1 |
-| [ ] | MOV-04 | Footsteps: rock | Mountains, cliffs, steep ground | Hit ×8 | Place | 1 |
-| [ ] | MOV-05 | Footsteps: shallow water | Wading at the edge of the sea, rivers and lakes | Hit ×8 | Place | 1 |
-| [ ] | MOV-06 | Wading: slow, heavy sloshing | Water above the knee | Hit ×6 | Place | 2 |
-| [ ] | MOV-07 | Footsteps: snow | Above the snow line, and everywhere in Snow weather | Hit ×8 | Place | 2 |
-| [ ] | MOV-08 | Footsteps: wet sand | Where the waves reach | Hit ×6 | Place | 2 |
-| [ ] | MOV-09 | Squelch, added over grass and forest steps | In rain, and on river banks | Hit ×5 | Place | 2 |
-| [ ] | MOV-10 | Brushing through tall grass and ferns | Moving through meadows or underbrush | Hit ×6 | Place | 2 |
-| [ ] | MOV-11 | Footsteps: shingle (loose pebbles) | Stony shore; only about 3% of the default island's shoreline | Hit ×6 | Place | 3 |
-| [ ] | MOV-12 | Twig snapping underfoot | Now and then in the woods | Hit ×4 | Place | 3 |
-| [ ] | MOV-13 | Pack and clothing rustle | Faintly, in time with your steps | Hit ×6 | Place | 3 |
-| [ ] | MOV-14 | Crawl stroke: a hand slicing in, then a pull | Swimming at full speed, one for each arm | Hit ×8 | Place | 1 |
-| [ ] | MOV-15 | Breaststroke: a soft sweep of water | Swimming with Shift held | Hit ×6 | Place | 2 |
-| [ ] | MOV-16 | Treading water: small, slow swirls | Afloat and still | Loop | Place | 2 |
-| [ ] | MOV-17 | Splash: dropping into water, small and big | Falling or stepping off into deep water; bigger from higher | Hit ×4 | Place | 1 |
+| [x] | MOV-01 | Footsteps: grass | On turf | Hit ×8 | Place | 1 |
+| [x] | MOV-02 | Footsteps: forest floor (needles, soft earth) | In the woods | Hit ×8 | Place | 1 |
+| [x] | MOV-03 | Footsteps: dry sand | Up the beach | Hit ×8 | Place | 1 |
+| [x] | MOV-04 | Footsteps: rock | Mountains, cliffs, steep ground | Hit ×8 | Place | 1 |
+| [x] | MOV-05 | Footsteps: shallow water | Wading at the edge of the sea, rivers and lakes | Hit ×8 | Place | 1 |
+| [x] | MOV-06 | Wading: slow, heavy sloshing | Water above the knee | Hit ×6 | Place | 2 |
+| [x] | MOV-07 | Footsteps: snow | Above the snow line, and everywhere in Snow weather | Hit ×8 | Place | 2 |
+| [x] | MOV-08 | Footsteps: wet sand | Where the waves reach | Hit ×6 | Place | 2 |
+| [x] | MOV-09 | Squelch, added over grass and forest steps | In rain, and on river banks | Hit ×5 | Place | 2 |
+| [x] | MOV-10 | Brushing through tall grass and ferns | Moving through meadows or underbrush | Hit ×6 | Place | 2 |
+| [x] | MOV-11 | Footsteps: shingle (loose pebbles) | Stony shore; only about 3% of the default island's shoreline | Hit ×6 | Place | 3 |
+| [x] | MOV-12 | Twig snapping underfoot | Now and then in the woods | Hit ×4 | Place | 3 |
+| [x] | MOV-13 | Pack and clothing rustle | Faintly, in time with your steps | Hit ×6 | Place | 3 |
+| [x] | MOV-14 | Crawl stroke: a hand slicing in, then a pull | Swimming at full speed, one for each arm | Hit ×8 | Place | 1 |
+| [x] | MOV-15 | Breaststroke: a soft sweep of water | Swimming with Shift held | Hit ×6 | Place | 2 |
+| [~] | MOV-16 | Treading water: small, slow swirls | Afloat and still | Loop | Place | 2 |
+| [x] | MOV-17 | Splash: dropping into water, small and big | Falling or stepping off into deep water; bigger from higher | Hit ×4 | Place | 1 |
 | [ ] | MOV-18 | Climbing out: water streaming off | Leaving the water after a swim | Hit ×3 | Place | 3 |
-| [ ] | MOV-19 | Jump: a push off the ground and a short breath | Space, on foot | Hit ×4 | Place | 2 |
-| [ ] | MOV-20 | Landing: a thud and a scuff, heavier from higher; on each kind of ground | Coming down from a jump or a fall | Hit ×6 | Place | 1 |
-| [ ] | MOV-21 | Climbing: a hand slapping onto rock, a boot scraping up it | Each move of a hand or foot, climbing a rock face | Hit ×8 | Place | 1 |
-| [ ] | MOV-22 | Grit and small stones trickling down the rock | Now and then while climbing; more climbing down | Hit ×4 | Place | 3 |
-| [ ] | MOV-23 | Sliding down rock: a long scrape | Letting go of a face, or sliding down one too steep to stand on | Loop | Place | 2 |
+| [x] | MOV-19 | Jump: a push off the ground and a short breath | Space, on foot | Hit ×4 | Place | 2 |
+| [x] | MOV-20 | Landing: a thud and a scuff, heavier from higher; on each kind of ground | Coming down from a jump or a fall | Hit ×6 | Place | 1 |
+| [x] | MOV-21 | Climbing: a hand slapping onto rock, a boot scraping up it | Each move of a hand or foot, climbing a rock face | Hit ×8 | Place | 1 |
+| [x] | MOV-22 | Grit and small stones trickling down the rock | Now and then while climbing; more climbing down | Hit ×4 | Place | 3 |
+| [x] | MOV-23 | Sliding down rock: a long scrape | Letting go of a face, or sliding down one too steep to stand on | Loop | Place | 2 |
 
 ## 3. Gathering and the pack
 
 | | ID | Sound | When it plays | Type | Heard | Pri. |
 |---|---|---|---|---|---|---|
-| [ ] | GAT-01 | Pick up a stick | Stick picked up | Hit ×4 | Place | 1 |
-| [ ] | GAT-02 | Pick up a log: heavier, with a scrape | Log picked up | Hit ×3 | Place | 1 |
-| [ ] | GAT-03 | Pick up driftwood: dry and hollow | Driftwood picked up | Hit ×3 | Place | 1 |
-| [ ] | GAT-04 | Drop a stick or driftwood | One is dropped | Hit ×4 | Place | 1 |
-| [ ] | GAT-05 | Drop a log: a thud | One log is dropped | Hit ×3 | Place | 1 |
-| [ ] | GAT-06 | Drop a whole stack: a clatter | Shift+Q, or Drop all | Hit ×3 | Place | 2 |
-| [ ] | GAT-07 | Wood going into the pack | After any pickup reaches your pack | Hit ×3 | You | 2 |
+| [x] | GAT-01 | Pick up a stick | Stick picked up | Hit ×4 | Place | 1 |
+| [x] | GAT-02 | Pick up a log: heavier, with a scrape | Log picked up | Hit ×3 | Place | 1 |
+| [x] | GAT-03 | Pick up driftwood: dry and hollow | Driftwood picked up | Hit ×3 | Place | 1 |
+| [x] | GAT-04 | Drop a stick or driftwood | One is dropped | Hit ×4 | Place | 1 |
+| [x] | GAT-05 | Drop a log: a thud | One log is dropped | Hit ×3 | Place | 1 |
+| [x] | GAT-06 | Drop a whole stack: a clatter | Shift+Q, or Drop all | Hit ×3 | Place | 2 |
+| [x] | GAT-07 | Wood going into the pack | After any pickup reaches your pack | Hit ×3 | You | 2 |
 
 ## 4. Sea, rivers and lakes
 
@@ -82,17 +87,17 @@ shoreline is cliff.
 
 | | ID | Sound | When it plays | Type | Heard | Pri. |
 |---|---|---|---|---|---|---|
-| [ ] | WAT-01 | Surf in the distance: a low, steady wash | Near the coast; fades out inland | Loop | Place | 1 |
-| [ ] | WAT-02 | A wave breaking on the beach | Timed to the visible waves, about 7 and 10 s apart | Hit ×6 | Place | 1 |
-| [ ] | WAT-03 | Water running up the sand and draining back | After each wave breaks | Hit ×6 | Place | 1 |
-| [ ] | WAT-04 | Stream: a light trickle | Small or slow streams | Loop | Place | 1 |
-| [ ] | WAT-05 | River: a full, steady flow | Wider rivers | Loop | Place | 1 |
-| [ ] | WAT-06 | Rapids: rushing white water | Where the current is fast | Loop | Place | 1 |
-| [ ] | WAT-07 | Small waterfall | Drops up to about 10 m | Loop | Place | 1 |
-| [ ] | WAT-08 | Big waterfall, close: a roar with spray | Drops above about 10 m | Loop | Place | 1 |
-| [ ] | WAT-09 | Big waterfall, far off: a low rumble | The same falls from a distance | Loop | Place | 2 |
-| [ ] | WAT-10 | Waves hitting cliffs and sea stacks | Cliff shores | Hit ×5 | Place | 2 |
-| [ ] | WAT-11 | Heavy storm sea | Storm weather, along the coast | Loop | Place | 2 |
+| [x] | WAT-01 | Surf in the distance: a low, steady wash | Near the coast; fades out inland | Loop | Place | 1 |
+| [x] | WAT-02 | A wave breaking on the beach | Timed to the visible waves, about 7 and 10 s apart | Hit ×6 | Place | 1 |
+| [x] | WAT-03 | Water running up the sand and draining back | After each wave breaks | Hit ×6 | Place | 1 |
+| [x] | WAT-04 | Stream: a light trickle | Small or slow streams | Loop | Place | 1 |
+| [x] | WAT-05 | River: a full, steady flow | Wider rivers | Loop | Place | 1 |
+| [x] | WAT-06 | Rapids: rushing white water | Where the current is fast | Loop | Place | 1 |
+| [x] | WAT-07 | Small waterfall | Drops up to about 10 m | Loop | Place | 1 |
+| [x] | WAT-08 | Big waterfall, close: a roar with spray | Drops above about 10 m | Loop | Place | 1 |
+| [x] | WAT-09 | Big waterfall, far off: a low rumble | The same falls from a distance | Loop | Place | 2 |
+| [x] | WAT-10 | Waves hitting cliffs and sea stacks | Cliff shores | Hit ×5 | Place | 2 |
+| [~] | WAT-11 | Heavy storm sea | Storm weather, along the coast | Loop | Place | 2 |
 | [ ] | WAT-12 | Lake water lapping | Lake shores | Loop | Place | 2 |
 | [ ] | WAT-13 | Pebbles rattling in the backwash | Stony shore only | Hit ×4 | Place | 3 |
 
@@ -100,21 +105,22 @@ shoreline is cliff.
 
 | | ID | Sound | When it plays | Type | Heard | Pri. |
 |---|---|---|---|---|---|---|
-| [ ] | WEA-01 | Light breeze | Open ground in calm weather | Loop | Around | 1 |
-| [ ] | WEA-02 | Strong wind | Rain and Storm weather | Loop | Around | 1 |
-| [ ] | WEA-03 | Wind through firs: a soft, deep rush | In the woods, by wind strength | Loop | Around | 1 |
-| [ ] | WEA-04 | Rain on open ground | Rain | Loop | Around | 1 |
-| [ ] | WEA-05 | Rain on leaves and branches | Rain, in the woods | Loop | Around | 1 |
-| [ ] | WEA-06 | Downpour | Storm | Loop | Around | 1 |
-| [ ] | WEA-07 | Thunder, close: a crack and a roll | After a lightning flash | Hit ×4 | Around | 1 |
-| [ ] | WEA-08 | Thunder, far off: a long rumble | After a lightning flash | Hit ×4 | Around | 1 |
-| [ ] | WEA-09 | Wind howling over summits and cliff tops | High, open ground | Loop | Around | 2 |
+| [x] | WEA-01 | Light breeze | Open ground in calm weather | Loop | Around | 1 |
+| [x] | WEA-02 | Strong wind | Rain and Storm weather | Loop | Around | 1 |
+| [x] | WEA-03 | Wind through firs: a soft, deep rush | In the woods, by wind strength | Loop | Around | 1 |
+| [x] | WEA-04 | Rain on open ground | Rain | Loop | Around | 1 |
+| [x] | WEA-05 | Rain on leaves and branches | Rain, in the woods | Loop | Around | 1 |
+| [x] | WEA-06 | Downpour | Storm | Loop | Around | 1 |
+| [x] | WEA-07 | Thunder, close: a crack and a roll | After a lightning flash | Hit ×4 | Around | 1 |
+| [x] | WEA-08 | Thunder, far off: a long rumble | After a lightning flash | Hit ×4 | Around | 1 |
+| [x] | WEA-09 | Wind howling over summits and cliff tops | High, open ground | Loop | Around | 2 |
 | [ ] | WEA-10 | Alder leaves rustling | Near alders | Loop | Around | 2 |
-| [ ] | WEA-11 | Tall grass hissing in gusts | Meadows, timed to the visible gusts | Loop | Around | 2 |
+| [x] | WEA-11 | Tall grass hissing in gusts | Meadows, timed to the visible gusts | Loop | Around | 2 |
 | [ ] | WEA-12 | Single gusts | At random in strong wind | Hit ×5 | Around | 2 |
-| [ ] | WEA-13 | Rain on water | Rain, beside the sea, a river or a lake | Loop | Around | 2 |
+| [x] | WEA-13 | Rain on water | Rain, beside the sea, a river or a lake | Loop | Around | 2 |
 | [ ] | WEA-14 | Drips falling from the trees | In the woods for a while after rain | Hit ×8 | Around | 3 |
 | [ ] | WEA-15 | Trees creaking | In the woods in a storm | Hit ×6 | Place | 3 |
+| [x] | WEA-16 | Rain drumming on the tent, from inside | Rain, while you're in your tent | Loop | Around | 2 |
 
 ## 6. Menus and multiplayer
 
@@ -122,17 +128,17 @@ Soft, natural sounds (paper, canvas, wood) would suit the park poster look bette
 
 | | ID | Sound | When it plays | Type | Heard | Pri. |
 |---|---|---|---|---|---|---|
-| [ ] | UI-01 | Menu or panel opens | Pack, Controls, Play together, Keys | Hit ×2 | You | 2 |
-| [ ] | UI-02 | Menu or panel closes | The same | Hit ×2 | You | 2 |
-| [ ] | UI-03 | Button press | Any button | Hit ×2 | You | 2 |
-| [ ] | UI-04 | Choosing a pack slot | 1–8, mouse wheel, click or arrow keys | Hit ×3 | You | 2 |
-| [ ] | UI-05 | Moving a stack inside the pack | Drag, or Shift+arrow | Hit ×2 | You | 3 |
-| [ ] | UI-06 | "Can't do that": a dull knock | Bad fire spot, too few sticks, can't drop here, someone got there first | Hit ×2 | You | 2 |
+| [x] | UI-01 | Menu or panel opens | Pack, Controls, Play together, Keys | Hit ×2 | You | 2 |
+| [x] | UI-02 | Menu or panel closes | The same | Hit ×2 | You | 2 |
+| [x] | UI-03 | Button press | Any button | Hit ×2 | You | 2 |
+| [x] | UI-04 | Choosing a pack slot | 1–8, mouse wheel, click or arrow keys | Hit ×3 | You | 2 |
+| [x] | UI-05 | Moving a stack inside the pack | Drag, or Shift+arrow | Hit ×2 | You | 3 |
+| [x] | UI-06 | "Can't do that": a dull knock | Bad fire spot, too few sticks, can't drop here, someone got there first | Hit ×2 | You | 2 |
 | [ ] | UI-07 | Starting to choose a fire spot | B | Hit ×1 | You | 3 |
-| [ ] | UI-08 | A friend joins | Someone enters the game | Hit ×1 | You | 2 |
-| [ ] | UI-09 | A friend leaves | Someone leaves the game | Hit ×1 | You | 2 |
-| [ ] | UI-10 | You're in: joined a game | The host lets you in | Hit ×1 | You | 3 |
-| [ ] | UI-11 | Connection lost or game ended | The host leaves or the link drops | Hit ×1 | You | 2 |
+| [x] | UI-08 | A friend joins | Someone enters the game | Hit ×1 | You | 2 |
+| [x] | UI-09 | A friend leaves | Someone leaves the game | Hit ×1 | You | 2 |
+| [x] | UI-10 | You're in: joined a game | The host lets you in | Hit ×1 | You | 3 |
+| [x] | UI-11 | Connection lost or game ended | The host leaves or the link drops | Hit ×1 | You | 2 |
 
 ## 7. Later: features not built yet
 
@@ -140,8 +146,8 @@ Parked until each feature exists, since its design will change what it needs.
 
 | | ID | Feature | Sounds it will likely need |
 |---|---|---|---|
-| [ ] | LAT-01 | Felling dead trees | Axe swing; axe biting into dry wood; chips falling; trunk cracking; the tree creaking, rushing down and crashing; breaking into logs; bumping into a solid trunk |
-| [ ] | LAT-02 | Tent | Canvas unfolding; poles clicking together; stakes hammered in; door zipper; canvas flapping in wind; rain on canvas from inside; getting into a sleeping bag; packing up |
+| [~] | LAT-01 | Felling dead trees | Axe swing; axe biting into dry wood; chips falling; trunk cracking; the tree creaking, rushing down and crashing; breaking into logs; bumping into a solid trunk |
+| [~] | LAT-02 | Tent | Canvas unfolding; poles clicking together; stakes hammered in; door zipper; canvas flapping in wind; rain on canvas from inside; getting into a sleeping bag; packing up |
 | [ ] | LAT-03 | Fishing | Cast; bobber landing; bite; reeling in; line under strain; line snapping; fish splashing; landing the catch |
 
 ### Wildlife
@@ -188,8 +194,6 @@ priorities count only within this group. Wildlife should go quiet in heavy rain 
 
 ## To decide before building
 
-- **Footstep timing.** Running is now at a realistic speed (6 m/s, about 13 mph); walking is 3.6 m/s.
-   Both can be done, unless the speeds change again.
 - **The ATV (added 19DEC2026) has no sounds in this list yet:** its engine, skids, landings, bumps and
    splashing.
 - **Bigfoot (added 20DEC2026) is silent for now**, by choice. When sounds start he needs: his knock on a
@@ -199,18 +203,32 @@ priorities count only within this group. Wildlife should go quiet in heavy rain 
 
 ## Notes for whoever builds it
 
+- **The recordings:** the originals stay out of the repository, in `reference/sounds`. [cutSounds.mjs](tools/cutSounds.mjs)
+  cuts the takes out of them (its `CUTS` table says where), levels them and writes `assets/sounds`.
+  [recordings.js](src/sound/recordings.js) loads them, and [doings.js](src/sound/doings.js) plays them as people do
+  things (its `MIX` table is the mix). `node tools/checkDoings.mjs` checks them. To swap one for a better recording,
+  put its WAV in `reference/sounds/wav` and change its line in `CUTS`.
+- **Not recordings:** no good one of dry sand, snow, a fire being lit or sliding down rock turned up, so these
+  are made in code, in `synth.js`.
+- Several share a recording at different speeds: wet sand is the dry sand slowed down, a pole and a peg are the same
+  wooden stick, and a tree coming down is knocks, cracks and thuds together. MOV-16 (treading water) is single
+  soft swirls, not a loop. LAT-01 still lacks the swing of the axe and the creak before the fall; LAT-02 lacks canvas
+  flapping in the wind and a zipper.
+- **Footsteps** go by distance: a step is as long as the hikers' own walk, jog and run make it at that speed, and
+  [underfoot.js](src/sound/underfoot.js) says what it lands on.
+- **Kenney's sound packs** (kenney.nl, CC0) were to be used as well, but the field recordings covered it.
+- **How it's built:** [synth.js](src/sound/synth.js) makes each sound as samples (in a worker, while the island
+  loads), [engine.js](src/sound/engine.js) plays them, [soundscape.js](src/sound/soundscape.js) decides what is
+  heard and how loud (the mix is the `MIX` table at the top), and [fields.js](src/sound/fields.js) works out where
+  water is heard from. `node tools/checkSound.mjs` checks them.
+- The soundscape only watches the game and sends nothing, so each friend's browser makes its own sound.
+- WAT-09 is the big waterfall's own sound, dulled by distance. WAT-11 is only the ordinary surf, louder in a
+  storm; it has no sound of its own yet.
 - Browsers block sound until the player clicks or presses a key, so the loading screen is silent.
-- A volume slider and a mute button are needed along with the first sounds.
-- Each player's browser times its own lightning ([weather.js](src/render/weather.js)), and a flash
-  has no distance. Friends would hear thunder at different times unless the host decides it.
-- `onFed` in [fires.js](src/game/fires.js) fires for building, feeding and relighting alike. Sound
-  has to tell them apart: a build has no item, and a relight needs noticing before `lit` is set.
-- The game's hooks (`fires.onFed`, `fires.onChange`, `loose.onGot`, `pack.onChange` and others) hold
-  one listener each, and those are taken. Sound needs a way to listen as well, not instead.
-- When someone else picks up wood, the `gone` message carries only its ID, so its position has to be
-  looked up before the message is applied ([loose.js](src/game/loose.js)).
-- What a footstep lands on is worked out on the graphics card
-  ([terrainMaterial.js](src/render/terrainMaterial.js)). Sound needs its own simpler version, from
-  `island.sample()`.
+- The volume slider and the switch for all sound are in Options (O).
+- Lightning strikes at the same moments for every player while the island's clock runs ([weather.js](src/render/weather.js),
+  `bolt`), each with its own distance; the thunder follows as long after as sound takes to come.
+- The game's hooks (`fires.onFed`, `loose.onGot`, `pack.onChange` and others) hold one listener each, and those are
+  taken: `also()` in `doings.js` listens in without taking their place.
 - Someone joining mid-game gets existing fires all at once; those should fade in as burning fires,
   not play the building and lighting sounds.

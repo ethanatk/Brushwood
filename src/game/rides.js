@@ -41,7 +41,7 @@ export class Rides {
     this.asked = null;                  // { kind, quiet }: one of yours asked for, and not yet come
     this.onBegin = () => {};            // choosing a spot has begun: others making something stop (interact.js)
     this.w = {};
-    vehicles.onNo = (why) => { const a = this.asked; this.asked = null; if (!a?.quiet) ui.toast(`${WHY[why] ?? 'That didn’t work'}.`, { id: 'ride' }); };
+    vehicles.onNo = (why) => { const a = this.asked; this.asked = null; if (!a?.quiet) ui.no(`${WHY[why] ?? 'That didn’t work'}.`, { id: 'ride' }); };
     this.buildMenu();
   }
 
@@ -127,7 +127,7 @@ export class Rides {
   place() {
     const p = this.placing;
     if (!p.at) return;
-    if (p.no) { this.ui.toast(`${WHY[p.no]}.`, { id: 'ride' }); return; }
+    if (p.no) { this.ui.no(`${WHY[p.no]}.`, { id: 'ride' }); return; }
     this.ask(p.kind, p.at);
     this.stop();
   }
@@ -143,9 +143,9 @@ export class Rides {
   // ------------------------------------------------------------ the menu
   gate() {
     if (this.placing) { this.stop(); return false; }
-    if (this.on) { this.ui.toast(this.atv.on ? 'Get off first.' : 'Get out first.', { id: 'ride' }); return false; }
+    if (this.on) { this.ui.no(this.atv.on ? 'Get off first.' : 'Get out first.', { id: 'ride' }); return false; }
     if (this.controls.held) return false;                  // in the tent
-    if (this.controls.climbing) { this.ui.toast('Not while you’re climbing.', { id: 'climb' }); return false; }
+    if (this.controls.climbing) { this.ui.no('Not while you’re climbing.', { id: 'climb' }); return false; }
     return true;
   }
 

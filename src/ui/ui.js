@@ -16,7 +16,7 @@
 //
 //   ui.dock({ el, key, … })   a side panel that leaves the game running
 //   ui.clear()                put away the side panels showing, or bring those back
-//   ui.toast(text, { icon })  a line that comes and goes
+//   ui.toast(text, { icon })  a line that comes and goes; ui.no() the same, for what can't be done
 //   ui.prompt.show({ … })     what a key would do to the thing you're looking at
 //   h, button, card, key, keys, meter, swatches, choice, check, range, SlotGrid   the parts
 //
@@ -190,6 +190,7 @@ export class UI {
   /** canvas: what the mouse belongs to while playing. onPause(on): a menu opened or closed. */
   constructor({ canvas, onPause = () => {} }) {
     Object.assign(this, { canvas, onPause });
+    this.onNo = () => {};                                 // the player was told no()
     this.open = null;                                     // the menu that is open
     this.keys = new Map();                                // key code → what opens with it (or the character, for one that moves about between keyboards)
     this.sides = []; this.cleared = null;                 // what clear() puts away; and what it has, till they're back
@@ -280,6 +281,9 @@ export class UI {
   takeMouse() {
     try { this.canvas.requestPointerLock()?.catch?.(() => {}); } catch { /* a click will do it */ }
   }
+
+  /** Say in passing that something can't be done. */
+  no(text, how) { this.toast(text, how); this.onNo(); }
 
   /** Say something in passing. With `sum`, repeats of the same line add up instead of piling up:
    *  toast((n) => `+${n} Sticks`, { id: 'stick', sum: 1 }) */

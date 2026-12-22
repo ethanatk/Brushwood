@@ -1,0 +1,288 @@
+{
+ "turf": {
+  "id": "MOV-01",
+  "label": "Footsteps: grass",
+  "rate": 44100,
+  "takes": [
+   19051,
+   19051,
+   19051,
+   19051,
+   19051,
+   15744,
+   19051,
+   8688
+  ]
+ },
+ "earth": {
+  "id": "MOV-02",
+  "label": "Footsteps: forest floor",
+  "rate": 44100,
+  "takes": [
+   16405,
+   16405,
+   16405,
+   11775,
+   16405,
+   16405,
+   7585,
+   14421,
+   16405,
+   16405,
+   16405,
+   16405
+  ]
+ },
+ "stone": {
+  "id": "MOV-04",
+  "label": "Footsteps: rock",
+  "rate": 44100,
+  "takes": [
+   14641,
+   14641,
+   13980,
+   14641,
+   12436,
+   14641,
+   14641,
+   14641,
+   14641,
+   14641,
+   14421,
+   14641
+  ]
+ },
+ "shingle": {
+  "id": "MOV-11",
+  "label": "Footsteps: shingle",
+  "rate": 44100,
+  "takes": [
+   19051,
+   9790,
+   19051,
+   4939,
+   13759,
+   19051,
+   19051,
+   19051,
+   19051,
+   13980
+  ]
+ },
+ "shallow": {
+  "id": "MOV-05",
+  "label": "Footsteps: shallow water",
+  "rate": 44100,
+  "takes": [
+   7585,
+   18169,
+   6924,
+   8908,
+   4939,
+   18169,
+   15303,
+   4939,
+   15303,
+   7806
+  ]
+ },
+ "slosh": {
+  "id": "MOV-06, 14, 15",
+  "label": "Wading and swimming strokes",
+  "rate": 44100,
+  "takes": [
+   33604,
+   31399,
+   31399,
+   33604,
+   33604,
+   33604,
+   33604,
+   33604
+  ]
+ },
+ "plunge": {
+  "id": "MOV-17",
+  "label": "Splash: dropping into water",
+  "rate": 44100,
+  "takes": [
+   57859,
+   66679,
+   49039,
+   66679,
+   66679,
+   66679,
+   66679
+  ]
+ },
+ "scrape": {
+  "id": "MOV-21",
+  "label": "Climbing: a boot scraping up rock",
+  "rate": 44100,
+  "takes": [
+   16405,
+   9349,
+   10231,
+   10893,
+   9790,
+   16405,
+   13098,
+   6042
+  ]
+ },
+ "clack": {
+  "id": "FIR-04",
+  "label": "Stone set down on stone",
+  "rate": 44100,
+  "takes": [
+   8026,
+   8026,
+   8026,
+   8026,
+   8026,
+   8026,
+   8026,
+   8026,
+   8026,
+   8026
+  ]
+ },
+ "grit": {
+  "id": "MOV-22",
+  "label": "Small stones trickling down",
+  "rate": 44100,
+  "takes": [
+   18169,
+   24784,
+   26989
+  ]
+ },
+ "thud": {
+  "id": "MOV-20",
+  "label": "Landing: a dull thud",
+  "rate": 44100,
+  "takes": [
+   16405
+  ]
+ },
+ "knock": {
+  "id": "FIR-07",
+  "label": "Heavy wood knocked",
+  "rate": 44100,
+  "takes": [
+   9349,
+   11113,
+   18169,
+   8908,
+   8908,
+   18169,
+   8908,
+   8908,
+   18169
+  ]
+ },
+ "stick": {
+  "id": "GAT-01, 04",
+  "label": "A stick knocked",
+  "rate": 44100,
+  "takes": [
+   9349,
+   10231,
+   11995,
+   10231,
+   8467,
+   8908,
+   8467,
+   9349,
+   8467
+  ]
+ },
+ "snap": {
+  "id": "MOV-12",
+  "label": "Twig snapping",
+  "rate": 44100,
+  "takes": [
+   7585,
+   6703,
+   6703
+  ]
+ },
+ "crack": {
+  "id": "LAT-01",
+  "label": "Wood cracking",
+  "rate": 44100,
+  "takes": [
+   6924,
+   6483,
+   5160,
+   5160,
+   8467,
+   7144,
+   15964,
+   5601,
+   8247
+  ]
+ },
+ "splinter": {
+  "id": "LAT-01",
+  "label": "A splinter falling",
+  "rate": 44100,
+  "takes": [
+   20815
+  ]
+ },
+ "cloth": {
+  "id": "GAT-07, MOV-13",
+  "label": "Cloth and canvas",
+  "rate": 44100,
+  "takes": [
+   22579,
+   13759,
+   11995,
+   14641,
+   14641,
+   10231,
+   10231,
+   20374,
+   18169,
+   18169
+  ]
+ },
+ "swish": {
+  "id": "UI-01, 02",
+  "label": "Cord and canvas drawn along",
+  "rate": 44100,
+  "takes": [
+   16405,
+   18169,
+   16405,
+   16405,
+   20815
+  ]
+ },
+ "thunder": {
+  "id": "WEA-07",
+  "label": "Thunder, close",
+  "rate": 22050,
+  "takes": [
+   196509,
+   99489,
+   271479,
+   130359,
+   218559
+  ]
+ },
+ "rumble": {
+  "id": "WEA-08",
+  "label": "Thunder, far off",
+  "rate": 11025,
+  "takes": [
+   64077,
+   59667,
+   86127,
+   114792,
+   142354,
+   119202
+  ]
+ }
+}

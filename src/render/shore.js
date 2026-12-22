@@ -27,15 +27,24 @@ const fract = (x) => x - Math.floor(x);
 const max2 = (a, b, k) => 0.5 * (a + b + Math.sqrt((a - b) * (a - b) + k * k));
 const profile = (f) => { const back = 1 - smooth(0, 0.66, f); return back * back + smooth(0.72, 1, f); };
 const edge = (tau, R) => { if (tau < 0.22) { const s = 1 - tau / 0.22; return -0.12 + (R + 0.12) * (1 - s * s); } return R - (R + 0.12) * ((tau - 0.22) / 0.78) ** 1.6; };
+const bend = (x, z) => 0.04 * Math.sin(x * 0.021 + 1.3 * Math.sin(z * 0.017));
+const amp = (x, z, t) => 0.44 * shoreUniforms.uSurf.value * (0.8 + 0.2 * Math.sin(t * 0.085)) *
+  (0.78 + 0.14 * Math.sin(x * 0.047 + 0.9 * Math.sin(z * 0.031) + t * 0.03) + 0.08 * Math.sin(z * 0.083 - t * 0.05 + 1.5 * Math.sin(x * 0.061)));
 /** The water's height (m above sea level) at (x, z), d deep (negative up the beach), at time t. Keep it in step with the shader's. */
 export function shoreLevel(x, z, d, t) {
-  const phase = (deep, T) => (t + Math.max(deep, 0) * 3.6) / T + 0.04 * Math.sin(x * 0.021 + 1.3 * Math.sin(z * 0.017));
-  const along = 0.78 + 0.14 * Math.sin(x * 0.047 + 0.9 * Math.sin(z * 0.031) + t * 0.03) + 0.08 * Math.sin(z * 0.083 - t * 0.05 + 1.5 * Math.sin(x * 0.061));
-  const A = 0.44 * shoreUniforms.uSurf.value * (0.8 + 0.2 * Math.sin(t * 0.085)) * along;
+  const phase = (deep, T) => (t + Math.max(deep, 0) * 3.6) / T + bend(x, z);
+  const A = amp(x, z, t);
   const H = -max2(-A, -Math.max(0.55 * d + 0.03, 0), 0.05);
   const open = (1 - smooth(1.4, 4.5, d)) * H * (profile(fract(phase(d, 10.5))) - 0.385 + 0.45 * (profile(fract(phase(d, 7.4) + 0.37)) - 0.385));
   const run = max2(edge(fract(phase(0, 10.5)), 0.75 * A), edge(fract(phase(0, 7.4) + 0.37), 0.34 * A), 0.03), over = run + d;
   return max2(open, over < 0 ? run : -d + 0.045 * (1 - Math.exp(-over / 0.045)), 0.02);
+}
+
+/** The waves coming in to the shore at (x, z), for their sound. size: how big they are (m). trains: for each of the two, `came`: how many
+ *  waves have reached the sand by now (whole as one does), its period T (s), and how strong it is; early: s before that when each one breaks. */
+export function surfAt(x, z, t) {
+  const size = amp(x, z, t), b = bend(x, z);
+  return { size, early: 3.6 * (1.45 * size / 0.78), trains: [{ T: 10.5, came: t / 10.5 + b, k: 1 }, { T: 7.4, came: t / 7.4 + b + 0.37, k: 0.45 }] };
 }
 
 export const SHORE_GLSL = /* glsl */ `

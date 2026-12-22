@@ -57,7 +57,7 @@ export class AtvHands {
   leave() {
     if (this.to || this.t < MOUNT) return;
     const d = this.drive;
-    if (Math.abs(d.speed) > CALM || !d.grounded) { this.ui.toast('Stop first. Space is the hand brake.', { id: 'atv' }); return; }
+    if (Math.abs(d.speed) > CALM || !d.grounded) { this.ui.no('Stop first. Space is the hand brake.', { id: 'atv' }); return; }
     this.vehicles.getOff(this.on.id, d.x, d.z, d.yaw);
   }
 

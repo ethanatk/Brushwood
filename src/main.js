@@ -65,6 +65,9 @@ import { Options } from './ui/options.js';
 import { Title } from './ui/title.js';
 import { hikerMenu } from './ui/hikerMenu.js';
 import { loadLook, saveLook } from './look.js';
+import { Engine } from './sound/engine.js';
+import { Soundscape } from './sound/soundscape.js';
+import { Doings } from './sound/doings.js';
 
 const params = new URLSearchParams(location.search);
 const SEED = Number(params.get('seed') ?? 1701);
@@ -263,6 +266,8 @@ controls.ground = ground;
 controls.sens = opt.sens; controls.invert = opt.invert;
 const ui = new UI({ canvas, onPause: (on) => controls.pause(on) });
 
+const sound = new Engine({ on: opt.sound, volume: opt.volume });      // silent until the first click or key: browsers want it so
+
 // ---------------------------------------------------------------- options (src/ui/options.js): each made so here
 options.apply = (k, v) => {
   if (k === 'painted') setLook(v ? 'Painted' : 'Current');
@@ -273,6 +278,8 @@ options.apply = (k, v) => {
   else if (k === 'sens') controls.sens = v;
   else if (k === 'invert') controls.invert = v;
   else if (k === 'readouts') document.getElementById('hud').hidden = !v;
+  else if (k === 'sound') sound.setOn(v);
+  else if (k === 'volume') sound.setVolume(v);
 };
 document.getElementById('hud').hidden = !opt.readouts;
 const optionsMenu = options.menu(ui);
@@ -346,9 +353,10 @@ const ufoView = new UfoView(scene, ufo, shadowed, compile);
 const ufoPass = new UfoPass(camera, ufo, ufoView, () => scenePass.depth, () => (taa.jittered ? taa.cleanProj : camera.projectionMatrix));
 composer.insertPass(ufoPass, composer.passes.indexOf(firePass) + 1);
 firePass.view = fireView;
+const soundscape = new Soundscape({ engine: sound, island, camera, weather, fires: fireView, wind: () => atmos.uWindDir.value, indoors: () => !!tentHands?.inside });
 let fireShadows;
 let swimView, flashlights;
-let hands, axe, snagView, tentHands, rideHands;
+let hands, axe, snagView, tentHands, rideHands, doings;
 
 async function start() {
   say('Loading textures made in Blender…');
@@ -366,7 +374,7 @@ async function start() {
   say('Starting the island workers…');
   await pool.ready;
   island.useWater(pool.waterPlan);
-  pool.run({ type: 'map', size: 256 }, -100).then((r) => { ocean.setDepthMap(r.heights, r.size); setValleyMap(r.heights, r.size, HALF); });
+  pool.run({ type: 'map', size: 256 }, -100).then((r) => { soundscape.waters.setMap(r.heights, r.size); ocean.setDepthMap(r.heights, r.size); setValleyMap(r.heights, r.size, HALF); });
   ocean.pool = pool;      // for the sharper depth patch it keeps round the camera
 
   const mat = makeTerrainMaterial();
@@ -449,6 +457,8 @@ async function start() {
   await comeBack();
   buildPanel();
   setUpNetPanel();
+  doings = new Doings({ engine: sound, scape: soundscape, island, ground: groundAt, weather, controls, avatars, net, ui, pack, loose, fires, felling, snags: snagView, tents: tentView, swimView, steps: STEPS });
+  sound.load().catch(() => {});             // off to the side, while the rest of the island comes in
   say('Raising the island…');
   requestAnimationFrame(loop);
 }
@@ -949,6 +959,7 @@ function frame(dt) {
   axe.update(dt);
   ocean.update(camera);
   if (started) minimap.update();
+  if (started) { soundscape.update(dt, time); doings.update(dt); }
   updateShadows();
   taa.begin(time);
   composer.render(dt);
@@ -1011,4 +1022,4 @@ function bench(n = 40) {
 function play(s) { for (let i = 0; i < s * 30; i++) { tick(1 / 30); frame(1 / 30); } }
 
 // for checking from the console
-Object.assign(window, { app: { bench, play, pace, shadowTurns, csm, lighting, renderer, scene, camera, composer, atmosPass, taa, controls, state, weather, island, net, ui, saves, minimap, pack, loose, fires, felling, tents, tentView, get tentHands() { return tentHands; }, vehicles, atvView, boatView, bigfoot, bigfootView, ufo, ufoView, ufoPass, get rideHands() { return rideHands; }, Net, looseView, get snagView() { return snagView; }, get axe() { return axe; }, get swimView() { return swimView; }, get flashlights() { return flashlights; }, fireView, firePass, get fireShadows() { return fireShadows; }, get hands() { return hands; }, get avatars() { return avatars; }, get terrain() { return terrain; }, get flora() { return flora; }, get waterfalls() { return waterfalls; }, paint, setLook, goTo, bring, weatherClock, HALF } });
+Object.assign(window, { app: { bench, play, pace, shadowTurns, csm, lighting, renderer, scene, camera, composer, atmosPass, taa, controls, state, weather, island, net, ui, saves, minimap, pack, loose, fires, felling, tents, tentView, get tentHands() { return tentHands; }, vehicles, atvView, boatView, bigfoot, bigfootView, ufo, ufoView, ufoPass, get rideHands() { return rideHands; }, Net, looseView, get snagView() { return snagView; }, get axe() { return axe; }, get swimView() { return swimView; }, get flashlights() { return flashlights; }, fireView, firePass, get fireShadows() { return fireShadows; }, get hands() { return hands; }, get avatars() { return avatars; }, get terrain() { return terrain; }, get flora() { return flora; }, get waterfalls() { return waterfalls; }, paint, sound, soundscape, get doings() { return doings; }, setLook, goTo, bring, weatherClock, HALF } });

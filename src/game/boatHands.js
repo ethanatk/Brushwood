@@ -64,7 +64,7 @@ export class BoatHands {
 
   leave() {
     if (this.to || this.t < MOUNT) return;
-    if (Math.abs(this.speed) > CALM) { this.ui.toast(this.seat ? 'Wait till it slows down.' : 'Slow down first. S runs the motor astern.', { id: 'boat' }); return; }
+    if (Math.abs(this.speed) > CALM) { this.ui.no(this.seat ? 'Wait till it slows down.' : 'Slow down first. S runs the motor astern.', { id: 'boat' }); return; }
     const d = this.pose();
     this.vehicles.getOff(this.on.id, d.x, d.z, d.yaw);
   }

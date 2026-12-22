@@ -1,0 +1,435 @@
+// The sounds made in code: flames, wind, rain and water. (Most footsteps, wood, thunder and the like are recordings: recordings.js.)
+//
+// Each is worked out once, as plain samples, by a worker while the island loads (synthWorker.js), then played by
+// engine.js. Nothing here needs a browser, so tools/checkSound.mjs can look the results over too.
+//
+// Nearly everything in nature that hisses, roars or patters is one of two things, and these are built from both:
+//   - noise, shaped by filters, its loudness and brightness wandering the way the real thing's does
+//   - thousands of tiny separate events: raindrops, sparks, bubbles. A bubble rings like a bell at a pitch set by
+//     its size and dies away at a rate set by it too (van den Doel, "Physically based models for liquid sounds"),
+//     which is what makes a stream sound wet rather than like static. The flames follow Farnell's "Designing Sound".
+//
+// A loop has no seam: noise is made a little too long and its end faded into its beginning, everything that wanders
+// does so a whole number of times a loop, and events near the end ring on round into the start.
+export const RATE = 44100;
+const TAU = Math.PI * 2;
+
+// ---------------------------------------------------------------- the workbench
+/** Random numbers 0..1, the same ones every time for a seed. */
+export function dice(seed) {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+const len = (secs) => Math.round(secs * RATE);
+const between = (r, a, b) => a + (b - a) * r();
+/** Between a and b, as evenly over the octaves as over the hertz. */
+const pitch = (r, a, b) => a * (b / a) ** r();
+const smooth = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
+
+function white(n, r) { const o = new Float32Array(n); for (let i = 0; i < n; i++) o[i] = r() * 2 - 1; return o; }
+/** Noise with as much in each octave as in the next (Paul Kellet's filter). */
+function pink(n, r) {
+  const o = new Float32Array(n);
+  let a = 0, b = 0, c = 0;
+  for (let i = 0; i < n + 2000; i++) {
+    const w = r() * 2 - 1;
+    a = 0.99765 * a + w * 0.099046; b = 0.963 * b + w * 0.2965164; c = 0.57 * c + w * 1.0526913;
+    if (i >= 2000) o[i - 2000] = (a + b + c + w * 0.1848) * 0.25;
+  }
+  return o;
+}
+
+/** A second-order filter ('lp', 'hp' or 'bp' at f Hz), in place. */
+function filt(x, type, f, q = 0.707) {
+  const w = TAU * Math.min(f, RATE * 0.45) / RATE, al = Math.sin(w) / (2 * q), c = Math.cos(w), a0 = 1 + al;
+  const [b0, b1, b2] = type === 'lp' ? [(1 - c) / 2, 1 - c, (1 - c) / 2] : type === 'hp' ? [(1 + c) / 2, -1 - c, (1 + c) / 2] : [al, 0, -al];
+  const B0 = b0 / a0, B1 = b1 / a0, B2 = b2 / a0, A1 = (-2 * c) / a0, A2 = (1 - al) / a0;
+  let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+  for (let i = 0; i < x.length; i++) { const v = x[i], y = B0 * v + B1 * x1 + B2 * x2 - A1 * y1 - A2 * y2; x2 = x1; x1 = v; y2 = y1; y1 = y; x[i] = y; }
+  return x;
+}
+
+/** The same with a cutoff that moves: hz(i) is asked for every 32 samples. (A state-variable filter, Simper's.) */
+function sweep(x, type, hz, q = 0.707) {
+  const k = 1 / q;
+  let s1 = 0, s2 = 0, a1 = 0, a2 = 0, a3 = 0;
+  for (let i = 0; i < x.length; i++) {
+    if (i % 32 === 0) { const g = Math.tan(Math.PI * Math.min(Math.max(hz(i), 15), RATE * 0.45) / RATE); a1 = 1 / (1 + g * (g + k)); a2 = g * a1; a3 = g * a2; }
+    const v3 = x[i] - s2, v1 = a1 * s1 + a2 * v3, v2 = s2 + a2 * s1 + a3 * v3;
+    s1 = 2 * v1 - s1; s2 = 2 * v2 - s2;
+    x[i] = type === 'lp' ? v2 : type === 'bp' ? k * v1 : x[i] - k * v1 - v2;
+  }
+  return x;
+}
+
+/** A slow, never quite regular wandering about 0 (mostly within ±1), between lo and hi Hz, that comes round again every `secs`: at(i). */
+function wander(secs, r, lo, hi, parts = 7) {
+  const n = len(secs), P = [];
+  for (let k = 0; k < parts; k++) P.push([Math.max(1, Math.round(between(r, lo, hi) * secs)) * TAU / n, r() * TAU]);
+  const K = 1.3 / Math.sqrt(parts / 2) / 1.6, step = 32, table = new Float32Array(Math.ceil(n / step) + 2);
+  for (let j = 0; j < table.length; j++) { let s = 0; for (const [w, p] of P) s += Math.sin(w * j * step + p); table[j] = s * K; }
+  return (i) => { const u = (i % n) / step, j = u | 0; return table[j] + (table[j + 1] - table[j]) * (u - j); };
+}
+
+const FOLD = 0.5;           // s of a loop's end faded into its beginning
+/** A seamless loop out of make(n), which is asked for a bit more than it needs. */
+function loop(secs, make) {
+  const n = len(secs), x = len(FOLD), a = make(n + x), o = a.slice(0, n);
+  for (let i = 0; i < x; i++) { const t = i / x; o[i] = a[i] * Math.sqrt(t) + a[n + i] * Math.sqrt(1 - t); }
+  return o;
+}
+const mul = (x, f) => { for (let i = 0; i < x.length; i++) x[i] *= f(i); return x; };
+const add = (x, y, g = 1) => { const n = Math.min(x.length, y.length); for (let i = 0; i < n; i++) x[i] += y[i] * g; return x; };
+
+/** Something that rings: f Hz, dying away over tau s, its pitch rising by `rise` of itself in each tau. Past the end it goes round to the start. */
+function ping(o, at, f, tau, amp, rise = 0) {
+  const n = Math.min(Math.ceil(tau * 6 * RATE), o.length), k = Math.exp(-1 / (tau * RATE)), up = rise / (tau * RATE);
+  let e = (at | 0) & 1 ? amp : -amp, ph = 0;          // up first or down first, by chance: thousands all one way would push the whole sound off its middle
+  for (let i = 0, j = at | 0; i < n; i++, j++) {
+    if (j >= o.length) j -= o.length;
+    o[j] += e * Math.sin(ph) * Math.min(1, i / 12);
+    ph += (TAU * f * (1 + up * i)) / RATE; e *= k;
+  }
+}
+/** A tap: a scrap of noise dying away over tau s, dulled above lp Hz and thinned below hp. */
+function tap(o, at, r, tau, amp, lp = 12000, hp = 300) {
+  const n = Math.min(Math.ceil(tau * 6 * RATE), o.length), k = Math.exp(-1 / (tau * RATE));
+  const a = 1 - Math.exp((-TAU * lp) / RATE), b = 1 - Math.exp((-TAU * hp) / RATE);
+  let e = amp, l = 0, h = 0;
+  for (let i = 0, j = at | 0; i < n; i++, j++) {
+    if (j >= o.length) j -= o.length;
+    l += a * ((r() * 2 - 1) * e - l); h += b * (l - h);
+    o[j] += l - h; e *= k;
+  }
+}
+/** A bubble that rings at f Hz: how fast it dies away goes with its size. */
+function bubble(o, at, f, amp, rise = 0.1) { const s = 3 / f; ping(o, at, f, 1 / (0.13 / s + 0.0072 * s ** -1.5), amp, rise); }
+/** How loud one of many things scattered over the ground is: most are far off, a few are close by. */
+const near = (r, most = 6) => Math.min(1 / Math.sqrt(r() + 1e-4), most) / most;
+
+/** Bubbling water: a few spots, each burbling at its own pitch and in its own time. rate: bubbles a second in all. */
+function burble(o, secs, r, rate, lo, hi, spots = 9) {
+  for (let s = 0; s < spots; s++) {
+    const f = pitch(r, lo, hi), pulse = wander(secs, r, 0.6, 5), drift = wander(secs, r, 0.1, 0.8), loud = between(r, 0.4, 1);
+    for (let k = 0, n = (rate * secs) / spots; k < n; k++) {
+      const at = Math.floor(r() * o.length), p = pulse(at);
+      if (r() > 0.45 + 0.55 * p) continue;
+      bubble(o, at, f * 2 ** (0.5 * drift(at) + (r() - 0.5) * 1.1), loud * (0.25 + 0.75 * r() ** 2) * Math.sqrt(500 / f + 0.3), between(r, 0.02, 0.3));
+    }
+  }
+  return o;
+}
+/** Drops falling all over: each(at, how loud). */
+function shower(secs, r, rate, each) { for (let k = 0, n = secs * rate; k < n; k++) each(Math.floor(r() * len(secs)), near(r)); }
+
+// ---------------------------------------------------------------- fire
+function flames(secs, r, { low, floor, mid, slow, fast, hiss, fizz }) {
+  // (many parts: with few, the flapping falls into a beat, and the fire chugs like an engine)
+  const flap = wander(secs, r, slow, fast, 24), breath = wander(secs, r, 0.2, 1.4), lick = wander(secs, r, 1, 7), n = len(secs);
+  return loop(secs, (m) => {
+    // the body of the fire: air tumbling through it, so low you half feel it
+    const o = mul(filt(filt(white(m, r), 'lp', low), 'hp', floor), (i) => 5 * Math.max(0.2, 0.72 + 0.27 * flap(i)) * (1 + 0.25 * breath(i)));
+    for (let i = 0; i < m; i++) o[i] = Math.tanh(o[i] * 1.6);           // flames snap taut as they flap
+    // the breath of it above that, and gas hissing out of the wood now and then
+    add(o, mul(filt(pink(m, r), 'bp', mid, 0.5), (i) => Math.max(0, 0.55 + 0.35 * flap(i + 900)) ** 1.5 * (1 + 0.3 * breath(i))), 1.1);
+    add(o, mul(filt(filt(white(m, r), 'hp', 2600), 'lp', 8500), (i) => Math.max(0, 0.35 + 0.5 * lick(i)) ** 3), hiss);
+    const bits = new Float32Array(n);
+    for (let k = 0; k < fizz * secs; k++) tap(bits, r() * n, r, between(r, 0.0004, 0.0016), 0.35 * near(r), 11000, 1800);
+    for (let i = 0; i < m; i++) o[i] += bits[i % n];
+    return o;
+  });
+}
+
+/** One crackle or pop: wood splitting as the steam in it bursts out, and splinters following. */
+function crackle(r, k) {
+  const kind = k % 3, o = new Float32Array(len(kind === 2 ? 0.45 : 0.3)), at = 40;
+  const crack = (t, a) => {
+    tap(o, t, r, between(r, 0.0007, 0.0022), a * 1.5, 13000, 1100);
+    ping(o, t, pitch(r, 1100, 3400), between(r, 0.0012, 0.003), a * 0.5);
+  };
+  crack(at, 1);
+  if (kind !== 0) {                                                       // a pop has a hollow knock under it
+    ping(o, at, pitch(r, 230, 520), between(r, 0.006, 0.013), 0.75, -0.25);
+    tap(o, at, r, between(r, 0.004, 0.009), 0.55, 1800, 150);
+  }
+  const more = kind === 2 ? 5 + Math.floor(r() * 7) : Math.floor(r() * 4);
+  let t = at;
+  for (let j = 0; j < more; j++) { t += len(between(r, 0.006, 0.055)); if (t < o.length - 600) crack(t, between(r, 0.08, 0.45)); }
+  return [o];
+}
+
+/** Fresh wood catching: air rushing up through it, and a burst of sparks. */
+function flare(r) {
+  const n = len(2.6), up = (i) => { const t = i / RATE; return smooth(0, 0.45, t) * Math.exp(-Math.max(0, t - 0.4) / 0.55); };
+  const shake = wander(2.6, r, 6, 15), o = mul(sweep(pink(n, r), 'bp', (i) => 170 + 520 * up(i), 0.6), (i) => 1.5 * up(i) * (1 + 0.4 * shake(i)));
+  add(o, mul(filt(white(n, r), 'lp', 130), (i) => 5 * up(i) * (1 + 0.5 * shake(i))));
+  add(o, mul(filt(white(n, r), 'hp', 2800), (i) => 0.07 * up(i) ** 2));
+  for (let k = 0; k < 75; k++) { const t = 0.12 + 1.9 * r() ** 1.7; tap(o, len(t), r, between(r, 0.0005, 0.002), 0.75 * near(r, 4) * up(len(t)) ** 0.5, 12000, 1400); }
+  return [fade(o)];
+}
+
+/** Dying out: a last sigh and a hiss. */
+function dying(r) {
+  const n = len(3.2), e = (i) => { const t = i / RATE; return smooth(0, 0.25, t) * Math.exp(-t / 0.8); };
+  const o = mul(sweep(pink(n, r), 'lp', (i) => 220 + 700 * e(i)), (i) => 1.3 * e(i));
+  add(o, mul(sweep(white(n, r), 'hp', (i) => 2200 + 2600 * (i / n)), (i) => 0.16 * e(i) * smooth(0, 0.5, i / RATE)));
+  for (let k = 0; k < 16; k++) tap(o, len(between(r, 0.2, 2.8)), r, between(r, 0.0006, 0.002), 0.3 * r(), 9000, 1500);
+  return [fade(o)];
+}
+
+/** Coals ticking as they cool: tiny, glassy, in fits and starts. */
+function coals(secs, r) {
+  const o = new Float32Array(len(secs)), fits = wander(secs, r, 0.15, 0.9);
+  for (let k = 0; k < secs * 11; k++) {
+    const at = Math.floor(r() * o.length);
+    if (r() > 0.25 + 0.6 * fits(at)) continue;
+    const a = 0.12 + 0.88 * r() ** 3;
+    ping(o, at, pitch(r, 2600, 7200), between(r, 0.0012, 0.0045), a * 0.6);
+    tap(o, at, r, 0.0006, a, 12000, 2000);
+  }
+  return add(o, loop(secs, (m) => mul(filt(white(m, r), 'bp', 4200, 0.6), (i) => 0.012 * (1 + fits(i)))));
+}
+
+/** Rain on hot coals: each drop a spit of steam. */
+function sizzle(secs, r) {
+  const n = len(secs), e = new Float32Array(n);
+  for (let k = 0; k < secs * 17; k++) {
+    const at = Math.floor(r() * n), a = near(r, 5), T = between(r, 0.03, 0.2) * RATE;
+    for (let i = 0; i < T * 5; i++) e[(at + i) % n] += a * Math.min(1, i / 60) * Math.exp(-i / T);
+  }
+  return loop(secs, (m) => mul(filt(filt(white(m, r), 'hp', 2700), 'lp', 9500), (i) => 0.06 + e[i % n]));
+}
+
+// ---------------------------------------------------------------- wind and rain: heard all round, so in stereo
+/** Both ears: made twice, with the slow wandering partly shared. */
+const pair = (make) => [make(0), make(1)];
+
+function wind(secs, r, { lo, hi, swing, slow, fast, deep, air = 0 }) {
+  const all = wander(secs, r, slow, fast);
+  return pair(() => {
+    const own = wander(secs, r, slow * 1.5, fast * 2), g = (i) => 0.75 * all(i) + 0.4 * own(i);
+    return loop(secs, (m) => {
+      const o = mul(filt(sweep(pink(m, r), 'lp', (i) => hi * 2 ** (swing * g(i)), 0.6), 'hp', lo), (i) => Math.max(0.15, 1 + deep * g(i)));
+      return air ? add(o, mul(filt(white(m, r), 'bp', 5200, 0.5), (i) => Math.max(0, 0.6 + 0.6 * g(i)) ** 2), air) : o;
+    });
+  });
+}
+
+/** Wind over bare summits: edges of rock whistle, low and hollow, sliding up as it blows harder. */
+function howl(secs, r) {
+  const all = wander(secs, r, 0.06, 0.45), notes = [[330, 11], [505, 14], [760, 16]];
+  return pair(() => {
+    const own = notes.map(() => wander(secs, r, 0.08, 0.7));
+    return loop(secs, (m) => {
+      const o = new Float32Array(m);
+      notes.forEach(([f, q], k) => add(o, mul(sweep(pink(m, r), 'bp', (i) => f * 2 ** (0.42 * all(i) + 0.12 * own[k](i)), q), (i) => Math.max(0, 0.4 + 0.55 * all(i) + 0.4 * own[k](i)) ** 2), 2.4 / (1 + k * 0.7)));
+      return add(o, mul(filt(pink(m, r), 'lp', 300), (i) => 0.5 + 0.3 * all(i)), 0.45);
+    });
+  });
+}
+
+/** Rain: a wash of drops too many and too far to tell apart, and over it the near ones, each its own. */
+function rain(secs, r, { rate, lo, hi, wash, drop }) {
+  const ebb = wander(secs, r, 0.1, 0.6);
+  return pair(() => {
+    const o = loop(secs, (m) => mul(filt(filt(white(m, r), 'hp', lo, 0.5), 'lp', hi, 0.5), (i) => wash * (1 + 0.12 * ebb(i))));
+    shower(secs, r, rate, (at, a) => drop(o, at, a, r));
+    return o;
+  });
+}
+const RAIN = {
+  open: { rate: 420, lo: 700, hi: 5200, wash: 0.085, drop: (o, at, a, r) => tap(o, at, r, between(r, 0.0006, 0.0024), a, pitch(r, 2200, 9000), 500) },
+  leaves: {
+    rate: 190, lo: 420, hi: 3800, wash: 0.06,
+    drop: (o, at, a, r) => { tap(o, at, r, between(r, 0.0008, 0.003), a, pitch(r, 1500, 6500), 350); if (r() < 0.6) ping(o, at, pitch(r, 420, 2100), between(r, 0.002, 0.006), a * 0.4, -0.1); },
+  },
+  heavy: { rate: 1000, lo: 170, hi: 4300, wash: 0.26, drop: (o, at, a, r) => tap(o, at, r, between(r, 0.0008, 0.003), a * 0.8, pitch(r, 1400, 7000), 300) },
+  water: {
+    rate: 230, lo: 1800, hi: 7500, wash: 0.035,
+    drop: (o, at, a, r) => { tap(o, at, r, 0.0007, a * 0.6, 9000, 1500); if (r() < 0.45) bubble(o, at + len(0.004), pitch(r, 1300, 5200), a * 0.7, 0.15); },
+  },
+  // from inside a tent: every drop drums on the cloth
+  canvas: {
+    rate: 130, lo: 150, hi: 1100, wash: 0.07,
+    drop: (o, at, a, r) => { ping(o, at, pitch(r, 130, 480), between(r, 0.005, 0.015), a * 0.7, -0.15); tap(o, at, r, between(r, 0.001, 0.003), a * 0.9, pitch(r, 1200, 4200), 200); },
+  },
+};
+
+// ---------------------------------------------------------------- water
+function flow(secs, r, { lo, hi, wash, rate, from, to, stir, bubbles, spots }) {
+  const slow = wander(secs, r, 0.1, 0.7), quick = wander(secs, r, 2, 9);
+  const o = loop(secs, (m) => mul(filt(filt(pink(m, r), 'hp', lo, 0.6), 'lp', hi, 0.5), (i) => wash * Math.max(0.2, 1 + stir * (0.6 * slow(i) + 0.5 * quick(i)))));
+  const b = burble(new Float32Array(o.length), secs, r, rate, from, to, spots);
+  return add(o, b, bubbles);
+}
+
+/** Water falling: sheets of it landing over and over, never quite steady. */
+function falling(secs, r, { lo, hi, spray, splats, deep }) {
+  const all = wander(secs, r, 0.3, 2.5), n = len(secs);
+  return pair(() => {
+    const own = wander(secs, r, 3, 12), o = loop(secs, (m) => {
+      const x = mul(filt(filt(pink(m, r), 'hp', lo, 0.6), 'lp', hi, 0.5), (i) => 1 + 0.12 * all(i) + 0.14 * own(i));
+      add(x, filt(filt(white(m, r), 'hp', 2500), 'lp', 9000), spray);
+      return deep ? add(x, mul(filt(white(m, r), 'lp', 85), (i) => 1 + 0.35 * all(i)), deep) : x;
+    });
+    for (let k = 0; k < splats * secs; k++) tap(o, r() * n, r, between(r, 0.004, 0.02), 0.5 * near(r, 5), pitch(r, 900, 4500), 200);
+    return o;
+  });
+}
+
+/** The sea from a way off: one long wash after another, run together. */
+function surf(secs, r) {
+  const sets = wander(secs, r, 0.05, 0.16, 4);
+  return pair(() => {
+    const own = wander(secs, r, 0.07, 0.22, 5), g = (i) => 0.6 * sets(i) + 0.55 * own(i);
+    return loop(secs, (m) => mul(filt(sweep(pink(m, r), 'lp', (i) => 520 * 2 ** (0.8 * g(i)), 0.55), 'hp', 45), (i) => Math.max(0.25, 1 + 0.5 * g(i))));
+  });
+}
+
+const fade = (o, secs = 0.25) => { const n = Math.min(len(secs), o.length); for (let i = 0; i < n; i++) o[o.length - 1 - i] *= i / n; return o; };
+
+export const BREAK_AT = 1.2;         // s into the sound of a breaker that it breaks
+/** A wave breaking: it gathers, topples a stretch at a time, and rushes on in a mass of foam. */
+function breaker(r) {
+  const secs = 5.6, n = len(secs), falls = Array.from({ length: 5 }, (_, k) => ({ t: BREAK_AT + (k ? between(r, -0.3, 0.75) : 0), a: k ? between(r, 0.3, 0.7) : 1, side: r() }));
+  return pair((ear) => {
+    const churn = wander(secs, r, 1.5, 7), hit = falls.map((f) => ({ t: f.t, a: f.a * (0.55 + 0.45 * (ear ? f.side : 1 - f.side)) }));
+    const e = new Float32Array(Math.ceil(n / 32) + 1), b = new Float32Array(e.length);          // loudness and brightness, every 32 samples
+    for (let j = 0; j < e.length; j++) {
+      const t = (j * 32) / RATE;
+      let s = 0.22 * smooth(0, BREAK_AT, t) ** 2 * Math.exp(-Math.max(0, t - BREAK_AT) / 0.8), c = 0;
+      for (const f of hit) if (t > f.t) { const u = t - f.t, x = f.a * smooth(0, 0.2, u); s += x * (0.55 * Math.exp(-u / 0.4) + 0.3 * Math.exp(-u / 1.3)); c += x * Math.exp(-u / 0.75); }
+      e[j] = s; b[j] = c;
+    }
+    const at = (x) => (i) => x[(i / 32) | 0];
+    const o = mul(sweep(pink(n, r), 'lp', (i) => 330 + 2300 * Math.min(at(b)(i), 1.4), 0.6), (i) => at(e)(i) * (1 + 0.22 * churn(i)));
+    for (const f of hit) { const thud = mul(filt(white(n, r), 'bp', 75, 0.9), (i) => { const u = i / RATE - f.t; return u < 0 ? 0 : smooth(0, 0.03, u) * Math.exp(-u / 0.22); }); add(o, thud, 2 * f.a); }
+    add(o, mul(filt(white(n, r), 'hp', 2400), (i) => 0.05 * at(b)(i) * (1 + 0.4 * churn(i))));
+    return fade(o, 0.8);
+  });
+}
+
+/** Water running up the sand as a sheet of foam, and draining back through it. */
+function swash(r) {
+  const secs = 7, n = len(secs), top = between(r, 1.7, 2.3), back = top + between(r, 1.4, 2);
+  return pair(() => {
+    const churn = wander(secs, r, 1, 6), T = (i) => i / RATE;
+    const o = mul(sweep(white(n, r), 'bp', (i) => 1500 + 2900 * smooth(0, top, T(i)) - 1500 * smooth(top, secs, T(i)), 0.45), (i) => 0.5 * smooth(0, 0.7, T(i)) * Math.exp(-Math.max(0, T(i) - 0.7) / 1.25) * (1 + 0.25 * churn(i)));
+    add(o, mul(filt(pink(n, r), 'bp', 620, 0.6), (i) => 0.4 * smooth(0, 0.4, T(i)) * Math.exp(-Math.max(0, T(i) - 0.4) / 0.8)));
+    // drawing back: lower, sucking at the sand
+    add(o, mul(sweep(pink(n, r), 'bp', (i) => 1500 - 750 * smooth(back - 1, secs, T(i)), 0.8), (i) => 0.33 * smooth(top, back, T(i)) * (1 - smooth(back + 0.3, secs - 0.4, T(i))) * (1 + 0.3 * churn(i))));
+    // the foam: bubbles bursting, thousands of them
+    for (let k = 0; k < 1700; k++) { const t = 0.3 + (secs - 1) * r() ** 1.5; tap(o, len(t), r, between(r, 0.0004, 0.0012), 0.2 * near(r) * (1 - smooth(3, secs, t)), 11000, 2500); }
+    return fade(o, 1);
+  });
+}
+
+/** A swell meeting rock: a boom in the hollows, the crash of it, and the spray coming down. */
+function slam(r) {
+  const secs = 4.5, n = len(secs), t0 = 0.35, more = [0, between(r, 0.15, 0.5), between(r, 0.5, 1)], boom = pitch(r, 46, 72);
+  return pair(() => {
+    const churn = wander(secs, r, 2, 9), e = (i, d) => { let s = 0; for (const [k, m] of more.entries()) { const u = i / RATE - t0 - m; if (u > 0) s += (smooth(0, 0.04, u) * Math.exp(-u / d)) / (1 + k); } return s; };
+    const o = mul(sweep(pink(n, r), 'lp', (i) => 260 + 2600 * Math.min(e(i, 0.5), 1), 0.6), (i) => (0.12 * smooth(0, t0, i / RATE) * Math.exp(-i / RATE) + 0.9 * e(i, 0.55)) * (1 + 0.25 * churn(i)));
+    add(o, mul(filt(white(n, r), 'bp', boom, 1.6), (i) => 7 * e(i, 0.3)));
+    for (let k = 0; k < 900; k++) { const t = t0 + 0.35 + 2.6 * r() ** 1.4; tap(o, len(t), r, between(r, 0.0006, 0.003), 0.3 * near(r) * smooth(t0 + 0.3, t0 + 0.9, t) * (1 - smooth(1.8, 3.6, t)), pitch(r, 2000, 9000), 700); }
+    return fade(o, 0.8);
+  });
+}
+
+// ---------------------------------------------------------------- what there was no good recording of
+/** A foot in something made of grains: thousands of them giving way, first under the heel, then the toe.
+ *  slow: s the heel takes to sink; f: [low, high] Hz of a grain's scrape; body: the soft thump under it. */
+function tread(r, { secs, many, slow, f, body, tau, hiss }) {
+  const o = new Float32Array(len(secs)), toe = between(r, 0.1, 0.15), heel = between(r, 0.55, 0.8);
+  for (let k = 0; k < many; k++) {
+    const late = r() < 0.42, t = 0.008 + (late ? toe : 0) + slow * (r() + r()) * (late ? 0.9 : 0.6), at = len(t);
+    tap(o, at, r, between(r, tau[0], tau[1]), (late ? 1 : heel) * near(r, 9), pitch(r, f[0], f[1]) * 1.6, f[0] * 0.7);
+  }
+  add(o, mul(filt(pink(o.length, r), 'bp', Math.sqrt(f[0] * f[1]), 0.6), (i) => { const t = i / RATE; return hiss * (heel * smooth(0, slow * 0.5, t) * (1 - smooth(slow * 0.6, slow * 1.6, t)) + smooth(toe, toe + slow * 0.6, t) * (1 - smooth(toe + slow * 0.8, toe + slow * 2.2, t))); }));
+  if (body) { ping(o, 60, between(r, 70, 95), 0.02, body, -0.2); ping(o, len(toe), between(r, 80, 110), 0.016, body * 0.6, -0.2); }
+  return [fade(o, 0.06)];
+}
+const sandStep = (r) => tread(r, { secs: 0.4, many: 900, slow: 0.075, f: [900, 4200], body: 0.5, tau: [0.0004, 0.0016], hiss: 1.5 });
+/** Snow squeaks as well as crunching: its grains catch, and let go many times over, all together. */
+function snowStep(r) {
+  const [o] = tread(r, { secs: 0.46, many: 420, slow: 0.12, f: [500, 3000], body: 0.4, tau: [0.001, 0.004], hiss: 1.1 });
+  let t = 0.03;
+  for (let k = 0, gap = between(r, 0.0045, 0.007); t < 0.27; k++) { tap(o, len(t), r, 0.0016, 0.22 * Math.sin(Math.PI * (t - 0.03) / 0.24), pitch(r, 1500, 2600), 600); t += gap * between(r, 0.8, 1.25); gap *= 1.004; }
+  return [fade(o, 0.06)];
+}
+/** A steel drawn down a flint: two or three quick scrapes throwing sparks, then the kindling catching. */
+function strike(r) {
+  const o = new Float32Array(len(1.5));
+  let t = 0.01;
+  for (let j = 0, n = 2 + Math.floor(r() * 2); j < n; j++) {
+    const last = j === n - 1, d = between(r, 0.05, 0.085), a = last ? 1 : 0.6, x = new Float32Array(len(d + 0.03));
+    for (let k = 0; k < 90; k++) tap(x, len(d * (k + r()) / 90), r, 0.0005, a * (0.4 + 0.6 * k / 90), 13000, 2600);
+    add(x, mul(filt(white(x.length, r), 'bp', between(r, 4200, 5600), 1.4), (i) => 0.5 * a * smooth(0, 0.01, i / RATE) * (1 - smooth(d * 0.8, d + 0.02, i / RATE))));
+    for (let i = 0, at = len(t); i < x.length; i++) o[at + i] += x[i];
+    t += d + between(r, 0.12, 0.2);
+  }
+  add(o, mul(sweep(pink(o.length, r), 'lp', () => 900), (i) => 0.9 * smooth(t - 0.1, t + 0.15, i / RATE) * Math.exp(-Math.max(0, i / RATE - t - 0.1) / 0.25)));
+  for (let k = 0; k < 22; k++) tap(o, len(t + 0.8 * r()), r, between(r, 0.0006, 0.002), 0.5 * near(r), 11000, 1300);
+  return [fade(o, 0.3)];
+}
+/** Boots and seat sliding down bare rock. */
+const slide = (secs, r) => loop(secs, (m) => {
+  const catches = wander(secs, r, 3, 17, 20), o = mul(filt(filt(pink(m, r), 'hp', 280), 'lp', 3600), (i) => Math.max(0.15, 1 + 0.55 * catches(i)));
+  for (let k = 0; k < secs * 160; k++) tap(o, Math.floor(r() * (m - 4000)), r, between(r, 0.0006, 0.003), 0.5 * near(r), pitch(r, 1500, 6000), 500);
+  return o;
+});
+
+// ---------------------------------------------------------------- the list
+// id: what it's called in SOUNDS.md; n: how many different ones; rms: how loud a loop is made, 0..1, peak: how high a hit goes.
+const L = (id, label, make, rms = 0.1) => ({ id, label, loop: true, n: 1, rms, make: (r) => { const o = make(r); return Array.isArray(o) ? o : [o]; } });
+const H = (id, label, n, make, peak = 0.85) => ({ id, label, loop: false, n, peak, make });
+export const SOUNDS = {
+  flames: L('FIR-01', 'Flames, small fire', (r) => flames(11, r, { low: 260, floor: 95, mid: 620, slow: 0.8, fast: 13, hiss: 0.12, fizz: 30 })),
+  roar: L('FIR-02', 'Flames, big fire', (r) => flames(13, r, { low: 150, floor: 45, mid: 380, slow: 0.5, fast: 10, hiss: 0.12, fizz: 45 }), 0.13),
+  crackle: H('FIR-03', 'Crackles and pops', 15, crackle),
+  flare: H('FIR-08', 'Flare-up', 3, flare),
+  dying: H('FIR-10', 'Dying out', 2, dying, 0.6),
+  coals: L('FIR-11', 'Coals ticking', (r) => coals(17, r), 0.02),
+  sizzle: L('FIR-12', 'Rain on hot coals', (r) => sizzle(9, r), 0.06),
+
+  surf: L('WAT-01', 'Surf in the distance', (r) => surf(29, r)),
+  breaker: H('WAT-02', 'A wave breaking', 6, breaker),
+  swash: H('WAT-03', 'Running up the sand, draining back', 6, swash, 0.6),
+  stream: L('WAT-04', 'Stream', (r) => flow(14, r, { lo: 500, hi: 3200, wash: 0.16, stir: 0.35, rate: 230, from: 480, to: 2300, bubbles: 0.3, spots: 11 }), 0.08),
+  river: L('WAT-05', 'River', (r) => flow(13, r, { lo: 160, hi: 1500, wash: 0.55, stir: 0.25, rate: 330, from: 260, to: 1100, bubbles: 0.22, spots: 12 })),
+  rapids: L('WAT-06', 'Rapids', (r) => flow(12, r, { lo: 170, hi: 3400, wash: 0.8, stir: 0.3, rate: 420, from: 300, to: 1500, bubbles: 0.2, spots: 14 })),
+  falls: L('WAT-07', 'Small waterfall', (r) => falling(10, r, { lo: 240, hi: 3600, spray: 0.1, splats: 90, deep: 0 })),
+  cataract: L('WAT-08', 'Big waterfall', (r) => falling(12, r, { lo: 50, hi: 1900, spray: 0.07, splats: 60, deep: 2.6 }), 0.13),
+  slam: H('WAT-10', 'Waves hitting cliffs', 5, slam),
+
+  breeze: L('WEA-01', 'Light breeze', (r) => wind(23, r, { lo: 70, hi: 420, swing: 0.7, slow: 0.06, fast: 0.4, deep: 0.45 })),
+  gale: L('WEA-02', 'Strong wind', (r) => wind(19, r, { lo: 50, hi: 560, swing: 0.95, slow: 0.07, fast: 0.6, deep: 0.5, air: 0.02 }), 0.12),
+  firs: L('WEA-03', 'Wind through firs', (r) => wind(21, r, { lo: 210, hi: 1500, swing: 0.55, slow: 0.05, fast: 0.35, deep: 0.45, air: 0.05 })),
+  rain: L('WEA-04', 'Rain on open ground', (r) => rain(10, r, RAIN.open)),
+  leaves: L('WEA-05', 'Rain on leaves and branches', (r) => rain(11, r, RAIN.leaves)),
+  downpour: L('WEA-06', 'Downpour', (r) => rain(9, r, RAIN.heavy), 0.12),
+  howl: L('WEA-09', 'Wind over summits', (r) => howl(27, r)),
+  grass: L('WEA-11', 'Tall grass in the wind', (r) => pair(() => { const g = wander(13, r, 0.5, 4); return loop(13, (m) => mul(filt(filt(white(m, r), 'hp', 1700, 0.6), 'lp', 6500, 0.6), (i) => Math.max(0.3, 1 + 0.35 * g(i)))); }), 0.06),
+  onWater: L('WEA-13', 'Rain on water', (r) => rain(10, r, RAIN.water), 0.08),
+  canvas: L('WEA-16', 'Rain on the tent, from inside', (r) => rain(12, r, RAIN.canvas), 0.12),
+  sand: H('MOV-03', 'Footsteps: dry sand', 8, sandStep, 0.6),
+  snow: H('MOV-07', 'Footsteps: snow', 8, snowStep, 0.6),
+  strike: H('FIR-05', 'Lighting the kindling', 3, strike, 0.7),
+  slide: L('MOV-23', 'Sliding down rock', (r) => slide(6, r)),
+};
+
+/** Make one: [{ channels: [Float32Array, …] }, …], as many as it has versions, brought to its level. Always the same. */
+export function render(name) {
+  const s = SOUNDS[name];
+  let h = 2166136261;
+  for (const c of name) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return Array.from({ length: s.n }, (_, k) => {
+    const channels = s.make(dice(h + k * 7919), k);
+    let sum = 0, top = 0, n = 0;
+    for (const c of channels) for (let i = 0; i < c.length; i++) { sum += c[i] * c[i]; n++; const a = Math.abs(c[i]); if (a > top) top = a; }
+    const g = s.loop ? s.rms / Math.sqrt(sum / n) : s.peak / top;
+    // the odd stray peak is rounded off rather than turning the whole thing down
+    for (const c of channels) for (let i = 0; i < c.length; i++) { const v = c[i] * g, a = Math.abs(v); c[i] = a < 0.6 ? v : Math.sign(v) * (0.6 + 0.38 * Math.tanh((a - 0.6) / 0.38)); }
+    return { channels };
+  });
+}

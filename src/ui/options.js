@@ -12,7 +12,11 @@ export const DEFAULTS = {
   sens: 1,              // mouse speed, times the usual
   invert: false,        // mouse up looks down
   readouts: true,       // frame rate and position, top left
+  sound: true,
+  volume: 0.8,
 };
+
+const PERCENT = new Set(['scale', 'volume']);      // kept as 0..1, shown as percent
 
 export class Options {
   /** Set .apply(name, value) to make one option so in the game. */
@@ -31,7 +35,7 @@ export class Options {
     this.values[k] = v;
     try { localStorage.setItem(KEY, JSON.stringify(this.values)); } catch { /* private window: just for now */ }
     if (!quiet) this.apply(k, v);
-    this.shown[k]?.show(k === 'scale' ? Math.round(v * 100) : v);
+    this.shown[k]?.show(PERCENT.has(k) ? Math.round(v * 100) : v);
   }
 
   menu(ui) {
@@ -48,6 +52,9 @@ export class Options {
             h('p', { class: 'ui-dim ui-small' }, 'Lower draws fewer pixels: smoother on a slow graphics card, softer to look at.'),
             on('shadows', 'Shadows'),
             on('bloom', 'Glow round fires and lights')),
+          part('Sound',
+            on('sound', 'Sound on'),
+            (s.volume = range({ label: 'Volume', min: 0, max: 100, step: 5, value: Math.round(v.volume * 100), say: (x) => `${x}%`, onChange: (x) => this.set('volume', x / 100) })).el),
           part('View and mouse',
             (s.fov = range({ label: 'Field of view', min: 50, max: 90, step: 1, value: v.fov, say: (x) => `${x}°`, onChange: (x) => this.set('fov', x) })).el,
             (s.sens = range({ label: 'Mouse speed', min: 0.25, max: 3, step: 0.05, value: v.sens, say: (x) => `${x.toFixed(2)}×`, onChange: (x) => this.set('sens', x) })).el,
@@ -55,7 +62,7 @@ export class Options {
             on('readouts', 'Show frame rate and position', 'Top left, for testing.'))),
         h('div', { class: 'ui-row options-foot' }, button('Back to the defaults', () => { for (const [k, d] of Object.entries(DEFAULTS)) this.set(k, d); })));
       },
-      refresh: () => { for (const [k, part] of Object.entries(s)) part.show(k === 'scale' ? Math.round(v.scale * 100) : v[k]); },
+      refresh: () => { for (const [k, part] of Object.entries(s)) part.show(PERCENT.has(k) ? Math.round(v[k] * 100) : v[k]); },
     });
     return this.opened;
   }
