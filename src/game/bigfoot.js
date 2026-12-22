@@ -70,9 +70,9 @@ export function floor(island, x, z) {
 export class Bigfoot {
   /** net: as for the other parts (loose.js). people(): everyone here, [{ id, x, y, z, yaw, mode }], y at their eyes, mode as
    *  told between players ('walk' …). camps(): [{ x, z, fire }], burning fires and tents. clear(): spots no rock may land near.
-   *  ready(): is he loaded, to be drawn? dark(): is it night? */
-  constructor({ island, net, people, camps = () => [], clear = () => [], ready = () => true, dark = () => false, rand = Math.random }) {
-    Object.assign(this, { island, net, people, camps, clear, ready, dark, rand });
+   *  ready(): is he loaded, to be drawn? dark(): is it night? clock(): ms, to share out his searching by. */
+  constructor({ island, net, people, camps = () => [], clear = () => [], ready = () => true, dark = () => false, rand = Math.random, clock = () => performance.now() }) {
+    Object.assign(this, { island, net, people, camps, clear, ready, dark, rand, clock });
     this.solids = null;                 // what he can't walk through (solids.js): one of his own, gathered round him
     this.at = null;                     // host: { x, y, z, yaw } while he's about
     this.act = ACT.none;
@@ -119,7 +119,7 @@ export class Bigfoot {
       if (this.wait < 20 && !this.stirring) this.net.event({ t: 'stir' });
       if (this.wait <= 0 && this.ready()) this.begin(this.anger >= FURIOUS ? 'rocks' : this.anger >= CROSS ? 'knock' : this.rand() < ROAMS && !this.dark() ? 'roam' : 'watch');
     }
-    if (performance.now() - this.stepped > 250) this.step(dt, false);       // the host's tab is in the background: nothing is drawn, so he's moved from here
+    if (this.clock() - this.stepped > 250) this.step(dt, false);       // the host's tab is in the background: nothing is drawn, so he's moved from here
   }
 
   begin(kind, forced = null) {
@@ -368,7 +368,7 @@ export class Bigfoot {
   // ------------------------------------------------------------ an encounter
   /** Host, or alone: dt s of it. drawn: is this for a frame about to be drawn? */
   step(dt, drawn = true) {
-    if (drawn) this.stepped = performance.now();
+    if (drawn) this.stepped = this.clock();
     if (!this.plan || !this.solids || dt <= 0) return;
     const all = this.people(), q = this.plan;
     if (!all.length) return;
@@ -416,7 +416,7 @@ export class Bigfoot {
       if (q.t > 20) q.next = 0.4;       // nobody has a view from here: he tries now and then, as they move about
       if (q.t > PATIENT) { q.kind = 'watch'; q.route = null; }          // and in the end comes and looks instead
     }
-    for (const until = performance.now() + this.search; performance.now() < until;) {       // a little every frame, not to be felt
+    for (const until = this.clock() + this.search; this.clock() < until;) {       // a little every frame, not to be felt
       if (q.kind === 'roam') { this.seekRoute(all); if (this.at) return; continue; }
       if (q.kind === 'taken') { this.seekMeadow(all); if (this.at) return; continue; }
       const s = this.spot(all, q.kind);

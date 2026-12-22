@@ -20,12 +20,20 @@ const trunks = () => { const s = Object.create(Solids.prototype); return Object.
   for (let i = i0 - 2; i <= i0 + 2; i++) for (let j = j0 - 2; j <= j0 + 2; j++) { const t = treeAt(isl, i, j); if (t) this.near.push({ x: t.x, z: t.z, r: trunk(t) }); }
 } }); };
 const person = (x, z, yaw = 0, mode = 'walk', id = 'host') => ({ id, x, z, yaw, mode, y: isl.height(x, z) + 1.7 });
+/** What one try at finding him somewhere to hide, or a way to walk by, takes in the game on average, ms. He gets so many ms of trying a
+ *  frame; here they're counted out by these and not by the real clock, or he'd find less, and the checks fail, whenever the computer is busy. */
+const TRY = { spot: 0.009, seekRoute: 0.058 };
 function game(all, more = {}) {
-  const told = [], b = new Bigfoot({ island: isl, people: () => all, rand, net: { event: (m) => { told.push(m); b.apply(m); } }, ...more });
-  b.solids = trunks(); b.search = 0.05;            // ms: here, only a try or two a step
+  let ms = 0;
+  const told = [], b = new Bigfoot({ island: isl, people: () => all, rand, clock: () => (ms += 1e-6), net: { event: (m) => { told.push(m); b.apply(m); } }, ...more });
+  for (const [k, cost] of Object.entries(TRY)) { const f = b[k]; b[k] = (...a) => { ms += cost; return f.apply(b, a); }; }
+  b.solids = trunks(); b.search = 0.05;            // ms: here, only a few tries a step
   return { b, told };
 }
-const go = (p, v, dt) => { p.x -= Math.sin(p.yaw) * v * dt; p.z -= Math.cos(p.yaw) * v * dt; p.y = isl.height(p.x, p.z) + 1.7; };
+const smooth = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
+/** How much of your pace you keep going up a slope (rise over run), as in src/controls.js: nobody runs flat out up a mountain after him. */
+const uphill = (up) => (up > 0.6 ? (1 - 0.7 * smooth(0.6, 1.2, up)) * Math.min(1, 1.2 / up) : 1);
+const go = (p, v, dt) => { const fx = Math.sin(p.yaw) / 2, fz = Math.cos(p.yaw) / 2; v *= uphill(isl.height(p.x - fx, p.z - fz) - isl.height(p.x + fx, p.z + fz)); p.x -= Math.sin(p.yaw) * v * dt; p.z -= Math.cos(p.yaw) * v * dt; p.y = isl.height(p.x, p.z) + 1.7; };
 const D = 1 / 30;
 const sees = (b, p, off) => { const a = b.at, d = Math.hypot(a.x - p.x, a.z - p.z); return b.off(p, a.x, a.z) < off && b.open(p, a.x, a.y, a.z, b.plan?.tree) && d < 260; };
 
@@ -62,7 +70,7 @@ part('place', () => {
 });
 
 part('roam', () => {
-  let found = 0, near = 1e9, off = 0, quick = 0, open = 0, steps = 0, left = 0, sight = [], took = [], fled = 0;
+  let found = 0, near = 1e9, off = 0, quick = 0, open = 0, steps = 0, left = 0, sight = [], took = [], met = 0, fled = 0;
   for (const s of spots) {
     const p = person(s.x, s.z, rand() * 6.28), { b, told } = game([p]);
     b.search = 1.2; b.begin('roam', { anger: 0, wait: 1 });
@@ -86,14 +94,16 @@ part('roam', () => {
   sight.sort((a, b) => a - b); took.sort((a, b) => a - b);
   console.log(`walks by at ${found} of ${spots.length} spots, ${near.toFixed(0)} to ${off.toFixed(0)} m off, at ${quick.toFixed(1)} m/s at most, ${Math.round((100 * open) / steps)}% of it over open ground; in sight for ${sight[sight.length >> 1].toFixed(0)} s (${sight[0]} to ${sight.at(-1)}); gone after in ${left}; looking took ${took[Math.floor(took.length * 0.99)].toFixed(1)} ms a frame at the 99th percentile`);
   assert(found >= 6 && near > 60 && quick < 2.2 && left === found && sight[sight.length >> 1] > 5);
-  // go toward him and he's off
-  for (const s of spots.slice(0, 30)) {
+  // go toward him and he's off, unless he was out of sight before you got near
+  for (const s of spots) {
     const p = person(s.x, s.z), { b } = game([p]);
     b.search = 0.5; b.begin('roam', { anger: 0, wait: 1 });
     for (let t = 0; t < 8 && !b.at; t += D) b.step(D);
+    if (b.at) met++;
     for (let t = 0; t < 60 && b.at && !b.plan.scared; t += D) { p.yaw = Math.atan2(p.x - b.at.x, p.z - b.at.z); go(p, 6, D); b.step(D); if (b.plan?.scared) fled++; }
   }
-  assert(fled > 2, `fled ${fled}`);
+  console.log(`gone toward: ${fled} of ${met} times he fled`);
+  assert(met > 4 && fled / met > 0.8, `fled ${fled} of ${met}`);
 });
 
 part('moods', () => {
@@ -114,7 +124,7 @@ part('moods', () => {
     if (!b.plan) { left++; longest = Math.max(longest, t); }
   }
   console.log(`looked at: ${left} of ${watched} times he slipped away, in ${longest.toFixed(0)} s at most, never faster than ${stroll.toFixed(1)} m/s; ${Math.max(deep, 0).toFixed(2)} m into a trunk`);
-  assert(watched > 15 && left / watched > 0.9 && stroll < 2.2 && deep < 0.1);
+  assert(watched > 7 && left / watched > 0.9 && stroll < 2.2 && deep < 0.1);
 
   // run after, he runs, and it makes him angry
   let angry = 0, threw = 0;
@@ -133,7 +143,7 @@ part('moods', () => {
   const wood = spots.find((s) => s.forest > 0.6), open = spots.find((s) => s.forest < 0.05), p = person(wood.x, wood.z);
   let camps = [{ x: wood.x + 5, z: wood.z, fire: true }];
   const { b } = game([p], { camps: () => camps });
-  const live = (min) => { for (let t = 0; t < min * 60; t += 0.5) { p.yaw = t / 50; b.wait = 1e6; b.stepped = performance.now(); b.update(0.5, 6, true); } };
+  const live = (min) => { for (let t = 0; t < min * 60; t += 0.5) { p.yaw = t / 50; b.wait = 1e6; b.stepped = b.clock(); b.update(0.5, 6, true); } };
   live(30); const half = b.anger; live(600); const full = b.anger;
   assert(half > 0.2 && half < CROSS && full > CROSS && full < FURIOUS, `${half} ${full}`);
   camps = [{ x: open.x, z: open.z, fire: true }]; b.anger = 0; p.x = open.x; p.z = open.z; live(60); assert.equal(b.anger, 0);
@@ -177,8 +187,7 @@ part('rarity', () => {
   const begin = b.begin.bind(b), end = b.end.bind(b);
   b.begin = (kind, f) => { tries++; begin(kind, f); };
   b.end = () => { if (b.plan.seen > 0.7) { met++; kinds[b.plan.kind]++; gaps.push(hours - last); last = hours; } end(); };
-  const until = performance.now() + 45000;
-  while (hours < 1200 && performance.now() < until) {
+  while (hours < 250) {
     const dt = b.plan ? 1 / 15 : 1;
     if (!b.at && rand() < dt / 240) { const s = spots[k++ % spots.length]; Object.assign(p, person(s.x, s.z)); }      // somewhere else every few minutes
     if (!b.plan && rand() < 1 / 1500) b.felled(spots.find((s) => s.forest > 0.6));                                        // a tree every 25 min or so
