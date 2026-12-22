@@ -3,9 +3,11 @@
 //   node tools/checkFires.mjs
 import assert from 'node:assert/strict';
 import { createIsland } from '../src/world/island.js';
+import { ITEMS } from '../src/game/items.js';
 import { Pack } from '../src/game/pack.js';
 import { Fires, kindling, BUILD, MAX_FUEL, HOURS_EACH } from '../src/game/fires.js';
 
+const LOG = ITEMS.log.fuel, FULL = Math.floor((MAX_FUEL + 1 - BUILD) / LOG);     // a log's worth, and how many go on a new fire before one is too many
 const isl = createIsland(1701);
 isl.useWater(isl.planWater());
 
@@ -38,7 +40,7 @@ assert(good.length > 300);
 const [X, Z] = good[0];
 
 // kindling: sticks before driftwood, never logs
-a.pack.add('log', 3);
+a.pack.add('log', FULL + 1);
 assert.equal(kindling(a.pack, BUILD), null);
 assert.equal(a.fires.build(X, Z, 0), false);
 a.pack.add('stick', 3); a.pack.add('driftwood', 2);
@@ -54,13 +56,17 @@ assert.deepEqual(b.why, ['near']); assert.equal(b.pack.count('stick'), 5); asser
 
 // feeding, up to full; the piece too many comes back
 assert(a.fires.feed('f1', 'log')); flush();
-assert.equal(first(b).fuel, 13);
-a.fires.feed('f1', 'log'); a.fires.feed('f1', 'log'); flush();
-assert.equal(first(b).fuel, 21); assert.deepEqual(a.why, ['full']); assert.equal(a.pack.count('log'), 1);
+assert.equal(first(b).fuel, BUILD + LOG);
+for (let k = 1; k < FULL; k++) a.fires.feed('f1', 'log');
+flush();
+assert.deepEqual(a.why, []); assert.equal(a.pack.count('log'), 1);
+a.fires.feed('f1', 'log'); assert.equal(a.pack.count('log'), 0); flush();
+const full = Math.min(BUILD + FULL * LOG, MAX_FUEL);
+assert.equal(first(b).fuel, full); assert.deepEqual(a.why, ['full']); assert.equal(a.pack.count('log'), 1);
 
-// burning down: 21 sticks' worth at 6 real minutes a day, host and guests alike
+// burning down: all of that at 6 real minutes a day, host and guests alike
 const burn = (secs) => { for (let t = 0; t < secs; t += 0.5) for (const q of Object.values(people)) q.fires.update(0.5, 6, q === host); flush(); };
-const secs = (21 * HOURS_EACH * 6 * 60) / 24;
+const secs = (full * HOURS_EACH * 6 * 60) / 24;
 burn(secs - 5);
 assert(first(a).lit && Math.abs(first(a).fuel - first(host).fuel) < 1e-6);
 burn(8);
@@ -88,4 +94,4 @@ host.at = null; burn(6); for (const q of Object.values(people)) assert.equal(q.f
 
 // leaving a game: your own fires come back
 c.fires.restore(null); assert.equal(c.fires.all.size, 0);
-console.log(`a log burns ${8 * HOURS_EACH} in-game hours, a full fire ${MAX_FUEL * HOURS_EACH}. PASS`);
+console.log(`a log burns ${LOG * HOURS_EACH} in-game hours, a full fire ${MAX_FUEL * HOURS_EACH}. PASS`);
