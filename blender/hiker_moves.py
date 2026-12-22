@@ -2,8 +2,9 @@
 riding the ATV, sitting in the boat, swimming, in the air and climbing rock, worked out from where the feet and hands must be.
 
 The same scheme as bigfoot_moves.py: each gait says where the feet touch and lift, the legs are bent to reach
-(so a planted foot stays put) and the rest follows. A hiker stands up straight where Bigfoot stoops, takes
-shorter, quicker steps, and carries a pack, which tips them forward a little and stills the shoulders.
+(so a planted foot stays put) and the rest follows. A hiker isn't Bigfoot, though: they stand at their full height,
+the ear over the shoulder over the hip, on legs all but straight (a leg only 1% short of its length already has
+its knee well bent), and their arms hang from the shoulders, the hands beside the thighs.
 
 Each pose is a turn for each bone, relative to its parent and about the armature's own axes as the hiker stands
 in hikers.py (+X their right, +Y ahead, +Z up), and how far the pelvis has moved.
@@ -20,15 +21,15 @@ cos = lambda u: math.cos(math.tau * u)  # noqa: E731
 
 # v: speed, m/s; T: s for a full stride (two steps); down: the part of it each foot is on the ground;
 # sink: how much lower the pelvis rides than standing; bob: its rise and fall; lift: how high a foot is carried;
-# lean: degrees forward; arm: swing; elbow: bend, trailing and leading; loose: wrist flop; twist, roll: the hips';
+# lean: degrees forward; arm: swing, and back: how far behind hanging straight down its middle is (arms go further
+# back than forward); elbow: bend, trailing and leading; loose: wrist flop; twist, roll: the hips';
 # strike: toes up at heel strike; off: toes down at push off; ahead: feet land this far ahead; sway: side to side
 GAITS = {
-    "walk": dict(v=1.45, T=1.06, down=0.58, sink=0.040, bob=0.018, lift=0.075, lean=3, arm=17, elbow=(10, 24), loose=6, twist=7, roll=3.0, strike=18, off=30, ahead=0.03, sway=0.020, narrow=0.032),
-    "jog": dict(v=3.6, T=0.76, down=0.36, sink=0.070, bob=0.032, lift=0.20, lean=7, arm=26, elbow=(62, 92), loose=5, twist=7, roll=2.2, strike=10, off=40, ahead=0.05, sway=0.010, narrow=0.050),
-    "run": dict(v=6.0, T=0.66, down=0.27, sink=0.090, bob=0.042, lift=0.34, lean=11, arm=44, elbow=(60, 104), loose=7, twist=9, roll=1.8, strike=6, off=52, ahead=0.07, sway=0.006, narrow=0.058),
+    "walk": dict(v=1.45, T=1.06, down=0.58, sink=0.034, bob=0.022, lift=0.075, lean=2, arm=16, back=5, elbow=(12, 26), loose=6, twist=7, roll=3.0, strike=18, off=30, ahead=0.03, sway=0.020, narrow=0.032),
+    "jog": dict(v=3.6, T=0.76, down=0.36, sink=0.070, bob=0.032, lift=0.20, lean=5, arm=26, back=10, elbow=(76, 98), loose=5, twist=7, roll=2.2, strike=10, off=40, ahead=0.05, sway=0.010, narrow=0.050),
+    "run": dict(v=6.0, T=0.66, down=0.27, sink=0.090, bob=0.042, lift=0.34, lean=9, arm=39, back=12, elbow=(80, 108), loose=7, twist=9, roll=1.8, strike=6, off=52, ahead=0.07, sway=0.006, narrow=0.058),
 }
-HUNCH = (1.5, 3.0)              # degrees: the back rounded a little at the waist and between the shoulders, under the pack
-SHOULDERS = 3                   # degrees the shoulders are rolled forward
+STRAIGHT = 0.9985               # of its length: how far a leg stood on is stretched (its knee just off locked)
 CHOP, CHOP_AT = 1.05, 0.46       # s for one stroke of the axe, and when in it the blade bites (0..1)
 ATV_HIP = Vector((0, -0.22, 0.94))           # on the ATV, in its own frame (atv.py): the hips,
 ATV_HEEL = Vector((0.33, 0.005, 0.50))       # the heels on the footrests,
@@ -86,10 +87,11 @@ def aim(d0, p0, d1, p1):
 
 
 class Poser:
-    def __init__(self, J, clav, height=1.80):
+    def __init__(self, J, clav, height=1.80, apart=5):
         self.J = {k: Vector(v) for k, v in J.items() if k[0] != "_"}
         self.k = (height / 1.80) ** 0.75                # a shorter hiker takes shorter, quicker steps
         self.clav = Vector(clav)                     # where the right collarbone starts, by the neck
+        self.apart = apart                           # degrees out from the side the arms hang, to clear the hips
         self.worst = 0
 
     def at(self, name, s):
@@ -106,7 +108,7 @@ class Poser:
         want = ankle - H
         full = (v1 + v2).length
         self.worst = max(self.worst, want.length / full)
-        D = min(want.length, full * 0.995)
+        D = min(want.length, full * 0.9995)
         lo, hi = -4.0, 160.0
         for _ in range(30):
             k = (lo + hi) / 2
@@ -122,14 +124,24 @@ class Poser:
         out["shin" + tag] = qk
         out["foot" + tag] = (Qt @ qk).inverted() @ Qfoot
 
+    def stand(self, P, Qp, ankles):
+        """The pelvis's height with both feet where they are and the leg that bears the weight all but straight."""
+        z = []
+        for s, a in ankles.items():
+            hip, knee, ank = (self.at(k, s) for k in ("hip", "knee", "ankle"))
+            H = P + Qp @ (hip - self.J["pelvis"])
+            L = ((knee - hip).length + (ank - knee).length) * STRAIGHT
+            z.append(P.z + a.z - H.z + math.sqrt(L * L - (a.x - H.x) ** 2 - (a.y - H.y) ** 2))
+        return min(z)
+
     def arm(self, out, s, tag, swing, elbow, apart=7, turn=15, wrist=0, curl=0):
-        """From the arm's own rest (held out a little), hanging `apart` degrees from the side and swung forward
-        by `swing`; the elbow bent by `elbow`; the palm turned `turn` toward behind."""
-        a = self.at("elbow", s) - self.at("shoulder", s)
-        hang = rot(Y, s * (math.degrees(math.atan2(abs(a.x), -a.z)) - apart))
-        out["upperArm" + tag] = rot(X, swing) @ rot(Z, s * turn) @ hang
-        ax = hang.inverted() @ X
-        out["foreArm" + tag] = Quaternion(ax, math.radians(elbow)) @ rot(Y, s * 5)
+        """An arm by its own angles, however it was sculpted: 0 all round is hanging straight down, the elbow
+        straight and the palm to the thigh. swing: forward; apart: out from the side; elbow: its bend; turn: the
+        arm turned in about its own length, the palm toward behind."""
+        a, f = self.at("elbow", s) - self.at("shoulder", s), self.at("wrist", s) - self.at("elbow", s)
+        ax = a.cross(f).normalized()                         # the elbow's hinge as sculpted, and its bend there
+        out["upperArm" + tag] = rot(X, swing) @ rot(Y, -s * apart) @ rot(Z, s * turn) @ aim(a, ax, -Z, X)
+        out["foreArm" + tag] = Quaternion(ax, math.radians(elbow) - a.angle(f))
         out["hand" + tag] = Quaternion(ax, math.radians(wrist))
         out["fingers" + tag] = rot(Y, s * curl)
 
@@ -210,33 +222,34 @@ class Poser:
             sw = -cos(w)
             fold = (0.5 - 0.5 * cos(w - 0.08)) ** 1.3
             lo, hi = g["elbow"]
-            self.arm(out, s, tag, g["arm"] * sw + g["lean"] * 0.5, lo + (hi - lo) * fold, apart=9 - 1.5 * sw, turn=12,
-                     wrist=-g["loose"] * sin(w - 0.05), curl=22 + 10 * (lo > 40))
-            out["clavicle" + tag] = rot(Z, s * (SHOULDERS + 4 * sw)) @ rot(Y, s * (1.5 * cos(2 * (u - 0.08))))
+            self.arm(out, s, tag, g["arm"] * sw - g["back"], lo + (hi - lo) * fold, apart=self.apart + 2 - 2 * sw, turn=14,
+                     wrist=-g["loose"] * sin(w - 0.05), curl=12 + 20 * (lo > 40))
+            out["clavicle" + tag] = rot(Z, s * 4 * sw) @ rot(Y, s * (1.5 * cos(2 * (u - 0.08))))
         k = g["twist"]
         self.torso(out,
-                   rot(Z, -k * 1.0 * cos(u - 0.02)) @ rot(Y, g["roll"] * sin(u - 0.03)) @ rot(X, -g["lean"] * 0.3 - HUNCH[0]),
-                   rot(Z, -k * 1.1 * cos(u - 0.05)) @ rot(Y, 0.5 * g["roll"] * sin(u - 0.06)) @ rot(X, -g["lean"] * 0.3 - HUNCH[1] + 1.2 * cos(2 * (u - 0.04))),
-                   rot(Z, k * 0.5 * cos(u - 0.04)) @ rot(X, g["lean"] * 0.4 + HUNCH[1] * 0.5 - 0.8 * cos(2 * u - 0.1)),
-                   rot(Z, k * 0.6 * cos(u - 0.04)) @ rot(X, g["lean"] * 0.5 + HUNCH[1] * 0.5 - 1.0 * cos(2 * u - 0.15)))
+                   rot(Z, -k * 1.0 * cos(u - 0.02)) @ rot(Y, g["roll"] * sin(u - 0.03)) @ rot(X, -g["lean"] * 0.3),
+                   rot(Z, -k * 1.1 * cos(u - 0.05)) @ rot(Y, 0.5 * g["roll"] * sin(u - 0.06)) @ rot(X, -g["lean"] * 0.3 + 1.2 * cos(2 * (u - 0.04))),
+                   rot(Z, k * 0.5 * cos(u - 0.04)) @ rot(X, g["lean"] * 0.4 - 0.8 * cos(2 * u - 0.1)),
+                   rot(Z, k * 0.6 * cos(u - 0.04)) @ rot(X, g["lean"] * 0.5 - 1.0 * cos(2 * u - 0.15)))
         return out, P - J["pelvis"]
 
     def idle(self, u):
         """Eight seconds of standing about: breathing, shifting weight from foot to foot, looking round."""
         J, out = self.J, {}
         br = sin(u * 3)
-        P = J["pelvis"] + Vector((0.022 * sin(u), 0.0, -0.010 + 0.003 * br))
-        Qp = rot(Y, -1.6 * sin(u)) @ rot(Z, 2.0 * sin(u - 0.1)) @ rot(X, -1.5)
+        P = J["pelvis"] + Vector((0.024 * sin(u), 0.0, 0.0))
+        Qp = rot(Y, -1.6 * sin(u)) @ rot(Z, 2.0 * sin(u - 0.1))
         out["pelvis"] = Qp
+        feet = {s: self.at("ankle", s) + Vector((0.020 * s, 0.02 * s, 0)) for s in (1, -1)}
+        P.z = self.stand(P, Qp, feet)
         for s, tag in ((1, "R"), (-1, "L")):
-            foot = self.at("ankle", s) + Vector((0.012 * s, 0.03 * s, 0))
-            self.leg(out, s, tag, P, Qp, foot, rot(Z, -7 * s), 4)
-            self.arm(out, s, tag, 4 + 1.5 * sin(u - 0.10 + 0.05 * s) - 0.8 * br, 10 + 2 * sin(u - 0.20), apart=8 + 0.6 * br, turn=10,
-                     wrist=4 * sin(u - 0.28), curl=18 + 4 * sin(u + 0.2 * s))
-            out["clavicle" + tag] = rot(Z, s * SHOULDERS) @ rot(Y, s * (1 - 1.4 * br))
+            self.leg(out, s, tag, P, Qp, feet[s], rot(Z, -7 * s), 4)
+            self.arm(out, s, tag, -2 + 1.5 * sin(u - 0.10 + 0.05 * s) - 0.6 * br, 15 + 2 * sin(u - 0.20), apart=self.apart + 0.6 * br, turn=10,
+                     wrist=3 * sin(u - 0.28), curl=10 + 4 * sin(u + 0.2 * s))
+            out["clavicle" + tag] = rot(Y, s * (1 - 1.4 * br))
         look = 30 * (smooth(0.12, 0.22, u) - smooth(0.40, 0.50, u)) - 24 * (smooth(0.58, 0.68, u) - smooth(0.84, 0.95, u))
-        self.torso(out, rot(Y, 1.4 * sin(u)) @ rot(X, -HUNCH[0] + 0.3 * br), rot(Y, 1.0 * sin(u)) @ rot(X, -HUNCH[1] + 1.2 * br),
-                   rot(Z, look * 0.35) @ rot(X, HUNCH[1] * 0.4), rot(Z, look * 0.65) @ rot(X, 2 - 1.2 * br + 6 * abs(look) / 30 * (u > 0.5)))
+        self.torso(out, rot(Y, 1.4 * sin(u)) @ rot(X, 0.3 * br), rot(Y, 1.0 * sin(u)) @ rot(X, 1.2 * br),
+                   rot(Z, look * 0.35), rot(Z, look * 0.65) @ rot(X, -1.2 * br + 6 * abs(look) / 30 * (u > 0.5)))
         return out, P - J["pelvis"]
 
     def chop(self, u):
@@ -252,15 +265,14 @@ class Poser:
         out["pelvis"] = Qp
         self.stance(out, P, Qp, (0.07, -0.10), (0.05, 0.16))
         # at the bite the wrist snaps down (toward the little finger), so the handle runs on from the arm into the cut
-        self.arm(out, 1, "R", 24 + 128 * up + 10 * hit, 26 + 84 * up - 24 * hit, apart=10 + 12 * up, turn=-10 + 20 * up,
+        self.arm(out, 1, "R", 30 + 128 * up + 10 * hit, 34 + 84 * up - 24 * hit, apart=10 + 12 * up, turn=-10 - 14 * up,
                  wrist=-38 * up - 45 * hit, curl=70)
-        self.arm(out, -1, "L", 22 + 30 * up + 28 * hit, 40 + 30 * up, apart=14, turn=10, curl=30)
-        out["clavicleR"] = rot(Z, SHOULDERS - 10 * up + 12 * hit) @ rot(Y, -10 * up)
-        out["clavicleL"] = rot(Z, -SHOULDERS)
-        self.torso(out, rot(Z, -12 * up + 14 * hit) @ rot(X, -HUNCH[0] + 6 * up - 12 * hit),
-                   rot(Z, -14 * up + 16 * hit) @ rot(X, -HUNCH[1] + 6 * up - 12 * hit),
-                   rot(Z, 10 * up - 12 * hit) @ rot(X, 6 * hit + 4),
-                   rot(Z, 12 * up - 14 * hit) @ rot(X, 10 * hit + 8))
+        self.arm(out, -1, "L", 14 + 34 * up + 34 * hit, 36 + 38 * up, apart=14, turn=10, curl=30)
+        out["clavicleR"] = rot(Z, 3 - 10 * up + 12 * hit) @ rot(Y, -10 * up)
+        self.torso(out, rot(Z, -12 * up + 14 * hit) @ rot(X, 6 * up - 13 * hit),
+                   rot(Z, -14 * up + 16 * hit) @ rot(X, 6 * up - 15 * hit),
+                   rot(Z, 10 * up - 12 * hit) @ rot(X, 7 * hit + 1),
+                   rot(Z, 12 * up - 14 * hit) @ rot(X, 12 * hit + 4))
         return out, P - J["pelvis"]
 
     def stance(self, out, P, Qp, right, left, splay=6):
@@ -279,8 +291,8 @@ class Poser:
         for s, tag in ((1, "R"), (-1, "L")):
             ank = Vector((0.16 * s, 0.40 * hip / 0.9, self.J["ankle"].z))
             self.leg(out, s, tag, P, Qp, ank, rot(Z, -10 * s), 10)
-            self.arm(out, s, tag, 52, 58 + 2 * br, apart=4, turn=24, wrist=10, curl=40)
-            out["clavicle" + tag] = rot(Z, s * (SHOULDERS + 4)) @ rot(Y, s * (1 - br))
+            self.arm(out, s, tag, 58, 66 + 2 * br, apart=4, turn=24, wrist=10, curl=40)
+            out["clavicle" + tag] = rot(Z, s * 5) @ rot(Y, s * (1 - br))
         look = 22 * (smooth(0.15, 0.25, u) - smooth(0.45, 0.55, u)) - 18 * (smooth(0.6, 0.7, u) - smooth(0.85, 0.95, u))
         self.torso(out, rot(X, -16 + 0.5 * br), rot(X, -14 + 1.2 * br), rot(Z, look * 0.35) @ rot(X, 14), rot(Z, look * 0.65) @ rot(X, 10 - br))
         return out, P - J["pelvis"]
@@ -304,7 +316,6 @@ class Poser:
         self.torso(out, rot(Z, -3 * cos(u)) @ rot(X, 4), rot(Z, -2 * cos(u)) @ rot(X, 2), rot(X, 34), rot(X, 22))
         for s, tag in ((1, "R"), (-1, "L")):
             ph = u + (0.5 if s > 0 else 0)                       # the hand across from each knee
-            out["clavicle" + tag] = rot(Z, s * SHOULDERS)
             sh, _ = self.chain(out, P, s)
             palm = Vector((0.15 * s, sh.y + 0.04 - 0.09 * cos(ph), 0.04 + 0.03 * max(sin(ph), 0)))
             self.reach(out, P, s, palm, Vector((0.4 * s, -1, 0)), hand=rot(X, -80) @ rot(Z, -10 * s), curl=10)
@@ -325,7 +336,7 @@ class Poser:
             self.leg(out, s, tag, P, Qp, ank, rot(Z, -12 * s), 18)
         self.torso(out, rot(X, -ATV_LEAN * 0.0 - 10 + 0.4 * br), rot(X, -8 + 1.0 * br), rot(X, 9), rot(X, 9 - 0.8 * br))
         for s, tag in ((1, "R"), (-1, "L")):
-            out["clavicle" + tag] = rot(Z, s * (SHOULDERS + 6))
+            out["clavicle" + tag] = rot(Z, s * 6)
             grip = Vector((ATV_GRIP.x * s, ATV_GRIP.y, ATV_GRIP.z))
             self.reach(out, P, s, grip, Vector((0.7 * s, -0.4, -0.6)), hand=rot(Y, 90 * s) @ rot(X, -10), curl=85)
         return out, P - J["pelvis"]
@@ -349,11 +360,11 @@ class Poser:
             look = 26 * (smooth(0.12, 0.22, u) - smooth(0.40, 0.50, u)) - 22 * (smooth(0.58, 0.68, u) - smooth(0.85, 0.95, u))
         self.torso(out, rot(X, -8 + 0.4 * br), rot(X, -5 + 1.0 * br), rot(Z, look * 0.35) @ rot(X, 6), rot(Z, look * 0.65) @ rot(X, 4 - 0.8 * br))
         for s, tag in ((1, "R"), (-1, "L")):
-            out["clavicle" + tag] = rot(Z, s * (SHOULDERS + 2)) @ rot(Y, s * (1 - br))
+            out["clavicle" + tag] = rot(Z, s * 2) @ rot(Y, s * (1 - br))
             if helm and s > 0:
                 self.reach(out, P, s, BOAT_TILLER, Vector((0.7, -0.5, -0.5)), curl=85)
             else:
-                self.arm(out, s, tag, 20, 50 + 2 * br, apart=8, turn=25, wrist=10, curl=35)
+                self.arm(out, s, tag, 26, 58 + 2 * br, apart=8, turn=25, wrist=10, curl=35)
         return out, P - J["pelvis"]
 
     def leap(self, u):
@@ -372,10 +383,10 @@ class Poser:
             Qf = rot(Z, -6 * s) @ rot(X, -g["point"])
             self.leg(out, s, tag, P, Qp, self.at("ankle", s) + Vector((0.01 * s, g["ahead"][n], g["lift"][n])), Qf, 4)
             out["toes" + tag] = rot(X, g["point"] * 0.3)
-            self.arm(out, s, tag, g["arm"] + 4 * s * (1 - t), g["elbow"], apart=g["apart"], turn=8, wrist=-6, curl=24)
-            out["clavicle" + tag] = rot(Z, s * (SHOULDERS + 0.08 * g["arm"]))
-        self.torso(out, rot(X, -g["lean"] * 0.3 - HUNCH[0]), rot(X, -g["lean"] * 0.3 - HUNCH[1]),
-                   rot(X, g["lean"] * 0.4 + HUNCH[1] * 0.5), rot(X, g["lean"] * 0.5 + 2))
+            self.arm(out, s, tag, g["arm"] + 6 + 4 * s * (1 - t), g["elbow"] + 8, apart=g["apart"], turn=8, wrist=-6, curl=24)
+            out["clavicle" + tag] = rot(Z, s * 0.08 * g["arm"])
+        self.torso(out, rot(X, -g["lean"] * 0.3), rot(X, -g["lean"] * 0.3),
+                   rot(X, g["lean"] * 0.4), rot(X, g["lean"] * 0.5))
         return out, P - J["pelvis"]
 
     def climb(self, u):
@@ -408,7 +419,7 @@ class Poser:
         for s, tag, ph in ((1, "R", 0.0), (-1, "L", 0.5)):
             z, off = limb(u + ph, c["hand"])
             high = smooth(c["hand"] * k - span * 0.5, c["hand"] * k + span * 0.5, z)
-            out["clavicle" + tag] = rot(Z, s * SHOULDERS) @ rot(Y, -s * (6 + 10 * high))
+            out["clavicle" + tag] = rot(Y, -s * (6 + 10 * high))
             at = Vector((s * (0.30 - 0.04 * high) * k, WALL - 0.07 - off, z))
             self.reach(out, P, s, at, Vector((s, -0.35, -0.8)), hand=self.palm(s, 180, 90, 12), curl=40 - 25 * (off > 0.005))
         return out, P - J["pelvis"]
@@ -456,7 +467,7 @@ class Poser:
             hip = P + Qp @ (self.at("hip", s) - J["pelvis"])
             ank = hip + Vector((s * (0.15 + 0.11 * cos(w)), -0.04 + 0.15 * sin(w), -L * (0.80 + 0.07 * cos(w - 0.2))))
             self.kick(out, s, tag, P, Qp, ank, (0.55 * s, 1, 0.1), -18 - 18 * cos(w), 10)
-            out["clavicle" + tag] = rot(Z, s * SHOULDERS) @ rot(Y, -4 * s)
+            out["clavicle" + tag] = rot(Y, -4 * s)
             sw = sin(u + 0.02 * s)                                # out and in
             palm = Vector((s * (0.36 + 0.15 * sw), 0.40 - 0.05 * sw, WATER - 0.13 - 0.03 * cos(2 * u)))
             self.reach(out, P, s, palm, Vector((0.8 * s, -0.5, -0.6)), hand=self.palm(s, 82, 90 + 24 * cos(u), 24), curl=8)
@@ -483,7 +494,7 @@ class Poser:
             hip = P + Qp @ (self.at("hip", s) - J["pelvis"])
             ank = Vector((s * foot.x, hip.y - foot.y * L, hip.z - 0.05 + foot.z))
             self.kick(out, s, tag, P, Qp, ank, (s * (0.12 + 0.9 * drawn), 0, -1), -52 + 66 * drawn, 45 * drawn)
-            out["clavicle" + tag] = rot(Z, s * SHOULDERS) @ rot(Y, -s * 9 * (1 - pull))
+            out["clavicle" + tag] = rot(Y, -s * 9 * (1 - pull))
             at = Vector((s * hand.x, N.y + hand.y * k, N.z + hand.z))
             self.reach(out, P, s, at, Vector((s, -0.3 - 0.3 * (1 - pull), 0.25 - 0.9 * (1 - pull))),
                        hand=self.palm(s, 86 - 46 * pull, 86 + 24 * smooth(0.02, 0.14, u) * (1 - smooth(0.18, 0.32, u)) - 40 * smooth(0.26, 0.38, u) * (1 - smooth(0.46, 0.60, u)), 4 + 18 * pull), curl=6)
@@ -505,7 +516,7 @@ class Poser:
             hand = through([(0.00, (0.15, 0.49, -0.05)), (0.10, (0.15, 0.53, -0.13)), (0.27, (0.23, 0.33, -0.40)), (0.41, (0.13, -0.02, -0.47)),
                             (0.54, (0.21, -0.36, -0.26)), (0.63, (0.28, -0.42, -0.02)), (0.77, (0.40, -0.08, 0.19)), (0.90, (0.26, 0.33, 0.13))], w)
             over = smooth(0.52, 0.66, w) * (1 - smooth(0.92, 1.0, w))
-            out["clavicle" + tag] = rot(Z, s * SHOULDERS) @ rot(Y, -s * 14 * (0.5 + 0.5 * cos(w - 0.02)))
+            out["clavicle" + tag] = rot(Y, -s * 14 * (0.5 + 0.5 * cos(w - 0.02)))
             at = Vector((s * hand.x, N.y + hand.y * k, N.z + hand.z * k))
             dip = through([(0.00, (76, 0, 0)), (0.27, (14, 0, 0)), (0.41, (-8, 0, 0)), (0.60, (-55, 0, 0)), (0.80, (18, 0, 0))], w).x      # the fingers: ahead at 90, straight down at 0
             self.reach(out, P, s, at, Vector((s * (1 - 0.3 * over), -0.15, 0.45 + 0.75 * over)), hand=self.palm(s, dip, 84, 5), curl=8)
@@ -515,6 +526,16 @@ class Poser:
         return out, P - J["pelvis"]
 
     def clips(self):
+        """Every clip: (name, frames, what poses it), each with every bone it leaves alone at rest, or it would keep
+        whatever the clip before it left there."""
+        still = {b + t: Quaternion() for b in ("clavicle", "toes", "fingers") for t in "RL"}
+        for name, frames, fn in self.each():
+            def posed(u, fn=fn):
+                out, shift = fn(u)
+                return {**still, **out}, shift
+            yield name, frames, posed
+
+    def each(self):
         yield "idle", 8 * FPS, self.idle
         for name, g in GAITS.items():
             yield name, round(g["T"] * self.k * FPS), lambda u, g=g: self.gait(u, g)

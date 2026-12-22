@@ -129,6 +129,19 @@ def box(c, half, r, rot=None):
     return fn, c - ext, c + ext
 
 
+def stuffed(shape, by):
+    """A shape filled out so its flat sides bulge, by up to `by` at their middles. (Nothing here should be quite flat:
+    the thinning folds triangles over on a flat side, where it costs nothing, and they show as dark flecks.)"""
+    fn, lo, hi = shape
+    mid, half = (np.asarray(lo) + hi) / 2, (np.asarray(hi) - lo) / 2
+
+    def out(x, y, z):
+        u = [np.clip(np.abs(v - mid[i]) / half[i], 0, 1) for i, v in enumerate((x, y, z))]
+        two = np.sort(np.stack(np.broadcast_arrays(*[(1 - q * q) for q in u])), axis=0)      # least across the side faced: use the other two
+        return (fn(x, y, z) - by * two[1] * two[2]).astype(np.float32)
+    return out, lo - by, hi + by
+
+
 def clip(shape, keep):
     """A shape kept only where keep(x, y, z) is negative (a half-space, say)."""
     fn, lo, hi = shape
@@ -302,11 +315,11 @@ def joints(h):
     J["spine"] = (0, -0.014, 0.615 * H)
     J["chest"] = (0, -0.022, 0.706 * H)
     J["neck"] = (0, -0.030, 0.822 * H)
-    J["skull"] = (0, 0.004 * hs, H - 0.106 * hs)                     # the middle of the skull: its crown at the height
-    J["head"] = (0, -0.012 * hs, J["skull"][2] - 0.060 * hs)          # where the head turns on the neck
-    J["shoulder"] = (h["shoulders"], -0.022, 0.812 * H)
+    J["skull"] = (0, -0.006 * hs, H - 0.106 * hs)                     # the middle of the skull: its crown at the height
+    J["head"] = (0, -0.020 * hs, J["skull"][2] - 0.060 * hs)          # where the head turns on the neck
+    J["shoulder"] = (h["shoulders"], -0.018, 0.803 * H)               # a little below the neck's foot: shoulders slope
     a, f = 0.186 * H, 0.146 * H
-    out, fwd = math.radians(38), math.radians(5)
+    out, fwd = math.radians(28), math.radians(3)                     # held out only as far as sculpting needs: they mostly hang
     d1 = np.array((math.sin(out), math.sin(fwd), -math.cos(out)))
     d2 = unit(d1 + (0, 0.14, 0))                                     # the elbow a little bent
     J["elbow"] = tuple(np.array(J["shoulder"]) + unit(d1) * a)
@@ -369,13 +382,13 @@ def body(h, J):
     neck = J["neck"]
     for s in (-1, 1):
         q = {n: side(v, s) for n, v in J.items() if n[0] != "_"}
-        c.add(cap(neck + (s * 0.034, -0.006, 0.002), q["shoulder"] + (-s * 0.030, -0.004, 0.012), 0.046 * f ** 0.5, 0.044 * f ** 0.5), 0.05)   # over the shoulder
-        c.add(ell(q["shoulder"] + (-s * 0.004, 0.002, -0.010), (0.048 * f, 0.054 * f, 0.056 * f)), 0.04)              # shoulder
-        c.add(cap(q["shoulder"] + (0, 0, -0.01), q["elbow"], 0.050 * f, 0.044 * f), 0.03)                              # sleeve
-        c.add(ell(mix(q["shoulder"], q["elbow"], 0.40), (0.051 * f, 0.052 * f, 0.080 * f), S.frame(q["elbow"] - q["shoulder"], (0, 1, 0))), 0.04)
-        c.add(cap(q["elbow"], q["wrist"] + unit(q["wrist"] - q["elbow"]) * 0.004, 0.046 * f, 0.040 * f), 0.025)
-        c.add(ell(mix(q["elbow"], q["wrist"], 0.25), (0.049 * f, 0.050 * f, 0.070 * f), S.frame(q["wrist"] - q["elbow"], (0, 1, 0))), 0.03)
-        c.add(cap(q["wrist"] - unit(q["wrist"] - q["elbow"]) * 0.030, q["wrist"] + unit(q["wrist"] - q["elbow"]) * 0.004, 0.043 * f, 0.044 * f), 0.008)  # cuff
+        c.add(cap(neck + (s * 0.026, -0.010, 0.022), q["shoulder"] + (-s * 0.034, -0.002, -0.002), 0.040 * f ** 0.5, 0.042 * f ** 0.5), 0.05)   # sloping from the neck to the shoulder
+        c.add(ell(q["shoulder"] + (-s * 0.010, 0.002, -0.014), (0.046 * f, 0.051 * f, 0.054 * f)), 0.035)             # shoulder
+        # the sleeve: one long taper from the shoulder to the cuff (a bulge halfway down reads as a puffed sleeve)
+        c.add(cap(q["shoulder"] + (-s * 0.004, 0, -0.016), q["elbow"], 0.048 * f, 0.041 * f), 0.03)
+        c.add(cap(q["elbow"], q["wrist"] + unit(q["wrist"] - q["elbow"]) * 0.004, 0.041 * f, 0.036 * f), 0.012)
+        c.add(ell(mix(q["elbow"], q["wrist"], 0.25), (0.041 * f, 0.075 * f, 0.042 * f), S.frame(q["wrist"] - q["elbow"], (0, 1, 0))), 0.02)     # (long the way of the arm: frame's second axis)
+        c.add(cap(q["wrist"] - unit(q["wrist"] - q["elbow"]) * 0.030, q["wrist"] + unit(q["wrist"] - q["elbow"]) * 0.004, 0.038 * f, 0.039 * f), 0.008)  # cuff
         # the armpit: the sleeve meets the side, not a ball on a stick
         c.add(cap(q["shoulder"] + (-s * 0.07, -0.01, -0.08), (s * cw * 0.80, -0.01, 0.700 * H), 0.040 * f, 0.050), 0.05)
     # the collar, standing up round the neck, open at the throat
@@ -392,13 +405,13 @@ def body(h, J):
     pk = k ** 0.6
     back = -(cd + 0.028)
     pc = np.array((0, back - 0.098 * pk, 0.688 * H))
-    tilt = S.turn("X", -5)
+    tilt = S.turn("X", -1)                                           # flat along the back
     c.of = PACK
-    c.add(box(pc, (0.150 * pk, 0.095 * pk, 0.215 * pk), 0.055 * pk, tilt), 0.02)
-    c.add(box(pc + (0, 0.006, 0.232 * pk), (0.152 * pk, 0.104 * pk, 0.040 * pk), 0.034 * pk, tilt), 0.015)               # the lid
-    c.add(box(pc + (0, -0.096 * pk, -0.060 * pk), (0.112 * pk, 0.030 * pk, 0.100 * pk), 0.026 * pk, tilt), 0.012)        # front pocket
+    c.add(stuffed(box(pc, (0.150 * pk, 0.095 * pk, 0.215 * pk), 0.055 * pk, tilt), 0.012), 0.02)
+    c.add(stuffed(box(pc + (0, 0.006, 0.232 * pk), (0.152 * pk, 0.104 * pk, 0.040 * pk), 0.034 * pk, tilt), 0.008), 0.015)               # the lid
+    c.add(stuffed(box(pc + (0, -0.098 * pk, -0.060 * pk), (0.112 * pk, 0.034 * pk, 0.100 * pk), 0.026 * pk, tilt), 0.012), 0.012)        # front pocket
     for s in (-1, 1):
-        c.add(box(pc + (s * 0.150 * pk, -0.006, -0.110 * pk), (0.028 * pk, 0.060 * pk, 0.080 * pk), 0.022 * pk), 0.01)    # side pockets
+        c.add(stuffed(box(pc + (s * 0.150 * pk, -0.006, -0.110 * pk), (0.028 * pk, 0.060 * pk, 0.080 * pk), 0.022 * pk), 0.008), 0.01)    # side pockets
     c.of = KIT
     c.add(cap(pc + (-0.180 * pk, -0.010, -0.262 * pk), pc + (0.180 * pk, -0.010, -0.262 * pk), 0.056 * pk, 0.056 * pk), 0.008, ROLL_OF)   # sleeping pad
     # straps: laid on the jacket where it really is
@@ -587,15 +600,15 @@ def hand(h, J, s):
     c.add(ell(A(0.026, 0.034, 0.008), np.array((0.015, 0.028, 0.013)) * k, F), 0.016)     # heel of the thumb
     for i, (a, ln) in enumerate(((0.027, 0.95), (0.009, 1.04), (-0.009, 0.98), (-0.026, 0.80))):
         p = A(a, 0.084, -0.002)
-        ang = math.radians(12 + 5 * i)
+        ang = math.radians(9 + 4 * i)
         r = 0.0092 - 0.0006 * i
         pts = [p]
-        for seg, bend in ((0.040, 20), (0.026, 28), (0.020, 18)):
+        for seg, bend in ((0.040, 17), (0.026, 20), (0.020, 14)):
             pts.append(pts[-1] + F @ np.array((a * 0.08, math.cos(ang), math.sin(ang))) * seg * ln * k)
             ang += math.radians(bend)
         for q0, q1, r0, r1 in zip(pts, pts[1:], (r, r * 0.92, r * 0.84), (r * 0.94, r * 0.86, r * 0.74)):
             c.add(cap(q0, q1, r0 * k, r1 * k), 0.004)
-    t = [A(0.028, 0.018, 0.010), A(0.050, 0.044, 0.018), A(0.060, 0.070, 0.024), A(0.061, 0.090, 0.028)]
+    t = [A(0.026, 0.018, 0.010), A(0.040, 0.044, 0.020), A(0.044, 0.068, 0.028), A(0.041, 0.087, 0.034)]    # the thumb lies by the first finger
     for q0, q1, r0, r1 in zip(t, t[1:], (0.0128, 0.0112, 0.0098), (0.0115, 0.0100, 0.0082)):
         c.add(cap(q0, q1, r0 * k, r1 * k), 0.008)
     return c, F
@@ -922,6 +935,13 @@ def CLAV(h):                     # noqa: N802  where the right collarbone starts
     return np.array((0.024, -0.016, 0.806 * h["H"]))
 
 
+def hang_out(h, J):
+    """How far out from the side the arms must hang to lie along the body, not in it: degrees, no less than 5."""
+    sh, H = J["shoulder"], h["H"]
+    past = lambda half, arm, z: math.degrees(math.atan2(half + arm * h["limb"] - sh[0], sh[2] - z * H))  # noqa: E731
+    return max(5.0, past(h["waist"][0], 0.045, 0.618), past(h["seat"][0], 0.055, 0.528))
+
+
 def weigh(h, J, name, P, names):
     """How much each bone moves each point of the head, a hand or a boot (or a hat, or the eyes): (n, bones)."""
     W = np.zeros((len(P), len(names)))
@@ -1052,7 +1072,7 @@ def build(hid, tint=None):
     hats_ = {}
     for style, (hP, hF, hN, hC, hT, hB, _) in hs.items():
         hats_[style] = skinned("hat_" + style, hP, hF, hN, hC, hT, hB, weigh(h, J, "hat", hP, names), names, rig, tinted(hC, hT, hB, tint))
-    poser = MV.Poser({k: v for k, v in J.items() if k[0] != "_"}, CLAV(h), h["H"])
+    poser = MV.Poser({k: v for k, v in J.items() if k[0] != "_"}, CLAV(h), h["H"], hang_out(h, J))
     lengths = BM.animate(rig, poser)
     J["_k"] = poser.k
     print(f"{hid}: {len(F)} triangles, hats {', '.join(f'{k} {len(v.data.polygons)}' for k, v in hats_.items())}; {P[:, 2].max():.2f} m tall")
@@ -1099,7 +1119,7 @@ def moves(hid):
     J, _ = joints(h)
     J["_frames"] = {"hand" + t: hand(h, J, s)[1] for s, t in ((1, "R"), (-1, "L"))}
     rig = MV.rig("hiker_" + hid, *(skeleton(h, J)[i] for i in (2, 0, 1)))
-    poser = MV.Poser({k: v for k, v in J.items() if k[0] != "_"}, CLAV(h), h["H"])
+    poser = MV.Poser({k: v for k, v in J.items() if k[0] != "_"}, CLAV(h), h["H"], hang_out(h, J))
     lengths = BM.animate(rig, poser)
     tmp = os.path.join(bpy.app.tempdir, f"moves_{hid}.glb")
     bpy.ops.export_scene.gltf(filepath=tmp, export_format="GLB", export_yup=True, export_animations=True, export_animation_mode="ACTIONS",
