@@ -31,6 +31,15 @@ for (const [name, s] of Object.entries(SOUNDS)) {
     }
   }
 }
+// the breath of a fire is steady: when all of it flutters at once it sounds like wind on a microphone
+for (const name of ['flames', 'roar']) {
+  const x = render(name)[0].channels[0], w = RATE / 20, e = [];
+  let l = 0, h = 0, s = 0;
+  for (let i = 0; i < x.length; i++) { l += 0.055 * (x[i] - l); h += 0.011 * (l - h); s += (l - h) ** 2; if (i % w === w - 1) { e.push(10 * Math.log10(s / w)); s = 0; } }      // (about 80 to 400 Hz, 20 times a second)
+  const mid = e.reduce((a, b) => a + b) / e.length, swing = Math.sqrt(e.reduce((a, b) => a + (b - mid) ** 2, 0) / e.length);
+  console.log(`${name}: its lows swing by ${swing.toFixed(1)} dB`);
+  assert(swing < 2.2, `${name}: flutters like wind`);
+}
 const again = render('crackle')[3].channels[0], once = render('crackle')[3].channels[0];
 assert.deepEqual(again, once);
 console.log(`${Object.keys(SOUNDS).length} sounds are in order`);

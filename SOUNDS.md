@@ -215,7 +215,7 @@ priorities count only within this group. Wildlife should go quiet in heavy rain 
 - **Snow falling and fog:** the island just gets quieter, with the wind turned down.
 - **Flying, viewpoints and the Look test panel:** testing tools, not part of the game.
 - **Bigfoot's voice:** he has none. The far-off light in the sky is silent too: it's kilometers away.
-- **Music:** not a sound effect, so not listed here.
+- **Music:** not a sound effect, so not listed here. (The title screen's fire, heard once the theme song has ended, is FIR-01 to FIR-03 again.)
 
 ## Decided
 

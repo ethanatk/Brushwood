@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brushwood - campfire sounds</title>
+<style>
+  @font-face { font-family: Patua; src: url(fonts/patua-one.woff2); }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #1d2a3a; color: #f0e6cf; font: 16px/1.45 system-ui, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 28px 16px 60px; }
+  h1, h2 { font-family: Patua, Georgia, serif; font-weight: 400; margin: 0; }
+  h1 { font-size: 32px; } h2 { font-size: 21px; color: #f3b562; }
+  p { max-width: 65ch; margin: 8px 0; color: #cfc6b2; }
+  .bar { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; padding: 12px 0; background: #1d2a3a; }
+  label { display: flex; gap: 8px; align-items: center; }
+  .card { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; justify-content: space-between; padding: 14px 16px; margin-top: 10px; background: #27384c; border-radius: 8px; }
+  .card > div:first-child { flex: 1 1 300px; } .card p { margin: 2px 0 0; }
+  .plays { display: flex; gap: 8px; }
+  button { min-width: 104px; padding: 11px 14px; border: 0; border-radius: 6px; background: #f0e6cf; color: #1d2a3a; font: inherit; cursor: pointer; }
+  button:disabled { opacity: 0.45; cursor: default; }
+  button[aria-pressed=true] { background: #f3b562; }
+  :focus-visible { outline: 3px solid #f3b562; outline-offset: 2px; }
+  input { accent-color: #f3b562; } a { color: #f3b562; } small { color: #b9b19e; }
+</style>
+</head>
+<body>
+<!-- The campfire as it was beside new versions of it (fire/versions.js), to choose one by ear. Chosen: 2 when small, 1 when big. -->
+<main>
+  <h1>Campfire sounds</h1>
+  <p>Switch between them while one plays: the next takes over at once. All are set to about the same loudness, so you’re comparing the sound and not the volume. Small is a low fire of sticks, big is one fed with logs.</p>
+  <div class="bar">
+    <label>Volume <input id="vol" type="range" min="0" max="100" value="70"></label>
+    <label><input id="pops" type="checkbox" checked> Loud crackles</label>
+    <button id="stop">Stop</button>
+    <span id="state" role="status"></span>
+  </div>
+  <div id="list"></div>
+  <p><small>Version 4 is cut from <a href="https://commons.wikimedia.org/wiki/File:WWS_Fireoftheforge.ogg">Fire of the forge</a> by Work With Sounds / La Fonderie, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, filtered and looped.</small></p>
+</main>
+<script type="module">
+  import { VERSIONS, mix, RATE } from './fire/versions.js';
+  const $ = (id) => document.getElementById(id), make = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+  const ctx = new AudioContext(), out = new GainNode(ctx), LOUD = 0.03, ready = {}, buttons = {};
+  // the sharpest snaps are held down as they are in the game (engine.js)
+  const limit = window.limit = new DynamicsCompressorNode(ctx, { threshold: -5, knee: 4, ratio: 16, attack: 0.003, release: 0.2 });
+  out.connect(limit).connect(ctx.destination);
+  const volume = () => { out.gain.value = 1.5 * ($('vol').value / 100) ** 2; };
+  volume(); $('vol').oninput = volume;
+  let on = null;                    // what's playing: { key, all, pops, src }
+  const began = ctx.currentTime;
+
+  function stop() {
+    if (!on) return;
+    on.all.gain.setTargetAtTime(0, ctx.currentTime, 0.04);
+    for (const s of on.src) s.stop(ctx.currentTime + 0.4);
+    buttons[on.key].setAttribute('aria-pressed', false);
+    on = null;
+  }
+  async function play(key) {
+    await ctx.resume();
+    const again = on?.key === key;
+    stop();
+    if (again) return;
+    const { flames, crackles, gain } = ready[key], all = new GainNode(ctx, { gain: 0 }), pops = new GainNode(ctx, { gain: $('pops').checked ? 1 : 0 });
+    const src = [flames, crackles].map((b) => new AudioBufferSourceNode(ctx, { buffer: b, loop: true }));
+    src[0].connect(all); src[1].connect(pops).connect(all); all.connect(out);
+    const at = ctx.currentTime + 0.02;
+    for (const s of src) s.start(at, (at - began) % flames.duration);
+    all.gain.setTargetAtTime(gain, at, 0.04);
+    on = { key, all, pops, src };
+    buttons[key].setAttribute('aria-pressed', true);
+  }
+  $('stop').onclick = stop;
+  $('pops').onchange = (e) => on?.pops.gain.setTargetAtTime(e.target.checked ? 1 : 0, ctx.currentTime, 0.04);
+
+  /** How loud it seems, about: the ear makes little of the lowest notes and more of the high ones. */
+  function heard(x) {
+    const a = 1 - Math.exp((-2 * Math.PI * 100) / RATE), b = 1 - Math.exp((-2 * Math.PI * 1500) / RATE);
+    let l = 0, h = 0, s = 0;
+    for (const v of x) { l += a * (v - l); const u = v - l; h += b * (u - h); s += (u + 0.58 * (u - h)) ** 2; }
+    return Math.sqrt(s / x.length);
+  }
+  const buffer = (x) => { const b = new AudioBuffer({ length: x.length, numberOfChannels: 1, sampleRate: RATE }); b.copyToChannel(x, 0); return b; };
+
+  for (const v of VERSIONS) {
+    const plays = ['small', 'big'].map((size) => {
+      const key = `${v.id}-${size}`, b = buttons[key] = make('button', { textContent: size === 'big' ? 'Big fire' : 'Small fire', disabled: true, ariaLabel: `${v.name}: ${size} fire`, onclick: () => play(key) });
+      b.setAttribute('aria-pressed', false);
+      return b;
+    });
+    $('list').append(make('section', { className: 'card' }, make('div', {}, make('h2', { textContent: v.name }), make('p', { textContent: v.about })), make('div', { className: 'plays' }, ...plays)));
+  }
+  let bad = 0, n = 0;
+  for (const v of VERSIONS) for (const size of ['small', 'big']) {
+    $('state').textContent = `Making the sounds: ${++n} of ${VERSIONS.length * 2}`;
+    await new Promise((r) => setTimeout(r));
+    try {
+      const { flames, crackles } = await mix(v, size === 'big'), sum = flames.map((x, i) => x + crackles[i]);
+      ready[`${v.id}-${size}`] = { flames: buffer(flames), crackles: buffer(crackles), gain: LOUD / heard(sum) };
+      buttons[`${v.id}-${size}`].disabled = false;
+    } catch (e) { console.error(e); bad++; }
+  }
+  $('state').textContent = bad ? `${bad} couldn’t be made` : 'Ready';
+</script>
+</body>
+</html>

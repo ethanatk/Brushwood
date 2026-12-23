@@ -7,7 +7,7 @@
 //   - noise, shaped by filters, its loudness and brightness wandering the way the real thing's does
 //   - thousands of tiny separate events: raindrops, sparks, bubbles. A bubble rings like a bell at a pitch set by
 //     its size and dies away at a rate set by it too (van den Doel, "Physically based models for liquid sounds"),
-//     which is what makes a stream sound wet rather than like static. The flames follow Farnell's "Designing Sound".
+//     which is what makes a stream sound wet rather than like static.
 //
 // A loop has no seam: noise is made a little too long and its end faded into its beginning, everything that wanders
 // does so a whole number of times a loop, and events near the end ring on round into the start.
@@ -123,21 +123,28 @@ function burble(o, secs, r, rate, lo, hi, spots = 9) {
 function shower(secs, r, rate, each) { for (let k = 0, n = secs * rate; k < n; k++) each(Math.floor(r() * len(secs)), near(r)); }
 
 // ---------------------------------------------------------------- fire
-function flames(secs, r, { low, floor, mid, slow, fast, hiss, fizz }) {
-  // (many parts: with few, the flapping falls into a beat, and the fire chugs like an engine)
-  const flap = wander(secs, r, slow, fast, 24), breath = wander(secs, r, 0.2, 1.4), lick = wander(secs, r, 1, 7), n = len(secs);
-  return loop(secs, (m) => {
-    // the body of the fire: air tumbling through it, so low you half feel it
-    const o = mul(filt(filt(white(m, r), 'lp', low), 'hp', floor), (i) => 5 * Math.max(0.2, 0.72 + 0.27 * flap(i)) * (1 + 0.25 * breath(i)));
-    for (let i = 0; i < m; i++) o[i] = Math.tanh(o[i] * 1.6);           // flames snap taut as they flap
-    // the breath of it above that, and gas hissing out of the wood now and then
-    add(o, mul(filt(pink(m, r), 'bp', mid, 0.5), (i) => Math.max(0, 0.55 + 0.35 * flap(i + 900)) ** 1.5 * (1 + 0.3 * breath(i))), 1.1);
-    add(o, mul(filt(filt(white(m, r), 'hp', 2600), 'lp', 8500), (i) => Math.max(0, 0.35 + 0.5 * lick(i)) ** 3), hiss);
-    const bits = new Float32Array(n);
-    for (let k = 0; k < fizz * secs; k++) tap(bits, r() * n, r, between(r, 0.0004, 0.0016), 0.35 * near(r), 11000, 1800);
-    for (let i = 0; i < m; i++) o[i] += bits[i % n];
-    return o;
-  });
+/** The breath of a fire: air drawn through it, nearly steady, swelling a little every few seconds. lo, hi: Hz. body: how much depth there is under it.
+ *  (Let nothing quick move all of it at once: a flutter that takes the lows and the hiss along together is what wind does to a microphone.) */
+function breath(secs, m, r, { lo, hi, body = 0, hiss = 0.04, swell = 0.12 }) {
+  const slow = wander(secs, r, 0.09, 0.5), other = wander(secs, r, 0.09, 0.6);
+  const o = mul(filt(filt(filt(pink(m, r), 'hp', lo), 'hp', lo), 'lp', hi), (i) => 1 + swell * slow(i));
+  if (body) add(o, filt(filt(white(m, r), 'lp', 230), 'hp', 80), body);
+  return add(o, mul(filt(filt(white(m, r), 'hp', 3000), 'lp', 9000), (i) => 1 + 1.5 * swell * other(i)), hiss);
+}
+/** Tiny ticks as the wood dries and splits, most of them faint: what moves in a real fire is these. rate: a second at most; flurry: how much they come and go, 0..1. */
+function ticks(secs, r, rate, loud, flurry) {
+  const o = new Float32Array(len(secs)), busy = wander(secs, r, 0.2, 2.5);
+  for (let k = 0; k < rate * secs; k++) {
+    const at = Math.floor(r() * o.length);
+    if (r() < flurry * (0.5 - 0.5 * Math.max(-1, Math.min(1, busy(at))))) continue;
+    tap(o, at, r, between(r, 0.0003, 0.0016), loud * near(r), 12000, pitch(r, 700, 3500));
+  }
+  return o;
+}
+/** A fire burning. air: how much of its breath is heard under the ticks. */
+function flames(secs, r, { air, rate, loud, flurry, ...how }) {
+  const o = loop(secs, (m) => breath(secs, m, r, how));
+  return add(mul(o, () => air), ticks(secs, r, rate, loud, flurry));
 }
 
 /** One crackle or pop: wood splitting as the steam in it bursts out, and splinters following. */
@@ -579,8 +586,8 @@ function rush(r) {
 const L = (id, label, make, rms = 0.1) => ({ id, label, loop: true, n: 1, rms, make: (r) => { const o = make(r); return Array.isArray(o) ? o : [o]; } });
 const H = (id, label, n, make, peak = 0.85) => ({ id, label, loop: false, n, peak, make });
 export const SOUNDS = {
-  flames: L('FIR-01', 'Flames, small fire', (r) => flames(11, r, { low: 260, floor: 95, mid: 620, slow: 0.8, fast: 13, hiss: 0.12, fizz: 30 })),
-  roar: L('FIR-02', 'Flames, big fire', (r) => flames(13, r, { low: 150, floor: 45, mid: 380, slow: 0.5, fast: 10, hiss: 0.12, fizz: 45 }), 0.13),
+  flames: L('FIR-01', 'Flames, small fire', (r) => flames(19, r, { air: 0.16, lo: 220, hi: 1000, hiss: 0.03, rate: 70, loud: 2.8, flurry: 0.95 }), 0.025),
+  roar: L('FIR-02', 'Flames, big fire', (r) => flames(13, r, { air: 1, lo: 110, hi: 700, body: 0.35, rate: 70, loud: 3.2, flurry: 0.6 }), 0.06),
   crackle: H('FIR-03', 'Crackles and pops', 15, crackle),
   flare: H('FIR-08', 'Flare-up', 3, flare),
   dying: H('FIR-10', 'Dying out', 2, dying, 0.6),

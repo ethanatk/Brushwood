@@ -17,8 +17,8 @@ const FIRES = 3;                        // so many at once, the nearest
 const SHORE_FAR = 95, SHORE_SPOTS = 5;  // how near the shore single waves are heard, and at how many spots along it
 
 // how loud each thing is at its loudest (a campfire at arm's length, a wide river at its bank…)
-const MIX = {
-  flames: 0.62, roar: 0.85, crackle: 0.5, flare: 0.6, dying: 0.4, coals: 0.55, sizzle: 0.5,
+export const MIX = {
+  flames: 1.05, roar: 0.9, crackle: 0.9, flare: 0.6, dying: 0.4, coals: 0.55, sizzle: 0.5,
   surf: 0.75, breaker: 0.95, swash: 0.55, slam: 0.85, stream: 0.55, river: 0.6, rapids: 0.62, falls: 0.8, cataract: 0.75,
   breeze: 0.5, gale: 0.58, firs: 0.6, howl: 0.3, grass: 0.4, rain: 0.42, leaves: 0.45, downpour: 0.5, onWater: 0.4, canvas: 0.3,
 };
@@ -142,8 +142,10 @@ export class Soundscape {
       const dx = l.x - this.x, dz = l.z - this.z, d = Math.hypot(dx, dz, l.base.y - this.y);
       const g = (2.2 / Math.sqrt(d * d + 2)) * (1 - smooth(FIRE_FAR * 0.55, FIRE_FAR, d)), how = this.toEar(dx, dz, d, 0.8), s = l.size;
       const play = (n, v) => { this.level[n] = v * g; f.loops[n].set(v * g * MIX[n], how); };
-      play('flames', smooth(0, 0.4, s) * (1 - 0.45 * smooth(0.7, 1.1, s)) * l.flick);
-      play('roar', smooth(0.5, 1.15, s) * l.flick);
+      // (not by its flicker: a loudness that flutters sounds like wind on a microphone)
+      const up = 1 + 0.25 * (l.flare ?? 0);
+      play('flames', smooth(0, 0.4, s) * (1 - 0.25 * smooth(0.7, 1.1, s)) * up);
+      play('roar', smooth(0.5, 1.15, s) * up);
       play('coals', l.fire.lit ? 0 : smooth(0.03, 0.5, l.heat));
       play('sizzle', rain * Math.min(0.5 * l.heat + 0.5 * s, 1));
 
