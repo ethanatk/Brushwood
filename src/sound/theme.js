@@ -1,4 +1,4 @@
-// The theme song, on the title screen: it plays once, and as its last notes die away the campfire under the menu is heard
+// The theme song, on the title screen: it plays once, and under its soft outro the campfire below the menu is heard
 // (the same flames and crackles as the island's fires) and burns on alone. Stepping onto the island fades out whichever is playing.
 // It plays through the sound engine, so the Sound and Volume options, and a hidden tab, quiet it like everything else.
 // How the song is made: tools/music/theme.py.
@@ -8,7 +8,7 @@ const SONG = 'assets/music/theme.mp3';
 const LEVEL = 0.6;              // so its loudest moments stay just under the engine's limiter
 const FADE = 6;                 // s, on the way in
 const LAST = 1;                 // s: the song is silent by this long before its end, and is stopped there (the file's very end has a click in it)
-const FIRE_IN = 15, FIRE_UP = 4;     // s before the song's end: the fire begins to be heard, and is all there. The last note is struck 9 s before the end
+const FIRE_IN = 31, FIRE_UP = 23;    // s before the song's end: the fire begins to be heard, as the orchestra falls away, and is all there, under the whole of the soft outro
 const FIRE_OUT = 3;             // s, on the way in
 const FIRE = 0.5;               // how loud the fire is, beside sitting right at one on the island: quieter than the song, whose last note rings out over it
 const CRACKLES = 3.5;           // a second, about
@@ -59,7 +59,7 @@ export class Theme {
     if (c.state === 'running') this.audio.play().catch(() => {}); else this.audio.pause();
   }
 
-  /** The fire comes up under the end of the song, and stays. */
+  /** The fire comes up under the song's outro, and stays. */
   tick() {
     if (!this.over) {
       const left = this.sung ? 0 : this.audio.duration - this.audio.currentTime;       // (not a number until the song has been looked at)
