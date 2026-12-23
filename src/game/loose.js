@@ -64,6 +64,9 @@ export class Loose {
     return true;
   }
 
+  /** Lay one down as the ground is where it's been put. */
+  settle(d) { Object.assign(d, lie(this.island, d.x, d.z, d.rot)); }
+
   dry(x, z) { const s = this.island.sample(x, z); return s.h > 0.15 && s.water.depth < 0.05; }
 
   // ------------------------------------------------------------ the host answers

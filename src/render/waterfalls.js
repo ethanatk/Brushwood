@@ -327,7 +327,7 @@ export class Waterfalls {
     const id = f / FALL, W = hw * 0.97, N = Math.min(Math.max(Math.round(2 * W / 0.28), 9), 33), BEFORE = 4;
     const wave = (u, k) => Math.sin(u * 5.1 + id * 1.7 + k) * 0.6 + Math.sin(u * 11.3 + id * 2.9 + k * 2.3) * 0.4;
 
-    const spread = (fallen) => 1 + 0.26 * Math.min(fallen / 14, 3);      // it widens as it falls
+    const spread = (fallen) => 1 + 0.26 * Math.min(fallen / 14, 3) * Math.min(1, 2.5 / hw);      // it widens as it falls: by meters, however wide it is
     /** The rock at a spot: the highest within a hand's breadth or two, so no rib of it cuts through the sheet. */
     const rockAt = (s, c) => {
       let h = -1e9;
@@ -355,6 +355,9 @@ export class Waterfalls {
         hit *= 1 - 1.6 * dt;
         p = spot(s, widen(lipL - y));
         const rock = rockAt(s, widen(lipL - y));
+        // (one that comes down on the bank beside the pool ends there, and doesn't run on over the grass)
+        if (y < rock && F[f + 11] > 0 && y < end + 0.3 * (lipL - end) && Math.hypot(p[0] - F[f + 9], p[1] - F[f + 10]) > F[f + 11] - 0.5 &&
+          (p[0] - F[f]) * ux + (p[1] - F[f + 1]) * uz > F[f + 17] - 1) { out.push([p[0], rock, p[1], tau, lipL - y, 1]); break; }
         if (y <= end + 0.02) { out.push([p[0], end + 0.02, p[1], tau, lipL - end, hit]); break; }
         if (y < rock) {
           // on the rock: it runs down it, losing to it some of the speed it fell with

@@ -83,13 +83,16 @@ export class Waters {
     const S = this.sums;
     for (let o = 0; o < segs.length; o += SEG) {
       const ax = segs[o] - x, az = segs[o + 1] - z;
-      if (ax > 260 || ax < -260 || az > 260 || az < -260 || segs[o + 11] >= 0) continue;   // (a waterfall is heard as one)
+      if (ax > 260 || ax < -260 || az > 260 || az < -260 || segs[o + 11] >= 0 || segs[o + 2] < 0.05) continue;   // (a waterfall is heard as one, and out in the sea it's only the sea)
       const ex = segs[o + 4] - segs[o], ez = segs[o + 5] - segs[o + 1], l2 = ex * ex + ez * ez || 1;
       const t = Math.min(Math.max(-(ax * ex + az * ez) / l2, 0), 1), dx = ax + ex * t, dz = az + ez * t, dy = segs[o + 2] - y + 1;
-      const d2 = dx * dx + dy * dy + dz * dz, d = Math.sqrt(d2), v = segs[o + 9], w = segs[o + 3] + segs[o + 7];
-      const p = (smooth(0.18, 1.3, v) * Math.sqrt(l2) * Math.min(w / 4, 2.5) * Math.exp(-d / 60)) / (d2 + 6);
+      const v = segs[o + 9], w = segs[o + 3] + segs[o + 7], white = segs[o + 16];
+      // from the near side of a big one, not the middle of it
+      const flat = Math.max(Math.sqrt(dx * dx + dz * dz) - Math.max(w / 2 - 4, 0) * 0.85, 0), d2 = flat * flat + dy * dy, d = Math.sqrt(d2);
+      // a deep slow reach is all but silent; it's white water that is loud, and the more of it there is the further it carries
+      const p = (smooth(0.18, 1.3, v) * (1 + 0.8 * white * smooth(8, 30, w)) * Math.sqrt(l2) * Math.min(w / 4, 2.5) * Math.exp(-d / (60 + 50 * white * smooth(8, 30, w)))) / (d2 + 6);
       if (p < 1e-7) continue;
-      const fast = smooth(1.5, 2.2, v), wide = smooth(3.4, 6.5, w);
+      const fast = smooth(0.2, 0.65, white), wide = smooth(3.4, 6.5, w);
       if (fast > 0) S.rapids.add(p * fast * (0.6 + 0.6 * wide), dx, dz, d);
       if (fast < 1) { S.river.add(p * (1 - fast) * wide, dx, dz, d); S.stream.add(p * (1 - fast) * (1 - wide), dx, dz, d); }
     }

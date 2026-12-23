@@ -4,20 +4,23 @@
 // as big as everything upstream of it. So, as in the RPG's hydro.js, the water is planned first:
 //
 //  1. The land is sampled on a coarse grid (GRID m) over the whole island.
-//  2. Priority flood from the sea inward: every node learns which neighbour it drains to, and where
+//  2. The larger rivers are laid out, with their valleys, and the land shaped to them (valleys.js).
+//  3. Priority flood from the sea inward: every node learns which neighbour it drains to, and where
 //     the land holds a hollow the water fills it to the level it spills over (the filled height).
-//  3. Rain is counted downhill (each node passes its own and everything upstream to its receiver).
-//     Where enough has gathered there is a channel. Width and depth follow the catchment's size.
-//  4. Hollows deep and broad enough are lakes, at their spill level. Small ones are filled in the land.
-//  5. Channels become smoothed lines, kept in a spatial index; `at(x, z, h)` cuts the bed and banks
+//  4. Rain is counted downhill (each node passes its own and everything upstream to its receiver).
+//     Where enough has gathered there is a channel. Width, depth and speed follow from the catchment and the slope.
+//  5. Hollows deep and broad enough are lakes, at their spill level. Small ones are filled in the land.
+//  6. Channels become smoothed lines, kept in a spatial index; `at(x, z, h)` cuts the bed and banks
 //     into the ground there and says what water lies at that spot.
 //
 // Deterministic: the same seed gives the same plan on every machine. The plan is plain typed arrays,
 // so a worker can make it once and hand it to the page.
 import { smooth } from './noise.js';
+import { layRocks, ROCK, roundRock } from './rapids.js';
+import { createValley, discharge, flood, flowOf, gather, measure, nearestOn, planStems, spline, valleyReach, valleySegs, VSEG, wave, waveLength, whiteOf, widthOf } from './valleys.js';
 
 export const GRID = 24;                // m between nodes of the routing grid
-export const SEG = 14;                 // floats per channel segment
+export const SEG = 22;                 // floats per channel segment
 export const FALL = 18;                // floats per waterfall
 const CELL = 64;                       // m: cells of the channel index
 const MIN_AREA = 0.22e6;               // m² of catchment where a stream begins
@@ -28,39 +31,46 @@ const RIM = 17;                        // heights kept along each grid edge of a
 const BRIM = 9;                        // m: how far in from its outline a lake may still need a stream's banks to hold it
 const FREEBOARD = 0.35;                // m: how far a lake's rim stands above its water, at the least
 
-/** Plan the water over a square (x0, z0, n nodes a side, GRID apart), from the bare land's heights. */
-export function planRivers(height, x0, z0, n) {
-  const N = n, NN = N * N;
+/** Plan the water over a square (x0, z0, n nodes a side, GRID apart), from the bare land's heights. made: the island's own { noise, hash }. */
+export function planRivers(bare, x0, z0, n, made) {
+  const N = n, NN = N * N, span = (N - 1) * GRID, C = Math.ceil(span / CELL);
   const H = new Float32Array(NN);
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) H[j * N + i] = height(x0 + i * GRID, z0 + j * GRID);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) H[j * N + i] = bare(x0 + i * GRID, z0 + j * GRID);
 
-  // ---- 2. priority flood from the sea (and the square's edge) inward
-  const F = new Float32Array(NN), rcv = new Int32Array(NN).fill(-1), order = new Int32Array(NN);
-  const done = new Uint8Array(NN);
-  const heap = new MinHeap(NN);
-  for (let k = 0; k < NN; k++) {
-    const i = k % N, j = (k / N) | 0;
-    if (H[k] < 0 || i === 0 || j === 0 || i === N - 1 || j === N - 1) { F[k] = Math.min(H[k], 0); done[k] = 1; heap.push(k, F[k]); }
+  // ---- 2. the larger rivers and their valleys: from here on `height` is the land as they have shaped it
+  const T = planStems(H, N, GRID, x0, z0, made, bare), valleys = valleySegs(T.stems);
+  const at0 = indexed(valleys.length / VSEG, (s) => {
+    const o = s * VSEG;
+    return [valleys[o], valleys[o + 1], valleys[o + 6], valleys[o + 7], valleyReach(Math.max(valleys[o + 3], valleys[o + 9]))];
+  }, x0, z0, C);
+  const worn = { x0, z0, n: N, cells: C, sunk: T.sunk, valleys, vStart: at0.start, vItems: at0.items };
+  const shaped = landQuery(worn, made), height = (x, z) => shaped(x, z, bare(x, z));
+  for (let k = 0; k < NN; k++) if (H[k] >= 0) H[k] = shaped(x0 + (k % N) * GRID, z0 + ((k / N) | 0) * GRID, H[k]);
+  // (a lake that a river runs out of or into keeps its rim, however close by a valley runs: raiseRims sees to it that the land does too.
+  // Any other, if a valley has cut into its rim, has drained down to there)
+  const fed = new Set();
+  for (const s of T.stems) for (const k of [s.nodes[s.nodes.first], s.nodes[s.nodes.last]]) if (!Number.isNaN(T.lakes[k])) fed.add(T.lakes[k]);
+  for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++) {
+    const k = j * N + i;
+    if (!Number.isNaN(T.lakes[k])) continue;
+    for (const q of [k - 1, k + 1, k - N, k + N, k - N - 1, k - N + 1, k + N - 1, k + N + 1]) if (T.lakes[q] + 0.3 > H[k] && fed.has(T.lakes[q])) H[k] = T.lakes[q] + 0.3;
   }
-  let nOrder = 0;
+  // the grid's nodes along each of them drain on down it: which (-1: none), and which of its nodes
+  const stemOf = new Int32Array(NN).fill(-1), nodeOf = new Int32Array(NN), next = new Int32Array(NN).fill(-1);
+  T.stems.forEach((s, id) => s.nodes.forEach((k, q) => {
+    if (q === s.nodes.length - 1 && s.end !== 'lake') return;                // (the sea's, or the river's that it joins)
+    if (stemOf[k] >= 0 || q < s.nodes.first || q > s.nodes.last) return;
+    stemOf[k] = id; nodeOf[k] = q; H[k] = s.L[s.at[q]];
+    if (q < s.nodes.last) next[k] = s.nodes[q + 1];
+  }));
+  // (and so does whatever else had a stream's worth of water: the valleys were laid out for it to come this way)
+  for (let k = 0; k < NN; k++) if (next[k] < 0 && H[k] >= 0 && T.area[k] >= MIN_AREA && Number.isNaN(T.lakes[k])) next[k] = T.flood.rcv[k];
+
+  // ---- 3. priority flood from the sea (and the square's edge) inward
   const DI = [1, -1, 0, 0, 1, -1, 1, -1], DJ = [0, 0, 1, -1, 1, 1, -1, -1];
-  while (heap.size) {
-    const c = heap.pop();
-    order[nOrder++] = c;
-    const ci = c % N, cj = (c / N) | 0;
-    for (let d = 0; d < 8; d++) {
-      const i = ci + DI[d], j = cj + DJ[d];
-      if (i < 0 || j < 0 || i >= N || j >= N) continue;
-      const k = j * N + i;
-      if (done[k]) continue;
-      done[k] = 1;
-      F[k] = Math.max(H[k], F[c]);
-      rcv[k] = c;
-      heap.push(k, F[k]);
-    }
-  }
+  const drains = flood(H, N, next), { F, rcv } = drains;
 
-  // ---- 4. hollows: group the filled nodes, keep the big deep ones as lakes, fill the rest
+  // ---- 5. hollows: group the filled nodes, keep the big deep ones as lakes, fill the rest
   const lakeId = new Int32Array(NN).fill(-1);
   const lakes = [];                   // { level, nodes, deepest }
   for (let k = 0; k < NN; k++) {
@@ -87,8 +97,14 @@ export function planRivers(height, x0, z0, n) {
   const lakeLevel = new Float32Array(NN).fill(NaN);   // the water's level over a kept lake
   const fill = new Float32Array(NN);                  // how far the land is raised to fill a small hollow
   let kept = 0;
+  // (one that a river runs by, or through, well below it has long since drained and silted up)
+  const gone = new Set();
+  for (const s of T.stems) for (let i = s.head === 'lake' ? s.rim + 1 : 0; i < s.n; i += 2) {
+    const r = Math.ceil((0.5 * widthOf(s.a[i]) + 14) / GRID), ci = Math.floor((s.x[i] - x0) / GRID), cj = Math.floor((s.z[i] - z0) / GRID);
+    for (let j = cj - r + 1; j <= cj + r; j++) for (let q = ci - r + 1; q <= ci + r; q++) { const L = lakes[lakeId[j * N + q]]; if (L && L.level > s.L[i] + 0.6 && !(s.head === 'lake' && Math.abs(L.level - s.L[0]) < 0.1)) gone.add(L); }
+  }
   for (const L of lakes) {
-    const keep = L.deepest >= LAKE_DEPTH && L.members.length >= LAKE_NODES;
+    const keep = !gone.has(L) && L.deepest >= LAKE_DEPTH && L.members.length >= LAKE_NODES;
     if (keep) kept++;
     for (const c of L.members) { if (keep) lakeLevel[c] = L.level; else fill[c] = F[c] - H[c] + 0.05; }
   }
@@ -122,38 +138,33 @@ export function planRivers(height, x0, z0, n) {
   }
   const lakeCellAt = (x, z) => lakeCell[Math.floor((z - z0) / GRID) * N + Math.floor((x - x0) / GRID)];
 
-  // ---- 3. rain counted downhill: area drained through each node (m²)
-  const area = new Float32Array(NN);
-  for (let o = nOrder - 1; o >= 0; o--) {
-    const c = order[o];
-    if (H[c] < 0) continue;
-    area[c] += GRID * GRID;
-    if (rcv[c] >= 0) area[rcv[c]] += area[c];
-  }
+  // ---- 4. rain counted downhill: area drained through each node (m²)
+  const area = gather(H, drains, GRID * GRID);
+  for (const s of T.stems) measure(s, (k) => area[k]);
 
-  // ---- 5. channels: from every node with enough water, down to the sea or into a lake
+  // ---- 6. channels: from every node with enough water, down to the sea or into a lake
   // reaches run from a source or a junction to the next junction; each is smoothed on its own,
   // its ends kept where they are so the reaches still meet
-  const isCh = (k) => k >= 0 && area[k] >= MIN_AREA && H[k] >= 0;
-  const inflow = new Uint8Array(NN);
-  for (let k = 0; k < NN; k++) if (isCh(k) && rcv[k] >= 0) inflow[rcv[k]]++;
+  const isCh = (k) => k >= 0 && (area[k] >= MIN_AREA || stemOf[k] >= 0) && H[k] >= 0;
+  const inflow = new Uint8Array(NN), other = new Uint8Array(NN);       // other: what comes in is of another river, or none laid out
+  for (let k = 0; k < NN; k++) if (isCh(k) && rcv[k] >= 0) { inflow[rcv[k]]++; if (stemOf[k] !== stemOf[rcv[k]]) other[rcv[k]] = 1; }
   const reaches = [];
   for (let k = 0; k < NN; k++) {
-    if (!isCh(k) || inflow[k] === 1) continue;            // a reach starts at a source (0 in) or a junction (2+)
+    if (!isCh(k) || (inflow[k] === 1 && !other[k])) continue;            // a reach starts at a source (0 in) or a junction (2+)
     const pts = [k];
     let c = k;
     while (true) {
       const r = rcv[c];
       if (r < 0) break;
       pts.push(r);
-      if (!isCh(r) || H[r] < 0 || inflow[r] !== 1) break;   // the sea, or a junction: the next reach takes over
+      if (!isCh(r) || H[r] < 0 || inflow[r] !== 1 || other[r]) break;   // the sea, or a junction: the next reach takes over
       c = r;
     }
     if (pts.length > 1) reaches.push(pts);
   }
 
   // segments: [x0, z0, level0, half-width0, x1, z1, level1, half-width1, depth0, speed0, reach, fall (-1: none),
-  //            depth1, speed1]
+  //            depth1, speed1, bend0, bend1 (valleys.js `measure`), white0, white1, along0, along1 (how far down it is, counted in half-widths as it goes), waves0, waves1 (counted)]
   const segs = [];
   // falls: [lip x, z, level, landing x, z, level below, half-width, first segment, last segment, pool x, z, radius,
   //         speed at the lip, pool level, heading x, z (lip to landing), how far the lip lies along the first
@@ -204,7 +215,7 @@ export function planRivers(height, x0, z0, n) {
         if (lvl < 1.5 || (lvl < 8 && height(land.x, land.z) < 0.2)) lvl = 0;       // straight into the sea
         const ul = Math.hypot(land.x - lip.x, land.z - lip.z) || 1, ux = (land.x - lip.x) / ul, uz = (land.z - lip.z) / ul;
         // the pool: round where the water lands; none where it lands in the sea
-        let R = lvl <= 0 ? 0 : Math.min(2.2 + 1.1 * hw + 0.12 * (lipL - lvl), 11), pl = lvl, px = land.x, pz = land.z;
+        let R = lvl <= 0 ? 0 : Math.min(2.2 + 1.1 * hw + 0.12 * (lipL - lvl), 11 + 0.8 * Math.max(hw - 6, 0)), pl = lvl, px = land.x, pz = land.z;
         // pl: the lowest point of its rim (where the river leaves it may be a little under: that is its
         // outlet); a rim far below the river's level means it sits on a slope: smaller, or none
         for (; R >= 2.5; R -= 0.75) {
@@ -240,22 +251,39 @@ export function planRivers(height, x0, z0, n) {
     const dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz) || 1, m = Math.ceil(len / 2), w = Math.max(a.w, b.w) * 0.7;
     for (let q = 0; q <= m; q++) for (let side = -1; side <= 1; side++) {
       const x = a.x + dx * q / m - dz / len * w * side, z = a.z + dz * q / m + dx / len * w * side, L = lakeCellAt(x, z);
-      if (!(Math.abs(L - a.L) < 0.1 && Math.abs(L - b.L) < 0.1 && height(x, z) < L - 0.6 && inLake({ x0, z0, n: N, lakeCell }, x, z) > BRIM)) return false;
+      if (!(Math.abs(L - a.L) < 0.1 && Math.abs(L - b.L) < 0.1 && height(x, z) + between(fill, x, z) < L - 0.6 && inLake({ x0, z0, n: N, lakeCell }, x, z) > BRIM)) return false;
     }
     return true;
   };
-  const halfW = (a) => 0.5 * (1.1 + 3.3 * Math.sqrt(a / 1e6));    // 1.1 m wide at the start, ~8 m at 4 km²
+  /** A grid's value at (x, z), bilinear. */
+  const between = (A, x, z) => { const u = (x - x0) / GRID, v = (z - z0) / GRID, i = Math.floor(u), j = Math.floor(v), k = j * N + i, fu = u - i, fv = v - j; return (A[k] * (1 - fu) + A[k + 1] * fu) * (1 - fv) + (A[k + N] * (1 - fu) + A[k + N + 1] * fu) * fv; };
+  const halfW = (a) => 0.5 * widthOf(a, 0.06);
+  /** Where a node's water is: on a laid-out river's own line, or at the node. */
+  const spotOf = (c) => { const s = T.stems[stemOf[c]]; if (!s) return { x: x0 + (c % N) * GRID, z: z0 + ((c / N) | 0) * GRID }; const k = s.at[nodeOf[c]]; return { x: s.x[k], z: s.z[k] }; };
+  /** A point t of the way from a to b. */
+  const mixed = (a, b, t) => { const o = { lake: a.lake && b.lake }; for (const k in a) if (typeof a[k] === 'number') o[k] = a[k] + ((b[k] ?? a[k]) - a[k]) * t; return o; };
   reaches.forEach((pts, reachNo) => {
-    let P = pts.map((c) => {
+    const own = T.stems[stemOf[pts[0]]];               // one that has been laid out
+    let P;
+    if (own) {
+      const e = pts[pts.length - 1], on = stemOf[e] === stemOf[pts[0]] && nodeOf[e] < own.nodes.last;
+      const q0 = nodeOf[pts[0]] === own.nodes.first ? 0 : nodeOf[pts[0]], q1 = on ? nodeOf[e] : own.nodes.length - 1;      // (at its ends, on out into the lake)
+      P = [];
+      for (let k = own.at[q0]; k <= own.at[q1]; k++) P.push({ x: own.x[k], z: own.z[k], L: own.L[k], w: own.W[k], v: own.V[k], dep: own.D[k], white: own.white[k], bend: own.bend[k], s: own.u[k], ph: own.ph[k], a: own.A[k], lake: Math.abs(lakeCellAt(own.x[k], own.z[k]) - own.L[k]) < 0.1 });
+      if (P.length < 2) return;                         // (it had met the sea, or the river it joins, before it came here)
+    } else {
+    P = pts.map((c) => {
       const lk = !Number.isNaN(lakeLevel[c]);
-      return { x: x0 + (c % N) * GRID, z: z0 + ((c / N) | 0) * GRID, L: Math.max(F[c], 0), w: halfW(area[c]), lake: lk };
+      return { ...spotOf(c), L: Math.max(F[c], 0), w: halfW(area[c]), a: area[c], lake: lk };
     });
+    // (into a big river it keeps its own size to the last)
+    if (stemOf[pts[pts.length - 1]] >= 0) { P[P.length - 1].w = P[P.length - 2].w; P[P.length - 1].a = P[P.length - 2].a; }
     // bends: three rounds of corner cutting, the ends fixed
     for (let r = 0; r < 3; r++) {
       const Q = [P[0]];
       for (let s = 0; s < P.length - 1; s++) {
         const a = P[s], b = P[s + 1];
-        const mix = (t) => ({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, L: a.L + (b.L - a.L) * t, w: a.w + (b.w - a.w) * t, lake: a.lake && b.lake });
+        const mix = (t) => mixed(a, b, t);
         if (s > 0) Q.push(mix(0.25));
         if (s < P.length - 2) Q.push(mix(0.75));
       }
@@ -267,7 +295,7 @@ export function planRivers(height, x0, z0, n) {
       const a = P[i - 1], m = a ? Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 6) : 1;
       return Array.from({ length: m }, (_, q) => {
         const t = (q + 1) / m;
-        return q === m - 1 ? b : { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, L: a.L + (b.L - a.L) * t, w: a.w + (b.w - a.w) * t, lake: a.lake && b.lake };
+        return q === m - 1 ? b : mixed(a, b, t);
       });
     });
     // steep stretches: the coarse grid spreads a cliff's drop over tens of metres, which would carve it
@@ -287,6 +315,20 @@ export function planRivers(height, x0, z0, n) {
       for (let i = i0 + 1; i < i1; i++) { cur = Math.min(cur, Math.max(height(P[i].x, P[i].z) + 0.15, base)); P[i].L = cur; }
       i0 = i1;
     }
+    }
+    // pools and steps by turns, some six widths apart: the level taken a little further down the stream here and further up it there
+    if (!own) {
+      const at = [0], L = P.map((p) => p.L), n = P.length, step = 13 * P[n >> 1].w, at0 = made.hash(pts[0], pts.length, 3611);
+      for (let i = 1; i < n; i++) at.push(at[i - 1] + Math.hypot(P[i].x - P[i - 1].x, P[i].z - P[i - 1].z));
+      for (let i = 1, k = 0; i < n - 1; i++) {
+        const steep = (L[Math.max(i - 2, 0)] - L[Math.min(i + 2, n - 1)]) / Math.max(at[Math.min(i + 2, n - 1)] - at[Math.max(i - 2, 0)], 1);
+        const d = at[i] + 0.13 * step * wave(at0 + at[i] / step) * smooth(0, step * 0.6, Math.min(at[i], at[n - 1] - at[i])) * (1 - smooth(0.12, 0.22, steep));
+        while (k < n - 2 && at[k + 1] < d) k++;
+        while (k > 0 && at[k] > d) k--;
+        P[i].L = Math.min(P[i - 1].L, L[k] + (L[k + 1] - L[k]) * Math.min(Math.max((d - at[k]) / (at[k + 1] - at[k] || 1), 0), 1));
+      }
+    }
+    const n = P.length;
     // out of a lake the water keeps the lake's level until it is over the rim (smoothing the line had it
     // falling away before that, with the lake standing over it)
     for (let i = 0, L = NaN, past = 0, out = 0; i < n; i++) {
@@ -310,18 +352,34 @@ export function planRivers(height, x0, z0, n) {
       }
       P[i].L = Math.min(P[i].L, P[i - 1].L);
     }
-    if (H[pts[pts.length - 1]] < 0) P = toSea(P, height);
+    // where a stream comes to a laid-out river it ends at its side, not in the middle of it (that river may have swung over to meet it
+    // well before the node where the grid has them meet)
+    if (!own) {
+      let big = null, k = 0, end = -1;
+      for (let i = 0; i < P.length && end < 0; i++) for (const s of T.stems) {
+        const hit = nearestOn(s, P[i].x, P[i].z);
+        if (s.end === 'lake' && hit.k >= s.at[s.nodes.last] - 2) continue;      // (that one has run out into a lake, and this goes on from there)
+        if (hit.d < 0.75 * s.W[hit.k] && P[i].L > s.L[hit.k] - 1) { big = s; k = hit.k; end = i; break; }
+      }
+      if (end >= 0 && end < 2) return;                  // (in it from the start)
+      if (big) {
+        // …level with it, over its bank and a little way beyond
+        P.length = end + 1;
+        const n = P.length, L = Math.min(big.L[k], P[n - 1].L), flat = 0.25 * big.W[k] + 9 + 2.5 * P[n - 1].w;
+        P[n - 1].L = L;
+        for (let i = n - 2, d = 0; i > 0; i--) { d += Math.hypot(P[i + 1].x - P[i].x, P[i + 1].z - P[i].z); if (d > flat) break; P[i].L = Math.min(P[i].L, L + 0.02 * d); }
+        if (H[pts[pts.length - 1]] < 0) pts = [pts[0], -1];
+      }
+    }
+    if (H[pts[pts.length - 1]] < 0 || (pts[pts.length - 1] >= 0 && height(P[P.length - 1].x, P[P.length - 1].z) < -0.3)) P = toSea(P, height, mixed);
     const first = segs.length / SEG;
     const run = { P, from: pts[0], to: pts[pts.length - 1], segs: [] };
     runs.push(run);
     for (let s = 0; s < P.length - 1; s++) {
       const a = P[s], b = P[s + 1];
       if (overLake(a, b)) continue;                    // across a lake the lake is the water
-      const len = Math.hypot(b.x - a.x, b.z - a.z) || 1;
-      const slope = Math.max(a.L - b.L, 0) / len;
-      const dep = depthOf((a.w + b.w) / 2, slope);
       run.segs.push(segs.length / SEG, s);
-      segs.push(a.x, a.z, a.L, a.w, b.x, b.z, Math.min(b.L, a.L), b.w, dep, speedOf(slope), reachNo, -1, dep, speedOf(slope));
+      segs.push(a.x, a.z, a.L, a.w, b.x, b.z, Math.min(b.L, a.L), b.w, 0, 0, reachNo, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);        // (the rest: smoothRuns)
     }
     findFalls(first, segs.length / SEG);
   });
@@ -329,26 +387,48 @@ export function planRivers(height, x0, z0, n) {
   const segArr = new Float32Array(segs);
 
   // ---- the index: which segments can reach each CELL-sized square
-  const span = (N - 1) * GRID, C = Math.ceil(span / CELL);
+  const S = segArr.length / SEG, { start, items } = indexed(S, (s) => {
+    const o = s * SEG;
+    return [segArr[o], segArr[o + 1], segArr[o + 4], segArr[o + 5], Math.max(segArr[o + 3], segArr[o + 7]) + MAX_REACH];
+  }, x0, z0, C);
+
+  const plan = { ...worn, segs: segArr, start, items, lakeCell, fill, falls: new Float32Array(falls), rocks: null, rimOf: null, rims: null, nearRim: null };
+  raiseRims(plan, bare, made);
+  const dry = riverQuery(plan, made);
+  plan.rocks = layRocks(segArr, SEG, (x, z) => dry.at(x, z, bare(x, z)), made.hash);
+  return {
+    ...plan,
+    stats: { lakes: kept, hollowsFilled: lakes.length - kept, reaches: reaches.length, segments: S, falls: falls.length / FALL },
+    debug: { H, F, area, lakeId, lakeLevel, stems: T.stems, trough: T.trough },
+  };
+}
+
+/** Which of n things reach each CELL-sized square: thing s runs from (ax, az) to (bx, bz) and reaches r m beyond, boxOf(s) = [ax, az, bx, bz, r]. */
+function indexed(n, boxOf, x0, z0, C) {
   const lists = Array.from({ length: C * C }, () => []);
-  const S = segArr.length / SEG;
-  for (let s = 0; s < S; s++) {
-    const o = s * SEG, r = Math.max(segArr[o + 3], segArr[o + 7]) + MAX_REACH;
-    const ia = Math.max(0, Math.floor((Math.min(segArr[o], segArr[o + 4]) - r - x0) / CELL)), ib = Math.min(C - 1, Math.floor((Math.max(segArr[o], segArr[o + 4]) + r - x0) / CELL));
-    const ja = Math.max(0, Math.floor((Math.min(segArr[o + 1], segArr[o + 5]) - r - z0) / CELL)), jb = Math.min(C - 1, Math.floor((Math.max(segArr[o + 1], segArr[o + 5]) + r - z0) / CELL));
+  for (let s = 0; s < n; s++) {
+    const [ax, az, bx, bz, r] = boxOf(s);
+    const ia = Math.max(0, Math.floor((Math.min(ax, bx) - r - x0) / CELL)), ib = Math.min(C - 1, Math.floor((Math.max(ax, bx) + r - x0) / CELL));
+    const ja = Math.max(0, Math.floor((Math.min(az, bz) - r - z0) / CELL)), jb = Math.min(C - 1, Math.floor((Math.max(az, bz) + r - z0) / CELL));
     for (let j = ja; j <= jb; j++) for (let i = ia; i <= ib; i++) lists[j * C + i].push(s);
   }
   const start = new Int32Array(C * C + 1);
   for (let k = 0; k < C * C; k++) start[k + 1] = start[k] + lists[k].length;
   const items = new Int32Array(start[C * C]);
   lists.forEach((l, k) => items.set(l, start[k]));
+  return { start, items };
+}
 
-  const plan = { x0, z0, n: N, cells: C, segs: segArr, start, items, lakeCell, fill, falls: new Float32Array(falls), rimOf: null, rims: null, nearRim: null };
-  raiseRims(plan, height);
-  return {
-    ...plan,
-    stats: { lakes: kept, hollowsFilled: lakes.length - kept, reaches: reaches.length, segments: S, falls: falls.length / FALL },
-    debug: { H, F, area, lakeId, lakeLevel },
+/** The land as the larger rivers and the ice have shaped it: (x, z, h) → its height, h being the bare land's. */
+function landQuery({ x0, z0, n: N, cells: C, sunk, valleys, vStart, vItems }, made) {
+  const shape = createValley(valleys, made);
+  return (x, z, h) => {
+    const s = spline(sunk, N, GRID, x0, z0, x, z);
+    if (s > 0) h = Math.max(h - s, Math.min(h, 0.4));
+    const ci = Math.floor((x - x0) / CELL), cj = Math.floor((z - z0) / CELL);
+    if (ci < 0 || cj < 0 || ci >= C || cj >= C) return h;
+    const k = cj * C + ci;
+    return vStart[k + 1] > vStart[k] ? shape(x, z, h, vStart, vItems, k) : h;
   };
 }
 
@@ -356,10 +436,10 @@ export function planRivers(height, x0, z0, n) {
  *  and a river close by may have cut into it. Finds how far the ground must be raised along each lake's
  *  outline to hold its water: `rimOf` gives for each grid edge (2 a node: toward +x, toward +z) its row of
  *  RIM heights in `rims` (-1: none), `nearRim` the squares close enough to one to be raised by it. */
-function raiseRims(plan, height) {
+function raiseRims(plan, height, made) {
   const { x0, z0, n: N, lakeCell } = plan;
   const rimOf = new Int32Array(N * N * 2).fill(-1), nearRim = new Uint8Array(N * N), rows = [];
-  const { at } = riverQuery(plan);
+  const { at } = riverQuery(plan, made);
   const edge = (k, along, across) => {               // between square k and the one before it (`across` nodes back)
     const a = lakeCell[k], b = lakeCell[k - across];
     if (a === b || (Number.isNaN(a) && Number.isNaN(b))) return;
@@ -387,7 +467,7 @@ function raiseRims(plan, height) {
  *  short of it), and from there the channel runs on a little way under the sea, spreading and shoaling
  *  until it is lost in the bed. Gives the reach's points `sea`: how far past the shore they lie (m,
  *  negative before it). */
-function toSea(P, height) {
+function toSea(P, height, mixed) {
   // on out over the sea bed, turning down its slope
   {
     const n = P.length;
@@ -397,7 +477,7 @@ function toSea(P, height) {
       const gx = height(x - 6, z) - height(x + 6, z), gz = height(x, z - 6) - height(x, z + 6), gl = Math.hypot(gx, gz) || 1;
       dx = dx * 0.6 + gx / gl * 0.4; dz = dz * 0.6 + gz / gl * 0.4; l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
       x += dx * 7; z += dz * 7;
-      P.push({ x, z, L: 0, w, lake: false });
+      P.push({ ...P[P.length - 1], x, z, L: 0, w, lake: false });
     }
   }
   // the last stretch in short steps, so the shore can be found closely
@@ -409,7 +489,7 @@ function toSea(P, height) {
     const a = P[i], b = P[i - 1], len = Math.hypot(a.x - b.x, a.z - b.z);
     if (left < 90 && Math.min(a.L, b.L) < 3 && !a.lake && !b.lake) {
       const m = Math.ceil(len / 4);
-      for (let k = 1; k < m; k++) { const t = k / m; Q.push({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, L: a.L + (b.L - a.L) * t, w: a.w + (b.w - a.w) * t, lake: false, held: a.held && b.held }); }
+      for (let k = 1; k < m; k++) { const t = k / m; Q.push({ ...mixed(a, b, t), lake: false, held: a.held && b.held }); }
     }
     left += len;
   }
@@ -431,11 +511,6 @@ function toSea(P, height) {
   return P;
 }
 
-/** The current (m/s) down a slope: ~1 m/s at 1 in 40. */
-const speedOf = (slope) => Math.min(0.2 + 5 * Math.sqrt(slope), 2.4);
-/** The depth in mid-stream: over falls and cascades the water runs thin. */
-const depthOf = (w, slope) => (0.3 + 0.16 * w) * (1 - 0.75 * smooth(0.12, 0.45, slope));
-
 /** Speed and depth that change gradually down the river. Taken segment by segment they jump (the level
  *  comes down in ledges), and the white water, which follows the speed, was cut off square at every ledge.
  *  Water gathers speed only just before a drop and carries it well past the foot of it, so the slope that
@@ -450,6 +525,7 @@ function smoothRuns(runs, segs) {
       slope[i - 1] = Math.max(P[i - 1].L - P[i].L, 0) / (at[i] - at[i - 1] || 1);
     }
     for (let i = 0; i < n; i++) {
+      if (P[i].v !== undefined) { v[i] = P[i].v; dep[i] = P[i].dep; continue; }        // (a laid-out river's are known)
       let w = 0, s = 0, wd = 0, d = 0;
       for (let dir = -1; dir <= 1; dir += 2) for (let k = dir < 0 ? i - 1 : i; k >= 0 && k < n - 1; k += dir) {
         // segment k, whole: the kernel's integral over it (exact, so uneven points don't show)
@@ -458,9 +534,12 @@ function smoothRuns(runs, segs) {
         const R = dir < 0 ? UP : DOWN;
         const a = R * (Math.exp(-near / R) - Math.exp(-far / R)), b = Math.exp(-near / THIN) - Math.exp(-far / THIN);
         w += a; s += a * Math.min(slope[k], 0.25);      // (a sheer fall counts no more than a steep cascade)
-        wd += b; d += b * depthOf((P[k].w + P[k + 1].w) / 2, slope[k]);
+        wd += b; d += b * slope[k];
       }
-      v[i] = speedOf(w > 0 ? s / w : 0); dep[i] = wd > 0 ? d / wd : depthOf(P[i].w, 0);
+      const Q = discharge(P[i].a), S = w > 0 ? s / w : 0, here = wd > 0 ? d / wd : 0;
+      v[i] = Math.min(flowOf(Q, 2 * P[i].w, S).v * 1.3, 3.2);
+      dep[i] = flowOf(Q, 2 * P[i].w, here).d * 1.25 * (1 - 0.4 * smooth(0.3, 0.9, here)) + 0.05;       // over falls and cascades the water runs thin
+      P[i].white = whiteOf(v[i], dep[i], S);
     }
     // at the sea: slowing as it comes up against it, and the channel shoaling away beyond the shore
     const far = P[n - 1].sea;
@@ -484,16 +563,24 @@ function smoothRuns(runs, segs) {
     m.w += w; m.v += w * r.v[end]; m.dep += w * r.dep[end];
   }
   for (const r of runs) {
-    const { at, v, dep } = r, n = v.length, len = at[n - 1], a = meet.get(r.from), b = meet.get(r.to);
+    const { P, at, v, dep } = r, n = v.length, len = at[n - 1], a = meet.get(r.from), b = meet.get(r.to);
     const va = a.v / a.w - v[0], vb = b.v / b.w - v[n - 1], da = a.dep / a.w - dep[0], db = b.dep / b.w - dep[n - 1];
     const R = Math.min(12, len);
     for (let i = 0; i < n; i++) {
       const ka = 1 - smooth(0, R, at[i]), kb = 1 - smooth(0, R, len - at[i]);
       v[i] += va * ka + vb * kb; dep[i] += da * ka + db * kb;
     }
+    const u = new Float64Array(n);
+    for (let i = 1; i < n; i++) u[i] = u[i - 1] + (at[i] - at[i - 1]) / (P[i].w + 1.2);
     for (let q = 0; q < r.segs.length; q += 2) {
       const o = r.segs[q] * SEG, i = r.segs[q + 1];
+      const a = P[i], b = P[i + 1], calm = (k) => smooth(0, 25, Math.min(at[k], len - at[k])) * (P[k].sea === undefined ? 1 : 1 - smooth(-30, 0, P[k].sea));
       segs[o + 8] = dep[i]; segs[o + 12] = dep[i + 1]; segs[o + 9] = v[i]; segs[o + 13] = v[i + 1];
+      segs[o + 14] = a.bend ?? 0; segs[o + 15] = b.bend ?? 0;
+      segs[o + 16] = (a.white ?? 0) * (0.6 + 0.4 * calm(i)); segs[o + 17] = (b.white ?? 0) * (0.6 + 0.4 * calm(i + 1));
+      segs[o + 18] = a.s ?? u[i]; segs[o + 19] = b.s ?? u[i + 1];
+      const p0 = a.ph ?? at[i] / waveLength(1.6);
+      segs[o + 20] = p0; segs[o + 21] = b.ph ?? p0 + (at[i + 1] - at[i]) / waveLength(1.6);
     }
   }
 }
@@ -514,17 +601,41 @@ function inLake({ x0, z0, n: N, lakeCell }, x, z) {
 }
 
 /** What the water does at one spot. Reuses one object. */
-export function riverQuery(plan) {
-  const { x0, z0, n: N, cells: C, segs, start, items, lakeCell, fill, falls, rimOf, rims, nearRim } = plan;
+export function riverQuery(plan, made) {
+  const { noise } = made, land = landQuery(plan, made);
+  const { x0, z0, n: N, cells: C, segs, start, items, lakeCell, fill, falls, rimOf, rims, nearRim, rocks } = plan;
   // h: the shaped land; lake: a lake's level here (NaN: none); river: the nearest channel's water level
   // (NaN: none near), near: how far outside its water's edge (m, negative in it), width: its width; depth: the deepest
   // water standing here (negative: how far above it); bank: 0..1, the wet gravel at the water's edge;
   // fx, fz: the current (m/s); fall: 1 on a waterfall (its water is drawn apart, waterfalls.js);
+  // white: 0..1, how much of the surface is broken water; waves: which standing wave this is (counted down the river), wavesPerM: how many to a meter, swell: how high they stand (m; rapids.js);
+  // bar: 0..1, the gravel inside a bend;
   // pool: 0..1, how near the churning heart of a plunge pool; lip: the river's level where it comes up to
   // and over a fall's lip (NaN: nowhere near one), past: how far beyond that lip (m, negative: before it);
   // spray: 0..1, rock and ground a fall keeps wet
   // under, poolUnder: the lowest lake's level, and a plunge pool's, where its surface runs on out of sight into the ground here (NaN: none)
-  const out = { h: 0, lake: NaN, river: NaN, near: 1e9, width: 0, depth: -1e9, bank: 0, fx: 0, fz: 0, fall: 0, pool: 0, lip: NaN, past: 0, spray: 0, under: NaN, poolUnder: NaN };
+  const out = { h: 0, lake: NaN, river: NaN, near: 1e9, width: 0, depth: -1e9, bank: 0, fx: 0, fz: 0, fall: 0, pool: 0, lip: NaN, past: 0, spray: 0, under: NaN, poolUnder: NaN, white: 0, waves: 0, wavesPerM: 0, swell: 0, bar: 0 };
+
+  // which falls lie within 60 m of each square
+  const fallsAt = new Map(), none = [];
+  for (let f = 0; f < falls.length; f += FALL) {
+    const ax = Math.min(falls[f], falls[f + 3], falls[f + 9]), bx = Math.max(falls[f], falls[f + 3], falls[f + 9]), az = Math.min(falls[f + 1], falls[f + 4], falls[f + 10]), bz = Math.max(falls[f + 1], falls[f + 4], falls[f + 10]);
+    for (let j = Math.floor((az - 60 - z0) / CELL); j <= Math.floor((bz + 60 - z0) / CELL); j++) for (let i = Math.floor((ax - 60 - x0) / CELL); i <= Math.floor((bx + 60 - x0) / CELL); i++) {
+      const k = j * C + i;
+      if (!fallsAt.has(k)) fallsAt.set(k, []);
+      fallsAt.get(k).push(f);
+    }
+  }
+
+  // …and which boulders within 26 m
+  const rocksAt = new Map();
+  for (let k = 0; rocks && k < rocks.length; k += ROCK) {
+    for (let j = Math.floor((rocks[k + 1] - 26 - z0) / CELL); j <= Math.floor((rocks[k + 1] + 26 - z0) / CELL); j++) for (let i = Math.floor((rocks[k] - 26 - x0) / CELL); i <= Math.floor((rocks[k] + 26 - x0) / CELL); i++) {
+      const c = j * C + i;
+      if (!rocksAt.has(c)) rocksAt.set(c, []);
+      rocksAt.get(c).push(k);
+    }
+  }
 
   /** The node grid's value at (x, z), bilinear. */
   function bilinear(A, x, z) {
@@ -575,11 +686,15 @@ export function riverQuery(plan) {
    *  under the ground. Fills out.h (the shaped land) and the water. */
   function at(x, z, h, margin = 3) {
     out.lake = NaN; out.river = NaN; out.near = 1e9; out.width = 0; out.depth = -1e9; out.bank = 0; out.fx = 0; out.fz = 0; out.fall = 0; out.pool = 0;
-    out.lip = NaN; out.past = 0; out.spray = 0; out.under = NaN; out.poolUnder = NaN;
+    out.lip = NaN; out.past = 0; out.spray = 0; out.under = NaN; out.poolUnder = NaN; out.white = 0; out.waves = 0; out.wavesPerM = 0; out.swell = 0; out.bar = 0;
+    h = land(x, z, h);
     // the fall whose lip is close by, if any
-    let nf = -1, nfD = 18 * 18;
-    for (let f = 0; f < falls.length; f += FALL) {
-      const dx = x - falls[f], dz = z - falls[f + 1], d2 = dx * dx + dz * dz;
+    let nf = -1, nfD = 18 * 18;                     // (m² from the line of its lip, which is as long as the river is wide)
+    const close = fallsAt.get(Math.floor((z - z0) / CELL) * C + Math.floor((x - x0) / CELL)) ?? none;
+    for (const f of close) {
+      const dx = x - falls[f], dz = z - falls[f + 1];
+      if (dx > 60 || dx < -60 || dz > 60 || dz < -60) continue;
+      const on = dx * falls[f + 14] + dz * falls[f + 15], off = Math.max(Math.abs(dz * falls[f + 14] - dx * falls[f + 15]) - falls[f + 6], 0), d2 = on * on + off * off;
       if (d2 < nfD) { nfD = d2; nf = f; }
     }
     nfD = Math.sqrt(nfD);
@@ -601,14 +716,19 @@ export function riverQuery(plan) {
       // (but near its outline they stay, the more so the deeper the land lies there: they hold the lake in)
       const brim = lakeL > h0 ? Math.min(0.5 * (lakeL - h0), BRIM - 5) : 0;
       const drowned = lakeL > h0 ? smooth(0, 0.3, lakeL - h0) * smooth(brim, brim + 5, inLake(plan, x, z)) : 0;
-      let wSum = 0, lSum = 0, cut = 0, up = 0, upW = 0, fx = 0, fz = 0, best = 1e9, bestW = 1, own = 0, ownL = NaN, cutL = 0;
+      let wSum = 0, lSum = 0, cut = 0, up = 0, upW = 0, fx = 0, fz = 0, best = 1e9, bestW = 1, own = 0, ownL = NaN, cutL = 0, vSum = 0, white = 0;
       // the nearest segment of the reach being looked at (a cell's segments come reach by reach)
       let rNo = -1, rD = 1e9, rO = 0, rT = 0;
       const settle = () => {
         if (rNo < 0) return;
         const o = rO, t = rT, d = rD;
         const ax = segs[o], az = segs[o + 1], dx = segs[o + 4] - ax, dz = segs[o + 5] - az;
-        const hw = segs[o + 3] + (segs[o + 7] - segs[o + 3]) * t;
+        const hw0 = segs[o + 3] + (segs[o + 7] - segs[o + 3]) * t, along = segs[o + 18] + (segs[o + 19] - segs[o + 18]) * t;
+        const side = dx * (z - az) - dz * (x - ax) < 0 ? -1 : 1, even = segs[o + 11] >= 0 ? 0 : nf >= 0 ? smooth(3, 14, nfD) : 1;
+        // its edges wander
+        const hw = hw0 * (1 + even * (0.13 * noise(along / 5.5, rNo * 0.61 + side * 5, 3701) + 0.06 * noise(along / 1.1, rNo * 0.61 + side * 5, 3702)));
+        // more than 0 on the outside of a bend, where the water runs deep and fast against a steep bank; the inside is a bar of gravel
+        const bend = -side * even * (segs[o + 14] + (segs[o + 15] - segs[o + 14]) * t), inside = Math.max(-bend, 0);
         const L = segs[o + 2] + (segs[o + 6] - segs[o + 2]) * t;
         // a fall: the river runs on level to the lip, cutting down through the rock above it only, and from
         // the lip on the cliff stands as it is, bar a shallow groove worn where the water runs
@@ -622,8 +742,14 @@ export function riverQuery(plan) {
         const u = d / hw;
         if (ff >= 0) dep = 0.22;
         else if (nf >= 0 && Math.abs(L - falls[nf + 2]) < 0.4) dep = 0.22 + (dep - 0.22) * smooth(1, 9, nfD);   // shoaling toward a lip
-        const target = u < 1 ? Lc - dep * (1 - u * u) : Lc + Math.min((d - hw) * 0.55, 1.2 + (d - hw) * 0.25);
+        const e0 = d - hw, big = smooth(3.5, 7, hw0), rise = 0.55 + 0.3 * Math.max(bend, 0) * big - 0.44 * inside;
+        const bed = dep * (1 - u * u * (1 - big + big * u * u)) * (1 + 0.8 * bend * Math.min(u, 1));
+        const over = Math.min(e0 * rise, 1.2 + e0 * 0.25);
+        let target = u < 1 ? Lc - bed : Lc + over;
+        // a big river's own floodplain lies round it (valleys.js): there only what holds the water in is built up
+        if (target > h0 && u >= 1) target = Math.max(h0, Lc + over + (Math.min(e0 * 0.5, 0.45) - over) * big);
         let b = 1 - smooth(hw + 1, hw + reach, d);
+        if (target > h0 && big > 0) b *= 1 - big * smooth(hw + 2, hw + 8, d);
         // no banks built out into the sea, but for just what holds a stream that runs along a cliff over it
         if (target > h0) b *= Math.max(smooth(-2, 1.5, h0), smooth(2, 4, L) * (1 - smooth(hw + 2, hw + 6, d))) * (ff >= 0 ? 1 : smooth(0, 0.5, L));
         if (target > h0 && drowned > 0) b *= 1 - drowned * (1 - smooth(0.02, 0.25, L - lakeL));
@@ -642,13 +768,16 @@ export function riverQuery(plan) {
           const by = (bed - shaped) * (1 - smooth(hw + 1, hw + Math.min(8 + 1.6 * hw + 0.9 * Math.abs(h0 - lvl), MAX_REACH), d));
           shaped += by > 0 ? by * smooth(-2.5, -1.5, ahead) : by * smooth(0, 1.5, ahead);
         }
-        const e = Math.max(d - hw, 0) + 0.4, w = 1 / (e * e * e);
+        const e = Math.max(d - hw, 0) + 0.4, w = hw0 / (e * e * e);       // (where a brook meets a river the river has its way)
         if (shaped - h0 < cut) { cut = shaped - h0; cutL = Lc; }
         up += Math.max(shaped - h0, 0) * w * b; upW += w * b;
         wSum += w; lSum += L * w;
-        if (d - hw < best) { best = d - hw; bestW = hw; bestFall = segs[o + 11]; own = shaped; ownL = ff >= 0 ? NaN : L; }
-        const sp = (segs[o + 9] + (segs[o + 13] - segs[o + 9]) * t) / (Math.sqrt(dx * dx + dz * dz) || 1) * (1 - smooth(hw * 0.6, hw + 1, d));   // slack along the banks
-        fx += dx * sp * w; fz += dz * sp * w;
+        if (d - hw <= best) { best = d - hw; bestW = hw; bestFall = segs[o + 11]; own = shaped; ownL = ff >= 0 ? NaN : L; }
+        // the fastest of it runs toward the outside of a bend; slack along the banks
+        const v = (segs[o + 9] + (segs[o + 13] - segs[o + 9]) * t) * (1 - 0.35 * Math.min(u * u, 1)) * (1 + 0.45 * bend * Math.min(u, 1)) * (1 - smooth(hw * 0.6, hw + 1, d)), sp = v / (Math.sqrt(dx * dx + dz * dz) || 1);
+        fx += dx * sp * w; fz += dz * sp * w; vSum += v * w;
+        white += (segs[o + 16] + (segs[o + 17] - segs[o + 16]) * t) * (1 - 0.45 * smooth(hw * 0.45, hw, d)) * w;
+        if (d - hw <= best) { out.waves = segs[o + 20] + (segs[o + 21] - segs[o + 20]) * t; out.wavesPerM = (segs[o + 21] - segs[o + 20]) / (Math.sqrt(dx * dx + dz * dz) || 1); out.bar = inside * big * smooth(0.55, 1, u) * (1 - smooth(hw * 0.1, hw * 0.7 + 1, d - hw)); }
       };
       for (let q = start[k]; q < start[k + 1]; q++) {
         const o = items[q] * SEG;
@@ -668,10 +797,26 @@ export function riverQuery(plan) {
         h += rim;
         out.river = lSum / wSum;
         if (h1 < 0 && out.river > 0) out.river *= Math.max(smooth(-1.2, -0.1, h1), smooth(2, 4, out.river));       // out over the sea bed it is down at the sea
+        // (over a ledge, or where two streams meet at a step, their levels' mean may lie under the bed: the water runs down over it)
+        if (best < 0 && bestFall < 0) out.river = Math.max(out.river, h + 0.12 * smooth(0, -0.6, best));
         out.near = best; out.width = 2 * bestW;
         if (best < 0) out.depth = out.river - h;
         out.bank = 1 - smooth(0.6, 2.5 + 0.35 * bestW, best);
         out.fx = fx / wSum; out.fz = fz / wSum;
+        out.white = bestFall >= 0 ? 0 : white / wSum;
+        // the water draws out smooth and glassy on its way to the lip of a fall
+        // (and, dammed up by the rock, no faster than water runs over a weir)
+        if (nf >= 0 && Math.abs(out.river - falls[nf + 2]) < 1) {
+          const g = 1 - smooth(1 + 0.15 * bestW, 3 + 0.9 * bestW, nfD), f = Math.sqrt(out.fx * out.fx + out.fz * out.fz), k = f > 2.2 ? 1 + (2.2 / f - 1) * g : 1;
+          out.white *= 1 - g; out.fx *= k; out.fz *= k;
+        }
+        if (best < 0 && out.white > 0.2) {
+          const v2 = (out.fx * out.fx + out.fz * out.fz) / 19.6;
+          out.swell = Math.min(0.62 * smooth(0.25, 0.85, out.white) * Math.min(v2, 1.1), 0.42 * out.depth) * smooth(0, -0.4 * bestW, best) * smooth(2.5, 6, bestW) * (nf >= 0 ? smooth(5, 16, nfD) : 1);
+        }
+        const near = best < 0.5 && rocksAt.get(k);
+        if (near) for (const r of near) roundRock(rocks, r, out, x, z);
+        out.bank = Math.max(out.bank, out.bar);
         out.fall = bestFall >= 0 && best < 4.5 ? 1 : 0;
         if (nf >= 0 && (bestFall * FALL === nf || Math.abs(out.river - falls[nf + 2]) < 0.4)) {
           out.lip = falls[nf + 2];
@@ -682,9 +827,9 @@ export function riverQuery(plan) {
     }
     // plunge pools: a bowl scoured where each fall lands (only ever cut down, so the river still leaves
     // it), its water churned outward from the heart
-    for (let f = 0; f < falls.length; f += FALL) {
+    for (const f of close) {
       const R = falls[f + 11], lx = x - falls[f + 3], lz = z - falls[f + 4], l2 = lx * lx + lz * lz;
-      if (l2 > 40 * 40) continue;
+      if (l2 > 60 * 60) continue;
       const hw = falls[f + 6], drop = falls[f + 2] - falls[f + 5];
       // past the foot of the rock (m), along the way the water falls
       const ahead = (x - falls[f]) * falls[f + 14] + (z - falls[f + 1]) * falls[f + 15] - falls[f + 17];
@@ -727,12 +872,14 @@ export function riverQuery(plan) {
         out.bank = Math.max(out.bank, smooth(-0.9, -0.1, lvl - h) * (1 - smooth(0.4, 2, lvl - h)));
       }
       if (d < R && open) {
-        // churned where the fall comes down, and pushed out from there
-        const dl = Math.sqrt(l2);
+        out.white = 0; out.swell = 0;
+        // churned where the fall comes down (a wide one all along its foot), and pushed out from there
+        const side = lz * falls[f + 14] - lx * falls[f + 15], run = Math.max(Math.abs(side) - 0.85 * Math.max(hw - 2.5, 0), 0), fore = lx * falls[f + 14] + lz * falls[f + 15];
+        const dl = Math.sqrt(run * run + fore * fore);
         const heart = Math.max(1 - dl / (R * 0.9), 0), sp = 0.4 + 2.2 * heart;
         // …and near the rim, where the river leaves, drawn off into its current
         const off = smooth(R * 0.45, R, d) * (1 - smooth(-0.6, 0.8, out.near));
-        out.fx = out.fx * off + lx / (dl || 1) * sp * (1 - off); out.fz = out.fz * off + lz / (dl || 1) * sp * (1 - off);
+        out.fx = out.fx * off + lx / Math.max(Math.sqrt(l2), 0.5) * sp * (1 - off); out.fz = out.fz * off + lz / Math.max(Math.sqrt(l2), 0.5) * sp * (1 - off);
         out.pool = Math.max(out.pool, heart);
       }
     }
@@ -752,31 +899,4 @@ export function riverQuery(plan) {
     return out;
   }
   return { at, out, bilinear };
-}
-
-/** Binary min-heap of node indices by key. */
-class MinHeap {
-  constructor(cap) { this.k = new Int32Array(cap); this.v = new Float32Array(cap); this.size = 0; }
-  push(k, v) {
-    let i = this.size++;
-    while (i > 0) {
-      const p = (i - 1) >> 1;
-      if (this.v[p] <= v) break;
-      this.k[i] = this.k[p]; this.v[i] = this.v[p]; i = p;
-    }
-    this.k[i] = k; this.v[i] = v;
-  }
-  pop() {
-    const top = this.k[0], k = this.k[--this.size], v = this.v[this.size];
-    let i = 0;
-    while (true) {
-      let c = 2 * i + 1;
-      if (c >= this.size) break;
-      if (c + 1 < this.size && this.v[c + 1] < this.v[c]) c++;
-      if (this.v[c] >= v) break;
-      this.k[i] = this.k[c]; this.v[i] = this.v[c]; i = c;
-    }
-    this.k[i] = k; this.v[i] = v;
-    return top;
-  }
 }

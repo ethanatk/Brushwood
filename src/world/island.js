@@ -124,11 +124,11 @@ export function createIsland(seed = 1701) {
 
   // streams, rivers and lakes (rivers.js): planned over the whole island once its plan is given
   let water = null, waterPlan = null;
-  const noWater = { h: 0, lake: NaN, river: NaN, near: 1e9, width: 0, depth: -1e9, bank: 0, fx: 0, fz: 0, fall: 0, pool: 0, lip: NaN, past: 0, spray: 0, under: NaN, poolUnder: NaN };
+  const noWater = { h: 0, lake: NaN, river: NaN, near: 1e9, width: 0, depth: -1e9, bank: 0, fx: 0, fz: 0, fall: 0, pool: 0, lip: NaN, past: 0, spray: 0, under: NaN, poolUnder: NaN, white: 0, waves: 0, wavesPerM: 0, swell: 0, bar: 0 };
   /** Plan the water from the bare land (about half a second). */
-  const planWater = () => planRivers((x, z) => bare(x, z), -HALF, -HALF, Math.round(2 * HALF / GRID) + 1);
+  const planWater = () => planRivers((x, z) => bare(x, z), -HALF, -HALF, Math.round(2 * HALF / GRID) + 1, { noise, hash });
   /** Use a plan (made here or in a worker: the same seed always gives the same one). */
-  function useWater(plan) { water = plan ? riverQuery(plan) : null; waterPlan = plan; }
+  function useWater(plan) { water = plan ? riverQuery(plan, { noise, hash }) : null; waterPlan = plan; }
 
   /** Everything about a spot (reuses one object): height, inland distance, mountainness, surface hints
    *  and the water (`out.water`, and `margin`: see rivers.js). */

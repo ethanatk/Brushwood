@@ -23,7 +23,7 @@ Ethan agreed to this order on 22DEC2026. Steps 3 and 5 can trade places to get o
 - [x] **2. Cooking and sharing.** Cook a kept fish over the campfire and share it. No hunger: dinner is just a nice
   thing to do. The campfire is the centerpiece of the game, so whatever goes over it must look the part.
   Built 22DEC2026; not yet judged by Ethan, by hand or by ear.
-- [ ] **3. The river overhaul**, with fishing in mind (below).
+- [x] **3. The river overhaul**, with fishing in mind (below). Built 22-23DEC2026 (`RIVERS.md`); not yet judged by Ethan.
 - [ ] **4. River fishing**, with steelhead as the prize.
 - [ ] **5. The sea, the boat and a logbook.** Rockfish and lingcod from the rocks, halibut in deep water that needs
   the boat; two fish from the benches while a third drives. The logbook keeps your best of each fish and where you
@@ -32,16 +32,17 @@ Ethan agreed to this order on 22DEC2026. Steps 3 and 5 can trade places to get o
 The fight is the riskiest part, because only playing it shows whether it feels right. If it breaks the calm, shorten
 it or drop it and keep the rest.
 
-## What fishing asks of the new rivers (step 3)
+## What the new rivers give fishing (step 3)
 
-On the default island the rivers are at most about 1.1 m deep, too shallow for much. Good river fishing wants:
+The old rivers were at most about 1.1 m deep, too shallow for much. The new ones were built to have what good river
+fishing wants:
 
-- deep pools below falls and on the outside of bends, 1.5 m or more
-- slow bends, and slack water behind boulders, beside faster water
-- somewhere open to stand and cast from
+- deep pools below falls and on the outside of bends, 1.5 m or more (up to about 5 m in the main river)
+- slow bends, and slack water behind boulders, beside faster water (`waterPlan.rocks` lists the boulders)
+- somewhere open to stand and cast from: the gravel bars on the inside of bends (`water.bar`)
 
 Fishing never uses hand-placed spots. It only asks `island.sample(x, z).water` for the depth, the current (`fx`, `fz`)
-and whether it's a lake. If the new rivers still answer that, fishing works in them and only the fish need tuning.
+and whether it's a lake. The new rivers still answer that, and `white` says how broken the water is, so only the fish need adding.
 
 ## The fish
 

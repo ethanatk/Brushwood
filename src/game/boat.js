@@ -2,7 +2,8 @@
 // heaving, pitching and rolling as the water under each part of the hull does. The outboard pushes it along the way
 // the motor points, so the tiller turns it even from a standstill; the hull holds the water sideways, so it carves a
 // turn and slides only a little, and leans into it. At speed its bow comes up, then down again as it gets onto the plane.
-// Left alone it glides on and slows; a current carries it. Where the water gets too shallow for its keel it runs
+// Left alone it glides on and slows; a current carries it, and turns it where one end is in quicker water than the
+// other. In rapids it rides over the waves, and knocks off the rocks. Where the water gets too shallow for its keel it runs
 // aground, and the bottom holds it back from going any further in.
 //
 // Only the helmsman's own machine runs this; everyone else is sent where it went (net.js, mode 'boat').
@@ -23,6 +24,8 @@ const LOCK = 0.55;                              // radians the motor swings eith
 const CLIMB = 0.05, PLANE = 0.022;              // radians bow up: at the hump, about 2 m/s, and once on the plane
 const BANK = 0.07;                              // radians it leans into the hardest turn
 const HEAVE = 4.5, NOD = 3.0;                   // 1/s: how stiffly the water holds it up, and level
+const BOUNCE = 0.35;                            // of the speed it hits a rock with, how much it comes off with
+const PLUNGE = 13;                              // m/s: the fastest it falls, off a waterfall
 const AGROUND = 0.12;                           // m of water under the keel at which it's touching the bottom
 /** Where the hull meets the water, [right, ahead] (m), and how deep its keel is there. */
 export const HULL = [[0, 1.86, 0.14], [-0.42, 1.25, 0.2], [0.42, 1.25, 0.2], [-0.74, 0.1, DRAFT], [0.74, 0.1, DRAFT], [-0.64, -1.55, DRAFT], [0.64, -1.55, DRAFT], [0, -1.86, DRAFT]];
@@ -38,7 +41,7 @@ const mean = (a, k) => k.reduce((s, i) => s + a[i], 0) / k.length;
  *  { y, pitch, roll, top: [..], depth: [..], ground: [..], fx, fz: the current, least: the shallowest water under it }. */
 export function floatAt(island, x, z, yaw, out = { top: [], depth: [], ground: [], w: {} }) {
   const s = Math.sin(yaw), c = Math.cos(yaw);
-  let fx = 0, fz = 0, wet = 0;
+  let fx = 0, fz = 0, wet = 0, turn = 0, arm = 0;
   out.least = Infinity;
   HULL.forEach(([r, f, keel], i) => {
     const w = waterAt(island, x + c * r - s * f, z - s * r - c * f, out.w);
@@ -46,7 +49,10 @@ export function floatAt(island, x, z, yaw, out = { top: [], depth: [], ground: [
     out.top[i] = Math.max(w.depth > 0 ? w.level : -Infinity, w.ground + keel - AGROUND);
     out.least = Math.min(out.least, w.depth - keel);
     if (w.depth > keel) { fx += w.fx; fz += w.fz; wet++; }
+    const ox = c * r - s * f, oz = -s * r - c * f, k = w.depth > keel ? 1 : 0;
+    turn += k * (oz * w.fx - ox * w.fz); arm += k * (ox * ox + oz * oz);
   });
+  out.eddy = wet === HULL.length ? turn / arm : 0;             // radians/s the water itself is turning, as yaw does
   out.fx = wet ? fx / wet : 0; out.fz = wet ? fz / wet : 0;
   out.y = HULL.reduce((a, _, i) => a + out.top[i], 0) / HULL.length;
   out.pitch = Math.atan((mean(out.top, BOW) - mean(out.top, STERN)) / 3.2);
@@ -66,6 +72,7 @@ export class Float {
     this.steer = 0;                     // -1 .. 1: the tiller, to the right
     this.speed = 0;                     // m/s ahead through the water
     this.turning = 0;                   // radians/s, to the right
+    this.swirl = 0;                     // radians/s the current turns it, to the left
     this.spin = 0;                      // radians the propeller has turned
     this.load = 1;
     this.aground = false;               // the keel is on the bottom
@@ -98,7 +105,8 @@ export class Float {
     // the turn: with way on, the hull follows the motor round; at a standstill the thrust itself swings the stern
     const want = clamp(this.steer * (u / RADIUS + thrust * WASH * Math.sign(this.throttle || 1) * smooth(4, 0, Math.abs(u))), -SPIN, SPIN);
     this.turning += (want - this.turning) * (1 - Math.exp(-h * 2.4));
-    this.yaw -= this.turning * h;
+    this.swirl += (clamp(on.eddy, -0.9, 0.9) - this.swirl) * (1 - Math.exp(-h * 1.6));
+    this.yaw += (this.swirl - this.turning) * h;
     this.speed = u;
     v[0] = on.fx + u * F[0] + w * R[0]; v[1] = on.fz + u * F[1] + w * R[1];
     this.x += v[0] * h; this.z += v[1] * h;
@@ -110,11 +118,11 @@ export class Float {
     const sink = 0.02 * (this.load - 1), to = now.y - sink;
     const rise = this.to == null || Math.abs(to - this.to) > 0.5 ? 0 : (to - this.to) / h;      // m/s the water under it is rising
     this.to = to;
-    if (Math.abs(to - this.y) > 2) { this.y = to; this.vy = rise; }
-    this.vy += (HEAVE * HEAVE * (to - this.y) - 2 * 0.75 * HEAVE * (this.vy - rise)) * h;      // damped against the water, not the sky: it rides the swell
-    this.vy = Math.max(this.vy, -9.8 * 0.5);            // off a fall, it drops; never faster than that
+    if (to - this.y > 2) { this.y = to; this.vy = rise; }
+    this.vy += Math.max(HEAVE * HEAVE * (to - this.y) - 2 * 0.75 * HEAVE * (this.vy - rise), -9.8) * h;      // damped against the water, not the sky: it rides the swell
+    this.vy = Math.max(this.vy, -PLUNGE);               // off a fall, it drops
     this.y += this.vy * h;
-    if (this.y < to - 0.25) { this.y = to - 0.25; this.vy = Math.max(this.vy, 0); }      // nor ever sinks
+    if (this.y < to - 0.25) { if (this.vy < rise - 2.5) this.bump = Math.max(this.bump, rise - this.vy); this.y = to - 0.25; this.vy = Math.max(this.vy, 0); }      // nor ever sinks
     const a = Math.abs(u), trim = this.aground ? 0 : CLIMB * smooth(0.4, 2.2, a) * (1 - smooth(3.5, 7, a)) + PLANE * smooth(3.5, 7, a);
     const pitch = now.pitch + trim + 0.012 * Math.max(this.throttle, 0) * bite, roll = now.roll - BANK * clamp((u * this.turning) / (TOP * 0.9), -1, 1);
     const fresh = this.tp == null || Math.abs(now.pitch - this.tp) + Math.abs(now.roll - this.tr) > 0.3;
@@ -153,14 +161,14 @@ export class Float {
     this.solids.update(this, 0.02);
     for (const e of [1.25, 0, -1.3]) {
       const p = { x: this.x - s * e, z: this.z - c * e }, x = p.x, z = p.z;
-      if (!this.solids.push(p, e ? 0.55 : 0.72)) continue;
+      if (!this.solids.push(p, e ? 0.55 : 0.72, this.y - DRAFT - 0.05)) continue;      // (over what lies deeper than its keel)
       const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz);
       if (d < 1e-5) continue;
       this.x += dx; this.z += dz;
       if (e) this.yaw -= ((dx * c - dz * s) * 0.5) / e;
       const into = (v[0] * dx + v[1] * dz) / d;
       if (into >= 0) continue;
-      v[0] -= (dx / d) * into * 1.15; v[1] -= (dz / d) * into * 1.15;
+      v[0] -= (dx / d) * into * (1 + BOUNCE); v[1] -= (dz / d) * into * (1 + BOUNCE);
       this.bump = Math.max(this.bump, -into);
     }
   }

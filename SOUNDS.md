@@ -83,7 +83,7 @@ where they are.
 
 ## 4. Sea, rivers and lakes
 
-The default island has 32 waterfalls, dropping from 3 to 41 m, and 79 lakes. About 13% of its
+The default island has 116 waterfalls, dropping from 3 to 39 m, and 65 lakes. About 13% of its
 shoreline is cliff.
 
 | | ID | Sound | When it plays | Type | Heard | Pri. |

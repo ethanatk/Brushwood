@@ -2,6 +2,7 @@
 // height map. Everything comes from island.js, so each player's machine makes the same island.
 import { createIsland, HALF } from './island.js';
 import { smooth } from './noise.js';
+import { ROCK } from './rapids.js';
 import { FALL } from './rivers.js';
 import { WOOD_CELL, woodAt } from './wood.js';
 import { NO_SNOW, WOODED } from './chart.js';
@@ -33,6 +34,7 @@ function tile({ id, x0, z0, size, n }) {
   const level = new Float32Array(N * N).fill(NaN);     // the water's surface (NaN: none)
   const low = new Float32Array(N * N).fill(NaN);       // a lower water's level, where two meet: over a fall's lip, or under a bank
   const flow = new Float32Array(N * N * 4);            // its current, m/s; how high the trees about stand in its sky; churn (plunge pools)
+  const rapid = new Float32Array(N * N * 4);           // its white water and standing waves (rapids.js): white, waves, swell, waves a meter
   const lip = new Float32Array(N * N).fill(50);        // near a fall's lip: the water stops where it lies deeper than this over the ground (the rock has dropped away)
   const edgeL = new Float32Array(B * B).fill(NaN);      // the level of the water standing at each height in hb (at a brink, of that below it)
   let anyWater = false;
@@ -71,7 +73,7 @@ function tile({ id, x0, z0, size, n }) {
       if (brink) lip[v] = 0.5;
       const under = Number.isNaN(L) || (brink && L - s.h > 0.8) ? (Number.isNaN(lower) ? -10 : lower - s.h) : L - s.h;
       wet[k] = w.bank; wet[k + 1] = under; wet[k + 2] = w.spray;
-      if (!Number.isNaN(L)) { level[v] = L; flow[v * 4] = w.fx; flow[v * 4 + 1] = w.fz; flow[v * 4 + 3] = w.pool; anyWater = true; }
+      if (!Number.isNaN(L)) { level[v] = L; flow[v * 4] = w.fx; flow[v * 4 + 1] = w.fz; flow[v * 4 + 3] = w.pool; rapid[v * 4] = w.white; rapid[v * 4 + 1] = w.waves; rapid[v * 4 + 2] = brink ? 0 : w.swell; rapid[v * 4 + 3] = w.wavesPerM; anyWater = true; }
     }
   }
   // no water ends in the air: on the finest tiles, where its edge still stands over lower ground (a corner of a
@@ -142,9 +144,9 @@ function tile({ id, x0, z0, size, n }) {
     surf[k4] *= 1 - smooth(0.32, 0.55, 1 - ny);         // no forest on steep ground
     surf[k4 + 3] *= 1 - smooth(0.2, 0.34, 1 - ny);      // nor tall grass
   }
-  const water = anyWater ? { level, low, flow, lip } : null;
+  const water = anyWater ? { level, low, flow, rapid, lip } : null;
   postMessage({ type: 'tile', id, heights, normals, surf, wet, turf, water, lo, hi },
-    [heights.buffer, normals.buffer, surf.buffer, wet.buffer, turf.buffer, ...(water ? [level.buffer, low.buffer, flow.buffer, lip.buffer] : [])]);
+    [heights.buffer, normals.buffer, surf.buffer, wet.buffer, turf.buffer, ...(water ? [level.buffer, low.buffer, flow.buffer, rapid.buffer, lip.buffer] : [])]);
 }
 
 const slopeAt = (x, z, h) => slope(isl, x, z, h);
@@ -168,6 +170,8 @@ function scatter({ id, x0, z0, size }) {
     if (r) rocks.push(r.x, r.y, r.z, r.scale, r.rot, r.look);
   });
   fallRocks(x0, z0, size, rocks);
+  const R = isl.waterPlan?.rocks ?? [];                          // in the rapids (rapids.js)
+  for (let k = 0; k < R.length; k += ROCK) if (R[k] >= x0 && R[k + 1] >= z0 && R[k] < x0 + size && R[k + 1] < z0 + size) rocks.push(R[k], R[k + 9], R[k + 1], R[k + 4], R[k + 6], R[k + 5]);
   const t = new Float32Array(trees), d = new Float32Array(dead), b = new Float32Array(rocks);
   postMessage({ type: 'scatter', id, trees: t, dead: d, rocks: b }, [t.buffer, d.buffer, b.buffer]);
 }

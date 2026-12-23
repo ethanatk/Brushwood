@@ -20,6 +20,7 @@ import { nextAfter, nums, sound } from './save.js';
 import { ROCK_CELL, TREE_CELL, rockAt, treeAt, trunk } from '../world/trees.js';
 import { lie } from './drive.js';
 import { unfit } from './boat.js';
+import { ROCK } from '../world/rapids.js';
 
 export const KINDS = { atv: { seats: 1, name: 'ATV' }, boat: { seats: 3, name: 'boat' } };
 const SLOPE = 0.42;                     // how steep it can be left standing for an ATV (rise over run)
@@ -76,6 +77,8 @@ export class Vehicles {
         if (o && Math.hypot(o.x - x, o.z - z) < wide + (cell === TREE_CELL ? trunk(o) : o.scale * 1.5)) return 'full';
       }
     }
+    const R = isl.waterPlan?.rocks ?? [];                          // the boulders of a river
+    for (let k = 0; k < R.length; k += ROCK) if (Math.abs(R[k] - x) < 6 && Math.hypot(R[k] - x, R[k + 1] - z) < 1.8 + R[k + 2]) return 'full';
     return null;
   }
 

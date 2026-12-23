@@ -16,7 +16,7 @@ export const WHY = {
   rough: 'The water’s too rough there', current: 'The current’s too strong there', high: 'Too far below you', taken: 'Someone got there first',
   ridden: 'Someone is in it', on: 'You’re in it',
 };
-const TEXT = { atv: 'A quad for the trails and the beaches. One seat.', boat: 'A skiff with an outboard, for lakes and the sea. Three seats.' };
+const TEXT = { atv: 'A quad for the trails and the beaches. One seat.', boat: 'A skiff with an outboard, for lakes, rivers and the sea. Three seats.' };
 const WAYS = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'];
 /** Little pictures of each, for the menu: side on, in the poster's paper color. */
 const ART = {

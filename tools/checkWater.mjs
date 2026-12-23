@@ -48,7 +48,7 @@ if (isMainThread) {
     const want = new Set(), T = Math.round(2 * HALF / size);
     const add = (x, z, r) => { for (let j = Math.floor((z - r + HALF) / size); j <= Math.floor((z + r + HALF) / size); j++) for (let i = Math.floor((x - r + HALF) / size); i <= Math.floor((x + r + HALF) / size); i++) if (i >= 0 && j >= 0 && i < T && j < T) want.add(j * T + i); };
     for (let k = 0; k < plan.n ** 2; k++) if (!Number.isNaN(plan.lakeCell[k])) add(plan.x0 + (k % plan.n + 0.5) * GRID, plan.z0 + (((k / plan.n) | 0) + 0.5) * GRID, GRID);
-    for (let o = 0; o < plan.segs.length; o += SEG) for (const q of [0, 4]) add(plan.segs[o + q], plan.segs[o + q + 1], 10);
+    for (let o = 0; o < plan.segs.length; o += SEG) for (const q of [0, 4]) add(plan.segs[o + q], plan.segs[o + q + 1], plan.segs[o + q + 3] + 12);
     const V = N + 1, found = [];
     let edges = 0, tiles = 0, faces = 0;
     const closed = [];

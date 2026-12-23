@@ -53,6 +53,7 @@ import { Rides } from './game/rides.js';
 import { Bigfoot } from './game/bigfoot.js';
 import { Ufo } from './game/ufo.js';
 import { sea } from './game/drive.js';
+import { LAND, ashore, nearest, said, standing } from './game/ashore.js';
 import { Swim } from './game/swim.js';
 import { SwimView } from './render/swimView.js';
 import { FishingHands, fishingWater } from './game/fishingHands.js';
@@ -308,7 +309,7 @@ const tents = new Tents({
 const fires = new Fires({ island, pack, people, net: lineFor('fires'), nearTent: (x, z) => tents.nearFire(x, z), spill: (item, n) => loose.net.request({ t: 'drop', item, n, ...loose.spot() }) });
 const cooking = new Cooking({ fires, pack, net: lineFor('cooking'), spill: (item, n) => loose.net.request({ t: 'drop', item, n, ...loose.spot() }) });
 const felling = new Felling({ island, people, net: lineFor('trees'), fires: () => [...fires.all.values(), ...tents.spots()], lay: (item, x, z, rot) => loose.answer('host', { t: 'drop', item, n: 1, x, z, rot }) });
-sea.swell = swell; sea.level = seaLevel;
+sea.swell = swell; sea.level = seaLevel; sea.time = () => atmos.uTime.value;
 controls.swim = new Swim(island, groundAt);
 const lastOf = (id) => net.players.get(id)?.track.at(-1);
 const vehicles = new Vehicles({
@@ -498,7 +499,7 @@ const news = [];                          // what there is to say once the loadi
 const tell = (text) => { if (started) ui.toast(text, { time: 7000 }); else news.push(text); };
 const saves = new Save({
   seed: SEED, home: () => !away, say: tell, pack: () => ({ ...pack.save(), fed: Math.round(cook.fed) }),
-  island: () => ({ world: worldNow(), me: whereYouAre(), parts: Object.fromEntries(Object.entries(parts).map(([k, p]) => [k, p.save()])) }),
+  island: () => ({ land: LAND, world: worldNow(), me: whereYouAre(), parts: Object.fromEntries(Object.entries(parts).map(([k, p]) => [k, p.save()])) }),
 });
 
 function whereYouAre() {
@@ -529,6 +530,12 @@ async function comeBack() {
     const got = isl?.parts?.[k] ?? (k === 'vehicles' ? isl?.parts?.atvs : undefined);       // (kept as 'atvs' before there were boats)
     if (got === undefined) continue;
     try { p.load(got); } catch (e) { console.warn(`loading ${k}:`, e); saves.setAside('island'); }
+  }
+  // a camp from before the island's rivers were as they are now
+  if (isl && isl.land !== LAND) {
+    try { const news = said(ashore(parts, island)); if (news) tell(news); } catch (e) { console.warn('moving the camp:', e); }
+    const me = isl.me;
+    if (me && me.mode !== 'fly' && Number.isFinite(me.x) && Number.isFinite(me.z) && island.sample(me.x, me.z).water.depth > 0.6) Object.assign(me, nearest(me.x, me.z, standing(island)));
   }
   const w = isl?.world;
   if (w && [w.hour, w.dayMinutes].every(Number.isFinite)) {

@@ -40,6 +40,7 @@ export class Controls {
     this.face = { x: 0, z: 1, s: 0 };   // climbing: which way is up the rock, and how steep it is (rise over run)
     this.climbSpeed = 0;       // m/s along the rock, climbing (less than 0: down it)
     this.upward = 1;           // the way we last went on it: 1 up, -1 down
+    this.knocked = 0;          // s till another knock against a rock is felt, carried by a river
     this.letGo = 0;            // s till we'll take hold of rock again
     this.base = new THREE.Vector3();    // where the feet are: on a rock face, the view leans out from over them
     this.off = new THREE.Vector3();     // how far the view is from over the feet just now
@@ -120,6 +121,10 @@ export class Controls {
     const over = this.jump.on ? this.jump.y : s?.over;                                              // jumping over what's low enough
     for (let i = 0; i < n; i++) { p.x += (mx * dt) / n; p.z += (mz * dt) / n; hit = this.solids.push(p, undefined, over) || hit; }
     if (!hit || dt <= 0) return;
+    if (s?.on) {                                                                                     // carried into a rock
+      const lost = Math.hypot(mx, mz) - Math.hypot(p.x - x, p.z - z) / dt;
+      if (lost > 1.2 && this.knocked <= 0) { this.knocked = 0.8; this.nudge(-0.012 * Math.min(lost, 4), (Math.random() - 0.5) * 0.03 * Math.min(lost, 4)); s.onSplash(Math.min(lost, 3) * 0.8); }
+    }
     const vx = (p.x - x) / dt - cx, vz = (p.z - z) / dt - cz, was = this.vel.length(), now = Math.hypot(vx, vz);
     this.vel.set(vx, 0, vz).multiplyScalar(now > was ? was / now : 1);       // being pushed out never speeds you up
   }
@@ -127,7 +132,7 @@ export class Controls {
   update(dt) {
     const k = this.keys, fly = this.mode === 'fly', p = this.camera.position;
     p.sub(this.off); this.off.set(0, 0, 0);          // back over the feet: on a rock face, the view leans out from them
-    this.letGo = Math.max(this.letGo - dt, 0);
+    this.letGo = Math.max(this.letGo - dt, 0); this.knocked = Math.max(this.knocked - dt, 0);
     const fwd = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
     const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
     if (fly) fwd.set(-Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch));
@@ -162,7 +167,7 @@ export class Controls {
       this.settle(dt);
       return;
     }
-    this.eye += ((this.kneel && !fly ? 1.05 : 1.7) - this.eye) * (1 - Math.exp(-dt * 8));
+    this.eye += ((this.kneel && !fly ? 1.05 : fly || !this.swim ? 1.7 : this.swim.eye(1.7)) - this.eye) * (1 - Math.exp(-dt * 8));
     if (fly || !this.solids) p.addScaledVector(this.vel, dt);
     else this.walk(p, dt);
     if (foot && !this.climbing && !this.jump.on && !this.swimming && this.feet !== null) this.takeHold(p, x0, z0, fwd);
@@ -312,8 +317,11 @@ export class Controls {
 
   /** On foot: where the feet are now, having moved `moved` m to p over `ground`: in the air, on the ground or in the water. */
   feetAt(p, dt, ground, moved) {
-    const j = this.jump, s = this.swim;
+    const j = this.jump, s = this.swim, cx = s.carry.x, cz = s.carry.z, afloat = s.on;
+    const sway = dt > 0 && !j.on ? s.shoved * Math.sqrt(dt) * 0.07 : 0;                               // the river shoving at the legs
+    if (sway > 0) this.nudge((Math.random() - 0.5) * sway, (Math.random() - 0.5) * sway);
     let feet = j.move(s, this.heightAt, p.x, p.z, dt, this.vel.length(), this.feet ?? p.y - this.eye, this.feet !== null, moved, ground);
+    if (afloat && j.on) { this.vel.x += cx; this.vel.z += cz; }                                      // over a waterfall, as fast as the river ran
     if (j.landed) { this.eye -= Math.min(j.landed * 0.035, 0.4); this.nudge(-Math.min(j.landed, 12) * 0.004); j.landed = 0; }      // the knees give
     if (!j.on && !s.on && this.feet !== null) this.eye = Math.max(this.eye - Math.max(feet - this.feet - RISE * dt, 0), Math.min(this.eye, 0.9));
     if (!j.on) feet = Math.max(feet + this.eye, s.brim(p.x, p.z, -Math.sin(this.yaw), -Math.cos(this.yaw))) - this.eye;      // no wave closes over the eyes

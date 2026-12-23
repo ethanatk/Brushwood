@@ -30,7 +30,7 @@ const toward = (v, to, by) => (v < to ? Math.min(v + by, to) : Math.max(v - by, 
 
 /** The sea's waves: swell(x, z, ground's height) gives its level there just now; level(...) the same with the surf in it (swim.js).
  *  main.js sets them to the sea that is drawn. */
-export const sea = { swell: () => 0, level: () => 0 };
+export const sea = { swell: () => 0, level: () => 0, time: () => 0 };      // (time: the clock the water is drawn by, for the waves of a river)
 
 /** The surface it runs on at (x, z): the ground, or so far under the water's surface. { y, depth } (reuses one object). */
 const spot = { y: 0, depth: 0 };

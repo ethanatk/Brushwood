@@ -65,6 +65,7 @@ export class Jump {
     }
     const w = swim.water(x, z);
     if (known && !swim.on && !(was <= w.level) && this.ledge(was, Math.max(w.ground, w.level - SINK), moved)) { swim.reset(); return this.y; }     // off the edge of something, onto land or into water
+    if (known && swim.on && was - Math.max(w.ground, w.level - SINK) > 1.2) { this.take(was, Math.min(swim.vy, 0)); swim.reset(); return this.y; }      // carried over a waterfall
     const feet = swim.settle(x, z, dt, speed, was);
     if (swim.on) { this.want = 0; return feet; }
     if (this.spring(feet, swim.at.depth, dt)) { swim.reset(); return this.y; }

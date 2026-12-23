@@ -129,37 +129,41 @@ export function findViewpoints(isl) {
     return best.a;
   };
   // the planned channels (rivers.js): the widest calm lowland stretch, and a spot on its bank
-  let river = null;
   const plan = isl.waterPlan;
-  if (plan) {
+  /** A spot on the bank of the widest stretch that suits: wants(segs, o). out: m from the water. */
+  const bankOf = (wants, out) => {
     const G = plan.segs, cands = [];
     for (let o = 0; o < G.length; o += SEG) {
       const len = Math.hypot(G[o + 4] - G[o], G[o + 5] - G[o + 1]);
-      if (G[o + 2] < 8 || G[o + 2] > 120 || G[o + 9] > 1.1 || len < 0.5) continue;
-      cands.push({ o, hw: G[o + 3], len });
+      if (G[o + 11] < 0 && len >= 0.5 && wants(G, o)) cands.push({ o, hw: G[o + 3], len });
     }
     cands.sort((a, b) => b.hw - a.hw);
     // an open bank if there is one, since brush hides the water; else one among the trees
-    for (const woods of [0.2, 0.6]) for (const { o, hw, len } of river ? [] : cands.slice(0, 400)) {
+    for (const woods of [0.2, 0.6]) for (const { o, hw, len } of cands.slice(0, 400)) {
       const mx = (G[o] + G[o + 4]) / 2, mz = (G[o + 1] + G[o + 5]) / 2;
       const nx = -(G[o + 5] - G[o + 1]) / len, nz = (G[o + 4] - G[o]) / len;
       for (const side of [1, -1]) {
-        const x = mx + nx * side * (hw + 3.5), z = mz + nz * side * (hw + 3.5), s = S(x, z), w = s.water;
+        const x = mx + nx * side * (hw + out), z = mz + nz * side * (hw + out), s = S(x, z), w = s.water;
         if (w.depth > -0.4 || !Number.isNaN(w.lake) || s.forest > woods) continue;
         const h = s.h, gx = isl.height(x + 2, z) - h, gz = isl.height(x, z + 2) - h;     // (sample reuses one object)
         if (Math.abs(gx) + Math.abs(gz) > 0.8) continue;
-        river = { x, z, h };
-        break;
+        return { x, z, h };
       }
-      if (river) break;
     }
-  }
-  if (river) {
+    return null;
+  };
+  const alongside = (name, river) => {
+    if (!river) return;
     const a = toward(river.x, river.z, (s) => s.water.near);
     const f = S(river.x + Math.cos(a) * 10, river.z + Math.sin(a) * 10).water;
     const down = Math.cos(a) * f.fz - Math.sin(a) * f.fx > 0 ? 1 : -1;      // turn toward downstream
     const b = a - down * 0.6;
-    views['River'] = { pos: V(river.x, river.h + 1.7, river.z), look: V(river.x + Math.cos(b) * 60, river.h - 2, river.z + Math.sin(b) * 60), mode: 'walk' };
+    views[name] = { pos: V(river.x, river.h + 1.7, river.z), look: V(river.x + Math.cos(b) * 60, river.h - 2, river.z + Math.sin(b) * 60), mode: 'walk' };
+  };
+  if (plan) {
+    alongside('River', bankOf((G, o) => G[o + 2] > 1.4 && G[o + 2] < 120 && G[o + 9] < 1.1, 3.5));
+    // rapids: beside the widest white water
+    alongside('Rapids', bankOf((G, o) => G[o + 2] > 1.4 && G[o + 16] > 0.7, 3));
   }
 
   // waterfall: the tallest fall that lands in a pool and can be seen whole from beside the stream below it

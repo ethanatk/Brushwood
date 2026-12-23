@@ -91,12 +91,22 @@ export class SwimView {
     this.v = new THREE.Vector3(); this.w = {};
     this.onStir = () => {};             // (who, 'hand' | 'sweep' | 'tread', x, y, z, how hard 0..1): a swimmer stirs the water
     this.uniforms = { uTop: { value: 0 }, uTint: { value: new THREE.Color() }, uFade: { value: new THREE.Vector2(...FADE) } };
+    controls.swim.onFell = (v) => this.fell(v);
     controls.swim.onSplash = (v) => {
       const p = camera.position, y = controls.swim.at.level;
       const fx = -Math.sin(controls.yaw), fz = -Math.cos(controls.yaw);
       for (let i = 0; i < 6; i++) ring(p.x + fx * 0.35 + (Math.random() - 0.5) * 1.3, p.z + fz * 0.35 + (Math.random() - 0.5) * 1.3, Math.min(0.4 + v * 0.11, 1.15));
       this.spray.throw(p.x, y, p.z, Math.min(Math.round(v * 16), 90), Math.min(1.2 + v * 0.45, 4));
     };
+  }
+
+  /** The river has knocked you down. */
+  fell(v) {
+    this.controls.swim.onSplash(Math.min(1.5 + v * 0.6, 4));
+    this.controls.nudge(-0.05, (Math.random() - 0.5) * 0.08);
+    if (this.taughtRiver) return;
+    this.taughtRiver = this.taught = true;
+    this.ui.toast('The river has you! Swim for the side. You’ll find your feet where it eases.', { id: 'swim', time: 6000 });
   }
 
   /** Make your arms ready, in the look you've chosen, before they're wanted. */

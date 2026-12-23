@@ -13,6 +13,8 @@ import { STEPS, Tents, isUp } from '../src/game/tents.js';
 import { Vehicles } from '../src/game/vehicles.js';
 import { Pack } from '../src/game/pack.js';
 import { Save } from '../src/game/save.js';
+import { ashore, nearest, said as saying, standing } from '../src/game/ashore.js';
+import { SEG } from '../src/world/rivers.js';
 
 const isl = createIsland(1701);
 isl.useWater(isl.planWater());
@@ -95,6 +97,24 @@ b.run(0.01); assert.equal(b.parts.ground.drops.size, before + S.logs + S.sticks)
 assert.equal(game().load(b.save()).parts.trees.landing.length, 0);
 b.run(0.6); assert.equal(b.parts.ground.gone.size, 3, 'the first three were taken a day before the rest');
 b.run(1.1); assert.equal(b.parts.ground.gone.size, 0);
+
+// a camp from before the rivers were made over, pitched in the middle of what is now the biggest of them: all of it is moved to dry ground near by,
+// together, once, and one that stands well is left alone
+{
+  const S0 = isl.waterPlan.segs; let deep = 0;
+  for (let k = 0; k < S0.length; k += SEG) if (S0[k + 3] > S0[deep + 3] && S0[k + 2] > 3 && isl.sample(S0[k], S0[k + 1]).water.depth > 1.5) deep = k;
+  const [x, z] = [S0[deep], S0[deep + 1]], old = { ground: { gone: [], drops: [{ id: 'd1', item: 'log', n: 2, x: x + 3, z, rot: 0 }] }, cooking: [], trees: { cuts: [], down: [], landing: [] },
+    tents: [{ id: 't1', x, z, rot: 1, color: '#2f7393', open: false, got: STEPS.map((q) => q.blows), name: 'Ann', key: 'k-ann', mine: true }], fires: [{ id: 'f1', x: x + 4, z: z + 1, rot: 0, fuel: 1, lit: true, cold: 0 }],
+    vehicles: [{ id: 'a1', kind: 'atv', x: x - 4, z, rot: 0, name: 'Ann' }, { id: 'a2', kind: 'boat', x: spots[7][0], z: spots[7][1], rot: 0, name: 'Ann' }] };
+  const q = game().load(old), m = ashore(q.parts, isl), t = q.parts.tents.all.get('t1'), f = q.parts.fires.all.get('f1'), a = q.parts.vehicles.all.get('a1'), b2 = q.parts.vehicles.all.get('a2'), d = q.parts.ground.drops.get('d1');
+  assert.deepEqual(m, { tent: 1, fire: 1, atv: 1, boat: 1, things: 1 });
+  const wrong = [q.parts.tents.refuse(t.x, t.z, t.rot, 't1'), !q.parts.ground.dry(f.x, f.z) && 'fire', !q.parts.ground.dry(d.x, d.z) && 'log', q.parts.vehicles.refuse('atv', a.x, a.z, a.rot, 'a1'), b2 && q.parts.vehicles.refuse('boat', b2.x, b2.z, b2.rot, 'a2')].filter(Boolean);
+  assert.deepEqual(wrong, []);
+  assert(Math.hypot(t.x - x, t.z - z) < 120 && [f, a, d].every((o) => Math.hypot(o.x - t.x, o.z - t.z) < 25), 'the camp stays together');
+  assert(/tent/.test(saying(m)) && saying(ashore(q.parts, isl)) === null);
+  assert.equal(saying(ashore(game().load(s).parts, isl)), null, 'a camp that stands well is left alone');
+  const me = nearest(x, z, standing(isl)); assert(me && !(isl.sample(me.x, me.z).water.depth > 0));
+}
 
 // nonsense does no harm
 const bad = { ground: { gone: [['x', 1], ['1,1', null], 7, null], drops: [{ id: 'd1', item: '__proto__', n: 1, x: 0, z: 0, rot: 0 }, { id: 'd2', item: 'log', n: 99, x: 0, z: 0, rot: 0 }, null] }, fires: [{ id: 'f1' }, null, 3], trees: { cuts: [['0,0', 1, 1, 1], null], down: 'no', landing: ['1,1'] }, tents: [{ id: 't1', x: 0, z: 0, rot: 0, color: 'red', got: [] }, {}], vehicles: [{ id: 'a1', x: null }, { id: 'a2', kind: 'plane', x: 0, z: 0, rot: 0 }] };

@@ -44,7 +44,7 @@ if (isMainThread) {
     const want = new Set();
     const add = (x, z, r) => { for (let j = Math.floor((z - r + HALF) / size); j <= Math.floor((z + r + HALF) / size); j++) for (let i = Math.floor((x - r + HALF) / size); i <= Math.floor((x + r + HALF) / size); i++) if (i >= 0 && j >= 0 && i < T && j < T) want.add(j * T + i); };
     for (let k = 0; k < plan.n ** 2; k++) if (!Number.isNaN(plan.lakeCell[k])) add(plan.x0 + (k % plan.n + 0.5) * GRID, plan.z0 + (((k / plan.n) | 0) + 0.5) * GRID, GRID);
-    for (let o = 0; o < plan.segs.length; o += SEG) for (const q of [0, 4]) add(plan.segs[o + q], plan.segs[o + q + 1], 12);
+    for (let o = 0; o < plan.segs.length; o += SEG) for (const q of [0, 4]) add(plan.segs[o + q], plan.segs[o + q + 1], plan.segs[o + q + 3] + 14);
     const wet = new Map(), channel = new Set();                                // cell → 1 water, 2 the sea
     const spot = (c) => [-HALF + (c % W + 0.5) * step, -HALF + (Math.floor(c / W) + 0.5) * step];
     for (const t of want) for (let j = 0; j < B; j++) for (let i = 0; i < B; i++) {
@@ -88,8 +88,11 @@ if (isMainThread) {
           if (d < gap && body.has(c + J * W + I) && body.get(c + J * W + I) !== id) { gap = d; at = c + Math.round(J / 2) * W + Math.round(I / 2); }
         }
       }
+      // (and its lowest water, which is where it should have run on)
+      let low = 1e9, end = null;
+      for (const c of b.cells) { const [ex, ez] = spot(c), w = isl.sample(ex, ez).water, y = Math.min(Number.isNaN(w.lake) ? 1e9 : w.lake, Number.isNaN(w.river) || w.near > 0 ? 1e9 : w.river); if (y < low) { low = y; end = [ex, ez]; } }
       const [x, z] = spot(at), s = isl.sample(x, z);
-      cut.push({ across, gap: gap < 1e9 ? Math.sqrt(gap) * step : null, x, z, h: s.h, lake: s.water.lake, river: s.water.river, near: s.water.near });
+      cut.push({ across, end, low, gap: gap < 1e9 ? Math.sqrt(gap) * step : null, x, z, h: s.h, lake: s.water.lake, river: s.water.river, near: s.water.near });
     }
     parentPort.postMessage({ seed, bodies: bodies.length, cut: cut.sort((a, b) => b.across - a.across) });
   });
