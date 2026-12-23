@@ -184,7 +184,7 @@ Parked until each feature exists, since its design will change what it needs.
 |---|---|---|---|
 | [~] | LAT-01 | Felling dead trees | Axe swing; axe biting into dry wood; chips falling; trunk cracking; the tree creaking, rushing down and crashing; breaking into logs; bumping into a solid trunk |
 | [~] | LAT-02 | Tent | Canvas unfolding; poles clicking together; stakes hammered in; door zipper; canvas flapping in wind; rain on canvas from inside; getting into a sleeping bag; packing up |
-| [ ] | LAT-03 | Fishing | Cast; bobber landing; bite; reeling in; line under strain; line snapping; fish splashing; landing the catch |
+| [x] | LAT-03 | Fishing | Cast; bobber landing; bite; reeling in; line under strain; line snapping; fish splashing; landing the catch |
 
 ### Wildlife
 
@@ -205,7 +205,7 @@ priorities count only within this group. Wildlife should go quiet in heavy rain 
 | [ ] | AMB-09 | Woodpecker | Woods by day, now and then | Hit ×3 | Place | 3 |
 | [ ] | AMB-10 | Hawk or eagle | High ground by day, rarely | Hit ×3 | Place | 3 |
 | [ ] | AMB-11 | Insects buzzing | Meadows on warm, clear days | Loop | Around | 3 |
-| [ ] | AMB-12 | Fish jumping | Lakes, mostly at dusk | Hit ×3 | Place | 3 |
+| [x] | AMB-12 | Fish jumping | Lakes, mostly at dusk | Hit ×3 | Place | 3 |
 
 ## Silent on purpose
 
@@ -245,6 +245,8 @@ priorities count only within this group. Wildlife should go quiet in heavy rain 
 - **Engines:** [motors.js](src/sound/motors.js) decides how fast each fires and how hard it works, and blends its loops.
   A friend's throttle isn't sent, so it's worked out from how their speed changes. `node tools/checkMotors.mjs` drives
   both and checks this. [strangers.js](src/sound/strangers.js) has Bigfoot and the saucer.
+- **Fishing:** [tackle.js](src/sound/tackle.js). The reel, the line under strain, the float and the line snapping are made in
+  code; the splashes are the swimming recordings, played faster. AMB-12 uses those too, where fish rise (`fish.js`).
 - **Footsteps** go by distance: a step is as long as the hikers' own walk, jog and run make it at that speed, and
   [underfoot.js](src/sound/underfoot.js) says what it lands on.
 - **Kenney's sound packs** (kenney.nl, CC0) were to be used as well, but the field recordings covered it.

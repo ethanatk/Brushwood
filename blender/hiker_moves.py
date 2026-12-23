@@ -1,5 +1,5 @@
 """How the hikers move: standing about, walking, jogging and running, chopping, sitting and crawling in a tent,
-riding the ATV, sitting in the boat, swimming, in the air and climbing rock, worked out from where the feet and hands must be.
+riding the ATV, sitting in the boat, fishing, swimming, in the air and climbing rock, worked out from where the feet and hands must be.
 
 The same scheme as bigfoot_moves.py: each gait says where the feet touch and lift, the legs are bent to reach
 (so a planted foot stays put) and the rest follows. A hiker isn't Bigfoot, though: they stand at their full height,
@@ -367,6 +367,23 @@ class Poser:
                 self.arm(out, s, tag, 26, 58 + 2 * br, apart=8, turn=25, wrist=10, curl=35)
         return out, P - J["pelvis"]
 
+    def fish(self, u):
+        """Standing with a fishing rod: the right hand out ahead at the waist, on the grip, the left by it on the reel;
+        one foot a little forward, the weight going slowly from one to the other. The rod itself is the game's to aim."""
+        J, out = self.J, {}
+        br = sin(u * 2)
+        k = J["neck"].z / 1.48                                   # their size
+        P = J["pelvis"] + Vector((0.010 * sin(u), 0.0, -0.012))
+        Qp = rot(Z, -6) @ rot(Y, -0.8 * sin(u))
+        out["pelvis"] = Qp
+        self.stance(out, P, Qp, (0.045, -0.05), (0.035, 0.12))
+        look = 7 * sin(u + 0.2)
+        self.torso(out, rot(Z, 2) @ rot(X, -2 + 0.3 * br), rot(Z, 2) @ rot(X, -2 + 1.0 * br), rot(Z, 2 + look * 0.4) @ rot(X, -3), rot(Z, look * 0.6) @ rot(X, -4 - 0.8 * br))
+        for s, tag, at in ((1, "R", (0.13, 0.33, 1.02)), (-1, "L", (-0.03, 0.36, 0.98))):
+            out["clavicle" + tag] = rot(Z, s * 5)
+            self.reach(out, P, s, Vector(at) * k + Vector((0, 0, 0.004 * br)), Vector((0.75 * s, -0.5, -0.7)), hand=rot(Y, 70 * s) @ rot(X, 10) if s > 0 else rot(Z, 20) @ rot(X, 60) @ rot(Y, -50), curl=80)
+        return out, P - J["pelvis"]
+
     def leap(self, u):
         """In the air, from leaving the ground (u = 0) over the top (0.5) to reaching down to land (1): the knees
         drawn up and the arms swung forward and up, then out for balance as the feet go down."""
@@ -550,6 +567,7 @@ class Poser:
         yield "climb", round(CLIMB["T"] * FPS), self.climb
         yield "bench", 8 * FPS, self.bench
         yield "helm", 6 * FPS, lambda u: self.bench(u, helm=True)
+        yield "fish", 6 * FPS, self.fish
 
 
 def rig(name, parents, heads, tails):

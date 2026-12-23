@@ -28,6 +28,7 @@ export class Controls {
     this.eye = 1.7;
     this.kneel = false;        // down on one knee, to drive a peg
     this.held = null;          // { move(p, want, dt, controls) }: something else has hold of us (a tent, from inside; an ATV)
+    this.rooted = false;       // standing where we are, a fishing line out: we can look about, not move
     this.paused = false;       // a menu is open: the keys are its, not ours
     this.onChange = () => {};
     this.solids = null;        // what can't be walked through (game/solids.js)
@@ -69,7 +70,7 @@ export class Controls {
       if (e.code === 'KeyR' && !e.repeat) this.autoRun = !this.autoRun;
       if (e.code === 'KeyW' || e.code === 'KeyS' || e.code === 'ArrowUp' || e.code === 'ArrowDown') this.autoRun = false;   // taking over stops it
       if (e.code === 'Space') e.preventDefault();
-      if (e.code === 'Space' && !e.repeat && this.mode === 'walk' && !this.held && !this.swimming && !this.kneel) this.jump.ask();
+      if (e.code === 'Space' && !e.repeat && this.mode === 'walk' && !this.held && !this.swimming && !this.kneel && !this.rooted) this.jump.ask();
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => this.keys.clear());
@@ -136,6 +137,7 @@ export class Controls {
     if (k.has('KeyA') || k.has('ArrowLeft')) want.sub(right);
     if (fly && k.has('Space')) want.y += 1;
     if (fly && k.has('KeyC')) want.y -= 1;
+    if (this.rooted) { want.set(0, 0, 0); this.autoRun = false; }
     if (want.lengthSq() > 0) want.normalize();
     const dir = want.clone();
     const shift = k.has('ShiftLeft') || k.has('ShiftRight');

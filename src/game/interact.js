@@ -1,6 +1,7 @@
 // The player's hands: which thing they're looking at, and the keys that use it.
 //   E pick up (hold to keep gathering), chop (hold to keep swinging: axe.js), or feed the fire · B build a fire (fireHands.js)
 //   · T lay out a tent, or its menu (tentHands.js) · E at an ATV or a boat: ride it; V puts yours somewhere (rides.js)
+//   · C the fishing rod (fishingHands.js), and with a fish in hand, E keeps it and Q lets it go
 //   · Q drop one (Shift: the whole stack) · 1–8 or the wheel choose a slot
 import * as THREE from 'three';
 import { ITEMS, icon, label } from './items.js';
@@ -12,10 +13,13 @@ import { TENT_WHY } from './tentHands.js';
 const REACH = 3.2;              // m from your feet
 const CONE = 0.72;              // how far off the middle of the view still counts (cosine: about 44°)
 
+/** What an item is called, within a sentence. */
+const inside = (item, words) => (ITEMS[item].proper ? words : words.toLowerCase());
+
 export class Interact {
   /** joining(): on the way into someone's game, when nothing asked of the host would reach it. */
-  constructor({ camera, canvas, controls, loose, view, pack, ui, island, fire, axe, tent, ride, joining = () => false }) {
-    Object.assign(this, { camera, controls, loose, view, pack, ui, island, fire, axe, tent, ride, joining });
+  constructor({ camera, canvas, controls, loose, view, pack, ui, island, fire, axe, tent, ride, rod, joining = () => false }) {
+    Object.assign(this, { camera, controls, loose, view, pack, ui, island, fire, axe, tent, ride, rod, joining });
     this.target = null;
     this.look = new THREE.Vector3(); this.to = new THREE.Vector3();
     loose.spot = () => this.spot();
@@ -24,6 +28,7 @@ export class Interact {
     addEventListener('keydown', (e) => {
       if (typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
       if (['KeyE', 'KeyQ', 'KeyB'].includes(e.code) && this.waiting()) return;
+      if (rod.busy && (e.code === 'KeyE' || e.code === 'KeyQ')) { if (!e.repeat && !ui.busy) rod.use(e.code); return; }
       if (ride.on) { if (e.code === 'KeyE' && !ui.busy) ride.use(e.repeat); return; }        // both hands on the bars, or the tiller
       if (ride.placing && e.code === 'KeyE' && !ui.busy) { ride.use(e.repeat); return; }
       if (e.code === 'KeyQ' && !e.repeat) this.drop(pack.selected, e.shiftKey ? Infinity : 1);
@@ -88,7 +93,7 @@ export class Interact {
     this.ride.target = r && r.off < near ? r : null;
     if (this.ride.target) { this.fire.target = this.tent.target = this.axe.target = null; return null; }
     if (this.tent.target) { this.fire.target = this.axe.target = null; return null; }
-    const t = this.fire.target ? null : this.axe.find(this.look);
+    const t = this.fire.target || this.rod.out ? null : this.axe.find(this.look);        // (a rod in hand: no hand for the axe)
     this.axe.target = t && t.off < Math.acos(Math.min(1, best ? most : CONE)) ? t.tree : null;
     return this.axe.target ? null : best;
   }
@@ -103,6 +108,13 @@ export class Interact {
       this.target = this.ride.target = this.fire.target = this.axe.target = this.tent.target = null;
       this.view.light(null);
       if (!this.ui.busy) { if (this.ride.on) this.sayRide(); else this.sayTent(); }
+      return;
+    }
+    if (this.rod.busy) {                                     // the line is out
+      this.target = this.ride.target = this.fire.target = this.axe.target = this.tent.target = null;
+      this.view.light(null);
+      const what = this.rod.saying();
+      if (what) this.ui.prompt.show({ ...what, x: innerWidth / 2, y: innerHeight * 0.78 }); else this.ui.prompt.hide();
       return;
     }
     if (this.ride.placing && !this.controls.climbing) {       // choosing where yours goes
@@ -147,7 +159,7 @@ export class Interact {
     this.view.light(t, 0.75 + 0.25 * Math.sin(time * 4));
     if (!t) { this.ui.prompt.hide(); return; }
     const full = this.pack.room(t.item) === 0;
-    this.say(t, t.y + 0.45, { k: full ? null : 'E', text: full ? `No room for ${ITEMS[t.item].plural.toLowerCase()}` : `Pick up ${label(t.item, t.n).toLowerCase()}` });
+    this.say(t, t.y + 0.45, { k: full ? null : 'E', text: full ? `No room for ${inside(t.item, ITEMS[t.item].plural)}` : `Pick up ${inside(t.item, label(t.item, t.n))}` });
   }
 
   /** Choosing where a tent goes, or sitting in one. */

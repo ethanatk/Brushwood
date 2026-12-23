@@ -1,6 +1,6 @@
 // The sounds of what people do: walking, jumping, swimming and climbing; picking wood up and putting it down; building
 // and feeding fires, felling trees, pitching tents; thunder after lightning; and the menus. What they ride is in motors.js,
-// and what else is about in strangers.js.
+// what else is about in strangers.js, and fishing in tackle.js.
 //
 // Like the soundscape (soundscape.js), it only watches the game and sends nothing: each player's browser hears what it
 // is told of already, theirs and their friends' alike. The game's own hooks hold one listener each, so `also` listens
@@ -9,6 +9,8 @@ import { modeName } from '../net/net.js';
 import { underfoot } from './underfoot.js';
 import { Motors } from './motors.js';
 import { Strangers } from './strangers.js';
+import { TackleSounds } from './tackle.js';
+import { ITEMS } from '../game/items.js';
 
 const clamp = (x, a = 0, b = 1) => Math.min(Math.max(x, a), b);
 const any = (a, b) => a + (b - a) * Math.random();
@@ -19,6 +21,7 @@ const MIX = {
   step: 0.32, water: 0.4, wade: 0.34, squelch: 0.12, brush: 0.12, rustle: 0.035, twig: 0.2, jump: 0.2, land: 0.6, plunge: 0.8, stroke: 0.36, tread: 0.12, climb: 0.3, slide: 0.45,
   pick: 0.4, drop: 0.5, log: 0.65, pack: 0.16, stones: 0.42, strike: 0.5, chop: 0.8, fell: 0.9, crash: 1.1, peg: 0.55, cloth: 0.4, thunder: 1.0, menu: 0.18, tap: 0.18, no: 0.22, friend: 0.35,
   starter: 0.5, bump: 0.8, splash: 0.75, slap: 0.42, aboard: 0.4, knock: 1.3, rock: 0.75, tread: 0.6, beam: 0.6, rush: 1.1,
+  rod: 0.32, fish: 0.6,
 };
 const FAR = { step: 38, work: 75, chop: 160, crash: 320 };      // m: how far off each can be heard
 // what each kind of ground sounds like: [sound, how loud, how fast it's played, dulled above (Hz)]
@@ -43,7 +46,7 @@ export function also(o, name, then, first = () => undefined) {
 
 export class Doings {
   /** scape: the Soundscape, for where your ears are. The rest are the game's own (main.js). */
-  constructor({ engine, scape, island, ground, weather, controls, avatars, net, ui, pack, loose, fires, felling, snags, tents, swimView, steps, vehicles, rides, atvView, boatView, bigfoot, bigfootView, ufo, ufoView }) {
+  constructor({ engine, scape, island, ground, weather, controls, avatars, net, ui, pack, loose, fires, felling, snags, tents, swimView, steps, vehicles, rides, atvView, boatView, bigfoot, bigfootView, ufo, ufoView, fishing, fishingView }) {
     Object.assign(this, { engine, scape, island, ground, weather, controls, avatars, net });
     this.feet = new Map();                // who → how far they've gone since their last step, and whether they were in the air
     this.sliding = engine.loop('slide', 'places');
@@ -57,6 +60,7 @@ export class Doings {
     const all = { doings: this, engine, scape, island, ground, weather };
     this.motors = new Motors({ ...all, vehicles, rides, views: { atv: atvView, boat: boatView } });
     this.strangers = new Strangers({ ...all, bigfoot, bigfootView, ufo, ufoView });
+    this.tackle = new TackleSounds({ ...all, hands: fishing, view: fishingView });
     this.boarding(vehicles);
     weather.onBolt = (b) => this.bolts.push({ ...b, left: b.far / 343 });
   }
@@ -86,9 +90,9 @@ export class Doings {
 
   // ------------------------------------------------------------ every frame
   update(dt) {
-    if (!this.engine.awake) { this.feet.clear(); this.bolts.length = this.soon.length = 0; this.motors.forget(); this.strangers.forget(); return; }
+    if (!this.engine.awake) { this.feet.clear(); this.bolts.length = this.soon.length = 0; this.motors.forget(); this.strangers.forget(); this.tackle.forget(); return; }
     this.time += dt;
-    for (const [what, f] of [['moving', () => this.moving(dt)], ['storm', () => this.storm(dt)], ['motors', () => this.motors.update(dt)], ['strangers', () => this.strangers.update(dt)], ['soon', () => this.due()]]) {
+    for (const [what, f] of [['moving', () => this.moving(dt)], ['storm', () => this.storm(dt)], ['motors', () => this.motors.update(dt)], ['strangers', () => this.strangers.update(dt)], ['tackle', () => this.tackle.update(dt)], ['soon', () => this.due()]]) {
       try { f(); } catch (e) { if (!this.failed?.[what]) { (this.failed ??= {})[what] = true; console.error('sound:', what, e); } }        // (said once, and the rest goes on)
     }
   }
@@ -205,8 +209,9 @@ export class Doings {
   /** (What find() gives lies in the world for wood that grows there too, but may have no height of its own.) */
   spot(it) { return it && { item: it.item, x: it.x, z: it.z, y: Number.isFinite(it.y) ? it.y : this.ground(it.x, it.z) }; }
 
-  /** A piece of wood picked up ('pick') or landing ('drop'), n of them. */
+  /** A piece of wood picked up ('pick') or landing ('drop'), n of them. (Or a fish.) */
   wood(what, item, x, y, z, n = 1, wait = 0) {
+    if (ITEMS[item]?.fish) { this.at(what, 'shallow', x, y, z, { gain: 0.5, rate: 0.75, cut: 3500, wait }); this.at(what, 'thud', x, y, z, { gain: 0.35, rate: 1.7, cut: 900, wait }); return; }
     const down = what === 'drop';
     for (let k = 0, m = Math.min(n, 5); k < m; k++) {
       const how = { wait: wait + k * any(0.05, 0.11), gain: any(0.7, 1) * (k ? 0.7 : 1) };

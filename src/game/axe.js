@@ -3,7 +3,7 @@
 // the tree partway through the swing, and that is when the host is asked (felling.js). Its blunt back also
 // drives tent pegs, kneeling (tentHands.js): hammer().
 import * as THREE from 'three';
-import { inks } from '../look.js';
+import { Sleeves } from '../render/sleeves.js';
 import { CUT, SNAGS } from '../world/trees.js';
 import { meter } from '../ui/ui.js';
 
@@ -33,9 +33,6 @@ const ARMS = [
   { wrist: V(-0.014, -0.085, 0.046), back: V(-0.34, -0.42, 0.8).normalize(), shoulder: V(-0.19, -0.34, 0.12) },
   { wrist: V(0.014, 0.13, 0.013), back: V(0.3, -0.36, 0.85).normalize(), shoulder: V(0.21, -0.34, 0.12) },
 ];
-/** What each point of the arms is, by the red it was modeled with (SKIN, CUFF and SLEEVE in blender/snags.py): the color of a look that goes
- *  on it, and how much of it. */
-const partOf = (red) => (red > 0.4 ? ['skin', 1] : red > 0.24 ? ['jacket', 1] : ['jacket', 0.7]);
 const HEAD = 0.49;              // m from the hand to the head
 const ease = (t) => t * t * (3 - 2 * t);
 
@@ -53,41 +50,13 @@ export class Axe {
   /** model: the axe and the hands on it. */
   give(model) {
     this.model = model; model.visible = false; this.camera.add(model);
-    // the points of each sleeve, to be turned toward the shoulder: [index, how far along it, the rest of the way from its axis, its normal]
-    const hands = model.getObjectByName('hands'), P = hands.geometry.attributes.position, N = hands.geometry.attributes.normal, p = V(0, 0, 0);
+    const hands = model.getObjectByName('hands');
     hands.frustumCulled = false;
-    this.ink = hands.geometry.attributes.color;
-    this.parts = Array.from({ length: this.ink.count }, (_, i) => partOf(this.ink.getX(i)));
-    this.sleeves = ARMS.map((a) => {
-      const own = [];
-      for (let i = 0; i < P.count; i++) {
-        const along = p.fromBufferAttribute(P, i).sub(a.wrist).dot(a.back), off = p.clone().addScaledVector(a.back, -along);
-        if (along > 0.04 && off.length() < 0.065) own.push([i, along, off, V(0, 0, 0).fromBufferAttribute(N, i)]);
-      }
-      return { ...a, own, P, N };
-    });
+    this.sleeves = new Sleeves(hands, ARMS);
   }
 
-  /** Color the arms as your hiker's are (look.js): your skin, and your jacket on the sleeves. */
-  wear(look) {
-    const hex = inks(look), of = { skin: new THREE.Color(hex.skin), jacket: new THREE.Color(hex.jacket) };
-    this.parts.forEach(([what, k], i) => { const c = of[what]; this.ink.setXYZ(i, c.r * k, c.g * k, c.b * k); });
-    this.ink.needsUpdate = true;
-  }
-
-  /** Run the sleeves back from the wrists to the shoulders, however the axe is held. */
-  reach() {
-    const m = this.model, inv = m.quaternion.clone().invert(), q = new THREE.Quaternion(), v = V(0, 0, 0);
-    for (const { wrist, back, shoulder, own, P, N } of this.sleeves) {
-      const way = shoulder.clone().sub(m.position).applyQuaternion(inv).sub(wrist), far = way.length();
-      q.setFromUnitVectors(back, way.normalize());
-      for (const [i, along, off, n] of own) {
-        v.copy(off).applyQuaternion(q).add(wrist).addScaledVector(way, along > 0.3 ? Math.max(along, far) : along); P.setXYZ(i, v.x, v.y, v.z);
-        v.copy(n).applyQuaternion(q); N.setXYZ(i, v.x, v.y, v.z);
-      }
-      P.needsUpdate = N.needsUpdate = true;
-    }
-  }
+  /** Color the arms as your hiker's are. */
+  wear(look) { this.sleeves.wear(look); }
 
   /** The dead tree in front of the player, within reach: { tree, off } (off: radians from the middle of the view), or null. */
   find(look) {
@@ -183,6 +152,6 @@ export class Axe {
     else if (s < 0.46) to(hit, 1);                        // bites, and sticks a moment
     else if (s < SWING) to(hit, 1 - ease((s - 0.46) / (SWING - 0.46)));
     to('away', 1 - ease(Math.min(this.out, 1)));
-    this.reach();
+    this.sleeves.reach(m.position, m.quaternion);
   }
 }

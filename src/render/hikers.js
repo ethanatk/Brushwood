@@ -18,7 +18,7 @@ import { inks } from '../look.js';
 
 const GAITS = ['walk', 'jog', 'run'];
 const STROKES = ['breast', 'swim'];
-const LOOPS = ['idle', ...GAITS, 'sit', 'crawl', 'ride', 'helm', 'bench', 'tread', ...STROKES, 'jump', 'climb'];
+const LOOPS = ['idle', ...GAITS, 'sit', 'crawl', 'ride', 'helm', 'bench', 'tread', ...STROKES, 'jump', 'climb', 'fish'];
 const BLEND = 7;                 // 1/s: how fast one way of moving gives way to another
 const SPRING = 16;               // 1/s: and how fast leaving the ground and coming down are
 const CRAWL = 0.4;               // m/s a crawl is drawn at, at its own pace
@@ -131,6 +131,12 @@ export class Figure {
     tool.visible = false;
   }
 
+  /** Where whatever is in the right hand is held, in the world: put in `out`. (root's matrices must be up to date.) */
+  gripAt(out) {
+    if (!this.gripIn) { const sk = this.meshes[0].skeleton; this.gripIn = new THREE.Vector3(...this.info.hand.grip).applyMatrix4(sk.boneInverses[sk.bones.indexOf(this.hand)]); }
+    return out.copy(this.gripIn).applyMatrix4(this.hand.matrixWorld);
+  }
+
   /** Wear something clipped to the left strap of the pack, on the chest (its back at its origin, facing -Z). */
   clip(thing) {
     const sk = this.meshes[0].skeleton, chest = this.root.getObjectByName('chest'), rest = sk.boneInverses[sk.bones.indexOf(chest)];
@@ -150,7 +156,7 @@ export class Figure {
     return (this.info.strap = new THREE.Matrix4().makeRotationX(lean).setPosition(at));
   }
 
-  /** Every frame. speed: m/s over the ground (climbing: along the rock, less than 0 going down it); mode: walk, fly, tent, atv, helm, bench, swim or climb; stroke: how far through one they are (0..1), if it's kept elsewhere;
+  /** Every frame. speed: m/s over the ground (climbing: along the rock, less than 0 going down it); mode: walk, fly, tent, atv, helm, bench, swim, climb or fish; stroke: how far through one they are (0..1), if it's kept elsewhere;
    *  air: in the air on foot, how far through a jump they look (0..1, game/jump.js leapPose), else null. */
   update(dt, speed = 0, mode = 'walk', stroke = null, air = null) {
     const clips = this.info.clips, want = Object.fromEntries(LOOPS.map((n) => [n, 0]));
@@ -158,6 +164,7 @@ export class Figure {
     else if (mode === 'atv') want.ride = 1;
     else if (mode === 'helm' || mode === 'bench') want[mode] = 1;          // in a boat: at the tiller, or on a bench
     else if (mode === 'climb') want.climb = 1;
+    else if (mode === 'fish') want.fish = 1;                               // standing with a rod in hand (fishingView.js draws it)
     else if (mode === 'swim') want[speed < 0.5 ? 'tread' : speed < (clips.breast.speed + clips.swim.speed) / 2 ? 'breast' : 'swim'] = 1;
     else if (air !== null && mode === 'walk') want.jump = 1;
     else if (mode === 'fly' || speed < 0.12) want.idle = 1;

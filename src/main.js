@@ -53,6 +53,9 @@ import { Ufo } from './game/ufo.js';
 import { sea } from './game/drive.js';
 import { Swim } from './game/swim.js';
 import { SwimView } from './render/swimView.js';
+import { FishingHands, fishingWater } from './game/fishingHands.js';
+import { FISH, sizeWords } from './game/fish.js';
+import { FishingView } from './render/fishingView.js';
 import { Axe } from './game/axe.js';
 import { Save } from './game/save.js';
 import { Interact } from './game/interact.js';
@@ -357,7 +360,7 @@ firePass.view = fireView;
 const soundscape = new Soundscape({ engine: sound, island, camera, weather, fires: fireView, wind: () => atmos.uWindDir.value, indoors: () => !!tentHands?.inside });
 let fireShadows;
 let swimView, flashlights;
-let hands, axe, snagView, tentHands, rideHands, doings;
+let hands, axe, snagView, tentHands, rideHands, doings, fishing, fishingView;
 
 async function start() {
   say('Loading textures made in Blender…');
@@ -432,6 +435,10 @@ async function start() {
   avatars.ground = groundAt;
   swimView = new SwimView({ scene, camera, controls, island, avatars, shadowed, compile, ui });
   await swimView.load(net.look);
+  const water = fishingWater(island, groundAt);
+  fishingView = new FishingView({ scene, camera, island, avatars, net, shadowed, spray: swimView.spray, water, ui, clock: () => ({ t: weatherClock().t, hour: state.hour }) });
+  await fishingView.load();
+  fishingView.onCatch = (p, kind, kg) => ui.toast(`${p.name} caught ${FISH[kind].a}: ${sizeWords(kind, kg)}.`, { time: 5000 });
   dress();
   avatars.riding = (id) => { const s = vehicles.seatOf(id); return !s ? null : s.v.kind === 'atv' ? 'atv' : s.seat ? 'bench' : 'helm'; };
   fireShadows = new FireShadows(renderer, fireView.stones, flora, () => [...[...avatars.figures.values()].map((f) => f.root), ...tentView.casters(), ...atvView.casters(), ...boatView.casters(), ...bigfootView.casters()], snagView);
@@ -447,7 +454,11 @@ async function start() {
   tentView.onSync = () => { if (ui.open === tentHands.menu) tentHands.menu.refresh(); };
   rideHands = new Rides({ camera, controls, vehicles, views: { atv: atvView, boat: boatView }, ui, island, going: () => 1 - 0.18 * weather.now.wet - 0.35 * weather.now.snowCover });
   vehicles.onEvent = (e, a) => rideHands.heard(e, a);
-  hands = new Interact({ camera, canvas, controls, loose, view: looseView, pack, ui, island, fire, axe, tent: tentHands, ride: rideHands, joining: () => net.joining });
+  fishing = new FishingHands({
+    camera, canvas, controls, view: fishingView, water, pack, ui, axe, fire, tent: tentHands, ride: rideHands, waiting: () => hands.waiting(),
+    day: () => { const w = weather.now; return { hour: state.hour, cloud: w.cloud, rain: w.rain, fog: Math.min(w.fog * 40, 1), wind: w.wind }; },
+  });
+  hands = new Interact({ camera, canvas, controls, loose, view: looseView, pack, ui, island, fire, axe, tent: tentHands, ride: rideHands, rod: fishing, joining: () => net.joining });
   const inTheWay = { flora, snags: snagView, felling, fires, island, boulders: flora.rocks.map((r) => outline(r.geometry)) }, walls = () => [...TentHands.walls(tents), ...Rides.walls(vehicles)];
   controls.solids = new Solids({ ...inTheWay, walls: () => [...walls(), bigfoot.body] });
   bigfoot.solids = new Solids({ ...inTheWay, walls });
@@ -458,7 +469,7 @@ async function start() {
   await comeBack();
   buildPanel();
   setUpNetPanel();
-  doings = new Doings({ engine: sound, scape: soundscape, island, ground: groundAt, weather, controls, avatars, net, ui, pack, loose, fires, felling, snags: snagView, tents: tentView, swimView, steps: STEPS, vehicles, rides: rideHands, atvView, boatView, bigfoot, bigfootView, ufo, ufoView });
+  doings = new Doings({ engine: sound, scape: soundscape, island, ground: groundAt, weather, controls, avatars, net, ui, pack, loose, fires, felling, snags: snagView, tents: tentView, swimView, steps: STEPS, vehicles, rides: rideHands, atvView, boatView, bigfoot, bigfootView, ufo, ufoView, fishing, fishingView });
   sound.load().catch(() => {});             // off to the side, while the rest of the island comes in
   say('Raising the island…');
   requestAnimationFrame(loop);
@@ -547,7 +558,7 @@ const minimap = new Minimap({ ui, pool, me: () => ({ x: camera.position.x, z: ca
 let avatars;
 const net = new Net({
   seed: SEED, key: playerKey, bigfoot,
-  self: () => { const p = controls.base; return { ...(rideHands?.self() ?? { x: p.x, y: p.y, z: p.z, yaw: controls.yaw, mode: controls.held ? 'tent' : onFoot() }), light: flashlights?.aim() ?? null }; },      // where your feet are
+  self: () => { const p = controls.base; return { ...(rideHands?.self() ?? { x: p.x, y: p.y, z: p.z, yaw: controls.yaw, mode: controls.held ? 'tent' : onFoot() }), light: flashlights?.aim() ?? null, rod: fishing?.tell() ?? null }; },      // where your feet are
   world: worldNow,
   setWorld: (w) => { if (!away) { if (started) saves.write(); away = { world: worldNow(), me: whereYouAre() }; } setWorld(w); },      // the first of these is on the way in: your own island is put by
   answer: (from, m) => { if (Object.hasOwn(parts, m?.in)) parts[m.in].answer(from, m.m); },
@@ -570,11 +581,11 @@ const myColor = () => net.players.get(net.myId)?.color ?? net.look.color;
  *  joined or left, or its host gave you another jacket. */
 let dressed = '';
 function dress() {
-  if (!swimView || !axe) return;            // still loading; start() does it then
+  if (!swimView || !axe || !fishingView?.mine) return;            // still loading; start() does it then
   const look = { ...net.look, color: myColor() }, now = JSON.stringify(look);
   if (now === dressed) return;
   dressed = now;
-  swimView.wear(look); axe.wear(look); atvView.wear(look);
+  swimView.wear(look); axe.wear(look); atvView.wear(look); fishingView.wear(look);
 }
 /** Your hiker: chosen on the title screen or with Y, kept here, and told to whoever you're playing with. */
 const hiker = hikerMenu(ui, { look: net.look, onChange: (look) => { saveLook(look); net.setLook(look); dress(); } });
@@ -811,7 +822,7 @@ function buildPanel() {
 const help = document.getElementById('help');
 const keeping = h('p', { class: 'ui-dim ui-small' }), startOver = button('Start over…', () => over.show());
 const overHost = h('p', { class: 'ui-dim' }, 'Your game will end for everyone in it.');
-help.append(keys([[['E'], 'Pick up, or chop'], [['B'], 'Build a fire'], [['T'], 'Tent'], [['V'], 'Vehicles'], [['F'], 'Flashlight'], [['I'], 'Pack'], [['M'], 'Map and compass'], [['N'], 'Play together'], [['Y'], 'Your hiker'], [['O'], 'Options'], [['K'], 'All controls'], [['H'], 'Hide this'], [[';'], 'Clear the screen']]));
+help.append(keys([[['E'], 'Pick up, or chop'], [['B'], 'Build a fire'], [['T'], 'Tent'], [['V'], 'Vehicles'], [['C'], 'Fishing rod'], [['F'], 'Flashlight'], [['I'], 'Pack'], [['M'], 'Map and compass'], [['N'], 'Play together'], [['Y'], 'Your hiker'], [['O'], 'Options'], [['K'], 'All controls'], [['H'], 'Hide this'], [[';'], 'Clear the screen']]));
 ui.menu({
   id: 'controls', title: 'Controls', key: 'KeyK',
   build: (body) => {
@@ -822,6 +833,7 @@ ui.menu({
     part('In the water', [[['W'], 'Swim; you float once it’s deep enough'], [['Shift'], 'An easy breaststroke'], [['R'], 'Keep swimming']]);
     part('Gathering', [[['E'], 'Pick up; hold to keep going'], [['Q'], 'Drop one'], [['Shift', 'Q'], 'Drop the whole stack'], [['1–8'], 'Choose a slot'], [['Wheel'], 'Next slot'], [['I'], 'Open your pack']]);
     part('Dead trees', [[['E'], 'Chop; hold to keep going']]);
+    part('Fishing', [[['C'], 'Take out the rod; again to put it away'], [['Mouse'], 'Hold to swing back, let go to cast'], [['Click'], 'Strike as the float goes under'], [['Mouse'], 'Hold to reel; ease off when a fish runs'], [['A', 'D'], 'Lean the rod against it'], [['E'], 'Keep your catch'], [['Q'], 'Let it go']]);
     part('Campfires', [[['B'], 'Choose a spot; again to stop'], [['E'], 'Build it there'], [['E'], 'At a fire: put wood on']]);
     part('Your tent', [[['T'], 'Choose a spot; again to stop'], [['E'], 'Lay it out, then do each job; hold to hammer'], [['E'], 'At the door: crawl in or out'], [['T'], 'Once it’s laid out: color, door, pack up']]);
     part('Vehicles', [[['V'], 'Choose the ATV or the boat'], [['E'], 'Put it where you’re looking'], [['Wheel'], 'Turn it'], [['V'], 'Again, to stop choosing']]);
@@ -956,6 +968,8 @@ function frame(dt) {
   ufoPass.prepare(renderer, firePass.target);
   ufoPass.update(time, renderer.toneMappingExposure);
   paint.fireGain = renderer.toneMappingExposure;
+  fishing.update(dt, time);
+  fishingView.update(dt, time);
   hands.update(time);
   axe.update(dt);
   ocean.update(camera);
@@ -1025,4 +1039,4 @@ function bench(n = 40) {
 function play(s) { for (let i = 0; i < s * 30; i++) { tick(1 / 30); frame(1 / 30); } }
 
 // for checking from the console
-Object.assign(window, { app: { bench, play, pace, shadowTurns, csm, lighting, renderer, scene, camera, composer, atmosPass, taa, controls, state, weather, island, net, ui, saves, minimap, pack, loose, fires, felling, tents, tentView, get tentHands() { return tentHands; }, vehicles, atvView, boatView, bigfoot, bigfootView, ufo, ufoView, ufoPass, get rideHands() { return rideHands; }, Net, looseView, get snagView() { return snagView; }, get axe() { return axe; }, get swimView() { return swimView; }, get flashlights() { return flashlights; }, fireView, firePass, get fireShadows() { return fireShadows; }, get hands() { return hands; }, get avatars() { return avatars; }, get terrain() { return terrain; }, get flora() { return flora; }, get waterfalls() { return waterfalls; }, paint, sound, theme, soundscape, get doings() { return doings; }, setLook, goTo, bring, weatherClock, HALF } });
+Object.assign(window, { app: { bench, play, pace, shadowTurns, csm, lighting, renderer, scene, camera, composer, atmosPass, taa, controls, state, weather, island, net, ui, saves, minimap, pack, loose, fires, felling, tents, tentView, get tentHands() { return tentHands; }, vehicles, atvView, boatView, bigfoot, bigfootView, ufo, ufoView, ufoPass, get rideHands() { return rideHands; }, Net, looseView, get snagView() { return snagView; }, get axe() { return axe; }, get swimView() { return swimView; }, get fishing() { return fishing; }, get fishingView() { return fishingView; }, get flashlights() { return flashlights; }, fireView, firePass, get fireShadows() { return fireShadows; }, get hands() { return hands; }, get avatars() { return avatars; }, get terrain() { return terrain; }, get flora() { return flora; }, get waterfalls() { return waterfalls; }, paint, sound, theme, soundscape, get doings() { return doings; }, setLook, goTo, bring, weatherClock, HALF } });

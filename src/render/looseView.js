@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { ITEMS } from '../game/items.js';
 import { WOOD } from '../world/wood.js';
+import { fishingModels } from './fishingView.js';
 import { Instances, fadeOut, rgNormals, tex } from './flora.js';
 
 const TILE = 32, FAR = 90;      // m
@@ -47,6 +48,28 @@ export function woodMaterial(target, far, key = 'wood', more = () => {}) {
   return m;
 }
 
+/** A fish, colored as it was modeled (blender/fishing.py), and lit up like the wood. */
+function fishMaterial(target, far) {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4 });
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uTarget = target;
+    fadeOut(s, far);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 uTarget; varying float vGlow;')
+      .replace('#include <fog_vertex>', `#include <fog_vertex>
+        vGlow = 0.0;
+        #ifdef USE_INSTANCING
+          vGlow = distance(instanceMatrix[3].xyz, uTarget.xyz) < 0.2 ? uTarget.w : 0.0;
+        #endif`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGlow;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        totalEmissiveRadiance += vGlow * (diffuseColor.rgb * 0.3 + vec3(0.03, 0.02, 0.01));`);
+  };
+  m.customProgramCacheKey = () => 'looseFish';
+  return m;
+}
+/** One lying on its side along x, as wood does, the size most of them are. */
+const lyingFish = (g) => g.clone().rotateZ(Math.PI / 2).rotateY(Math.PI / 2).scale(0.42, 0.42, 0.42).translate(0, 0.024, 0);
+
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YZX'), _p = new THREE.Vector3(), _s = new THREE.Vector3();
 function lying(x, y, z, scale, rot, pitch) {
   _q.setFromEuler(_e.set(0, rot, pitch));
@@ -66,12 +89,15 @@ export class LooseView {
 
   async load() {
     const glb = await new GLTFLoader().loadAsync('assets/models/wood.glb');
+    const { geo: fish } = await fishingModels();
     this.material = woodMaterial(this.target, FAR);
+    this.fishes = fishMaterial(this.target, FAR);
     this.models = {};                                           // item → its looks, each drawn as instances
     const geo = {};
     glb.scene.traverse((o) => { if (o.isMesh) geo[o.name] = o.geometry; });
     for (const id of Object.keys(ITEMS)) {
-      this.models[id] = Array.from({ length: ITEMS[id].looks }, (_, k) => new Instances(geo[`${id}_${k}`], this.material, 256, this.scene));
+      this.models[id] = ITEMS[id].fish ? [new Instances(lyingFish(fish[id]), this.fishes, 8, this.scene)]
+        : Array.from({ length: ITEMS[id].looks }, (_, k) => new Instances(geo[`${id}_${k}`], this.material, 256, this.scene));
     }
   }
 

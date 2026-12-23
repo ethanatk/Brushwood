@@ -453,6 +453,46 @@ function clank(r) {
   return [fade(o, 0.1)];
 }
 
+// ---------------------------------------------------------------- fishing
+/** A reel's clicks, `rate` a second: a pawl dropping off one tooth after another. hard: how bright each is. */
+function clicks(secs, r, rate, hard, body) {
+  const o = new Float32Array(len(secs)), n = Math.round(secs * rate), slow = wander(secs, r, 0.5, 3);
+  for (let k = 0; k < n; k++) {
+    const at = Math.floor((k / n) * o.length + between(r, 0, 0.0012) * RATE), a = (0.75 + 0.25 * r()) * (1 + 0.15 * slow(at));
+    tap(o, at, r, 0.0007, 0.9 * a, 5200 * hard, 900);
+    ping(o, at, body * between(r, 0.97, 1.03), 0.0035, 0.35 * a); ping(o, at, body * 2.7, 0.0018, 0.2 * a * hard);
+  }
+  return o;
+}
+/** Line singing under strain: a thin note with the wind in it, wavering. */
+const taut = (secs, r) => loop(secs, (m) => {
+  const w = wander(secs, r, 3, 11), v = wander(secs, r, 0.5, 2), o = filt(filt(pink(m, r), 'bp', 940, 16), 'bp', 940, 8);
+  mul(o, (i) => 6 * (1 + 0.3 * w(i)));
+  add(o, mul(filt(filt(pink(m, r), 'bp', 1890, 20), 'bp', 1890, 8), (i) => 3 * (1 + 0.3 * v(i))));
+  return add(o, filt(filt(pink(m, r), 'bp', 420, 2), 'hp', 250), 0.12);
+});
+/** Something small dropping into still water: the slap, and the bubble it takes down with it. */
+function plop(r) {
+  const o = new Float32Array(len(0.35)), f = pitch(r, 420, 640);
+  tap(o, 40, r, 0.004, 0.5, 3500, 250);
+  bubble(o, len(0.018), f, 1, 0.35); bubble(o, len(between(r, 0.05, 0.08)), f * between(r, 1.5, 2), 0.35, 0.3);
+  return [fade(o, 0.05)];
+}
+/** Line running off the reel as the float flies: quick at first, then slowing. */
+function whirr(r) {
+  const o = new Float32Array(len(0.9));
+  for (let t = 0.004, gap = 0.0062; t < 0.8; t += gap) { tap(o, len(t), r, 0.0008, 0.6 * (1 - t / 0.85), 4200, 800); ping(o, len(t), 1500, 0.002, 0.2 * (1 - t / 0.85)); gap *= 1.011; }
+  add(o, mul(filt(pink(o.length, r), 'bp', 2600, 0.8), (i) => 0.35 * smooth(0, 0.05, i / RATE) * (1 - smooth(0.2, 0.8, i / RATE))));
+  return [fade(o, 0.1)];
+}
+/** The line parting. */
+function twang(r) {
+  const o = new Float32Array(len(0.6)), f = between(r, 300, 360);
+  tap(o, 20, r, 0.0012, 1, 9000, 700);
+  for (const [k, a, t] of [[1, 0.55, 0.07], [2.01, 0.35, 0.05], [3.03, 0.2, 0.03]]) ping(o, 30, f * k, t, a, -0.12);
+  return [fade(o, 0.1)];
+}
+
 // ---------------------------------------------------------------- the thing in the sky
 /** A low hum that is never quite one note, with something higher wavering in it. Every pitch comes round whole. */
 function hum(secs, r) {
@@ -555,6 +595,13 @@ export const SOUNDS = {
   boat2: L('VEH-10', 'Outboard, flat out', (r) => motor(3, r, { ...BOAT, hz: FIRES.boat[2], rough: 0.1, puff: 0.35, air: 0.18, whine: [[8, 0.045]], hard: 1.8 })),
   cord: H('VEH-11', 'Outboard pulled to life', 3, cord, 0.6),
   wash: L('VEH-13', 'Water off the hull', (r) => flow(9, r, { lo: 320, hi: 4600, wash: 0.95, stir: 0.42, rate: 260, from: 350, to: 1900, bubbles: 0.15, spots: 10 })),
+
+  reel: L('LAT-03', 'Reel, winding in', (r) => clicks(3, r, 21, 0.8, 1300)),
+  drag: L('LAT-03', 'Reel, a fish taking line', (r) => clicks(3, r, 74, 1.1, 1900)),
+  taut: L('LAT-03', 'Line under strain', (r) => taut(5, r)),
+  plop: H('LAT-03', 'Float on the water, and fish rising', 4, plop, 0.7),
+  whirr: H('LAT-03', 'Line running off the reel', 3, whirr, 0.6),
+  twang: H('LAT-03', 'Line snapping', 2, twang, 0.8),
 
   hum: L('UFO-01', 'The saucer', (r) => hum(16, r)),
   beam: L('UFO-02', 'Its beam', (r) => beam(8, r)),
