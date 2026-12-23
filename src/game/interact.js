@@ -1,6 +1,7 @@
 // The player's hands: which thing they're looking at, and the keys that use it.
 //   E pick up (hold to keep gathering), chop (hold to keep swinging: axe.js), or feed the fire · B build a fire (fireHands.js)
 //   · T lay out a tent, or its menu (tentHands.js) · E at an ATV or a boat: ride it; V puts yours somewhere (rides.js)
+//   · E at a cooked fish by a fire: help yourself (cookHands.js)
 //   · C the fishing rod (fishingHands.js), and with a fish in hand, E keeps it and Q lets it go
 //   · Q drop one (Shift: the whole stack) · 1–8 or the wheel choose a slot
 import * as THREE from 'three';
@@ -18,8 +19,8 @@ const inside = (item, words) => (ITEMS[item].proper ? words : words.toLowerCase(
 
 export class Interact {
   /** joining(): on the way into someone's game, when nothing asked of the host would reach it. */
-  constructor({ camera, canvas, controls, loose, view, pack, ui, island, fire, axe, tent, ride, rod, joining = () => false }) {
-    Object.assign(this, { camera, controls, loose, view, pack, ui, island, fire, axe, tent, ride, rod, joining });
+  constructor({ camera, canvas, controls, loose, view, pack, ui, island, fire, cook, axe, tent, ride, rod, joining = () => false }) {
+    Object.assign(this, { camera, controls, loose, view, pack, ui, island, fire, cook, axe, tent, ride, rod, joining });
     this.target = null;
     this.look = new THREE.Vector3(); this.to = new THREE.Vector3();
     loose.spot = () => this.spot();
@@ -36,7 +37,7 @@ export class Interact {
       if (controls.climbing && (e.code === 'KeyB' || e.code === 'KeyE')) { if (!e.repeat) ui.no('Not while you’re climbing.', { id: 'climb' }); return; }        // both hands are on the rock
       if (controls.swimming && (e.code === 'KeyB' || (e.code === 'KeyE' && !this.ride.target && !this.ride.placing))) { if (e.code === 'KeyB' && !e.repeat) ui.no('Not while you’re swimming.', { id: 'swim' }); return; }        // both hands are busy
       if (e.code === 'KeyE' && !tent.use(e.repeat) && !ride.use(e.repeat) && !(e.repeat ? fire.target || fire.placing : fire.use())) {
-        if (axe.target) axe.swing(); else this.take();
+        if (cook.target) { if (!e.repeat) cook.use(); } else if (axe.target) axe.swing(); else this.take();
       }
       if (e.code === 'KeyB' && !e.repeat && !tent.inside) { tent.stop(); ride.stop(); fire.toggle(); }
       const d = /^Digit([1-9])$/.exec(e.code);
@@ -93,13 +94,16 @@ export class Interact {
     this.ride.target = r && r.off < near ? r : null;
     if (this.ride.target) { this.fire.target = this.tent.target = this.axe.target = null; return null; }
     if (this.tent.target) { this.fire.target = this.axe.target = null; return null; }
-    const t = this.fire.target || this.rod.out ? null : this.axe.find(this.look);        // (a rod in hand: no hand for the axe)
+    const s = this.cook.find(this.look, this.to);                                   // a fish that can be eaten, if it's what you're really looking at
+    if (s && s.off < (this.fire.target ? this.fire.aside(this.fire.target, this.look, this.to) : Math.acos(Math.min(1, best ? most : CONE)))) { this.cook.target = s.fish; this.fire.target = this.axe.target = null; return null; }
+    const t = this.fire.target || this.rod.out || this.cook.eating ? null : this.axe.find(this.look);        // (a rod or your food in hand: no hand for the axe)
     this.axe.target = t && t.off < Math.acos(Math.min(1, best ? most : CONE)) ? t.tree : null;
     return this.axe.target ? null : best;
   }
 
   update(time) {
     this.camera.getWorldDirection(this.look);
+    this.cook.target = null;
     this.tent.update(this.look);
     if (this.tent.placing && this.fire.placing) this.fire.stop();
     if (this.ride.placing && (this.tent.placing || this.fire.placing)) this.ride.stop();      // (begun after it)
@@ -154,7 +158,8 @@ export class Interact {
     const t = (this.target = this.find());
     if (this.ride.target) { const { at, y } = this.ride.target; this.view.light(null); this.say(at, y + 1.35, this.ride.says(this.ride.target)); return; }
     if (this.tent.target) { const { at, door } = this.tent.target; this.view.light(null); this.say({ x: at[0], z: at[2] }, at[1] + (door ? 0.25 : 0.4), this.tent.says(this.tent.target)); return; }
-    if (this.fire.target) { this.view.light(null); this.sayFire(this.fire.target); return; }
+    if (this.cook.target) { const c = this.cook.target; this.view.light(null); this.sayFire(this.fire.fires.all.get(c.fire), this.cook.says(c)); return; }
+    if (this.fire.target) { this.view.light(null); this.cook.hint(this.fire.target); this.sayFire(this.fire.target); return; }
     if (this.axe.target) { const s = this.axe.target; this.view.light(null); this.say(s, this.axe.high(s), this.axe.says(s)); return; }
     this.view.light(t, 0.75 + 0.25 * Math.sin(time * 4));
     if (!t) { this.ui.prompt.hide(); return; }
@@ -178,9 +183,9 @@ export class Interact {
   }
 
   /** At a fire: on the ground this side of the ring, clear of the flames. */
-  sayFire(f) {
+  sayFire(f, what = this.fire.says(f)) {
     const c = this.camera.position, d = Math.max(Math.hypot(c.x - f.x, c.z - f.z), 0.01), k = Math.min(1.15, d * 0.6) / d;
-    this.say({ x: f.x + (c.x - f.x) * k, z: f.z + (c.z - f.z) * k }, f.y - 0.12, this.fire.says(f));
+    this.say({ x: f.x + (c.x - f.x) * k, z: f.z + (c.z - f.z) * k }, f.y - 0.12, what);
   }
 
   /** The prompt, beside something in the world. */

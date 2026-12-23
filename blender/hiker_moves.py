@@ -44,6 +44,8 @@ SWIMS = {                       # v: m/s; T: s for a full stroke
 TREAD = 1.7                     # s for one round of the hands and feet, treading water
 WATER = 1.36                    # m: how high the water's surface is over the figure's origin, swimming (SINK in src/game/swim.js)
 ATV_LEAN = -9                                # and the rider's lean (degrees, back)
+EAT, BITES = 6.0, (1.25, 2.95, 4.65)        # s to eat a helping, and when it's bitten (src/game/cooking.js)
+HELD = Vector((0.461, 0.189, -0.867)), Vector((-0.071, 0.982, 0.176))      # which way the right hand's fingers and thumb point as sculpted (hikers.json, `hand`)
 JUMP = 1.0                      # s: the in-air clip, played through by how fast they're rising or falling (src/game/jump.js leapPose)
 # in the air: lift: m each foot is drawn up (right, left); ahead: m forward of where it stands; point: degrees the
 # toes point down; arm: swing forward; elbow; apart: degrees out from the side; lean: forward
@@ -384,6 +386,29 @@ class Poser:
             self.reach(out, P, s, Vector(at) * k + Vector((0, 0, 0.004 * br)), Vector((0.75 * s, -0.5, -0.7)), hand=rot(Y, 70 * s) @ rot(X, 10) if s > 0 else rot(Z, 20) @ rot(X, 60) @ rot(Y, -50), curl=80)
         return out, P - J["pelvis"]
 
+    def eat(self, u):
+        """A helping of fish in the right hand, brought up to the mouth and bitten at each of BITES, and lowered to chew.
+        Only the arm, the neck and the head are the game's to use of it (render/hikers.js): the rest may be doing anything."""
+        J, out = self.J, {}
+        P = J["pelvis"].copy()
+        out["pelvis"] = Quaternion()
+        self.stance(out, P, Quaternion(), (0.0, 0.0), (0.0, 0.0))
+        t = u * EAT
+        up = max(smooth(b - 0.55, b - 0.08, t) * (1 - smooth(b + 0.18, b + 0.75, t)) for b in BITES)
+        out_ = smooth(0.0, 0.45, t) * (1 - smooth(EAT - 0.5, EAT, t))                    # taking hold, and done
+        chew = sin(t * 1.7) * smooth(BITES[0] + 0.2, BITES[0] + 0.5, t) * (1 - up) * out_
+        self.torso(out, Quaternion(), Quaternion(), rot(X, -7 * up), rot(X, -9 * up - 1.6 * chew))
+        out["clavicleR"] = rot(Z, 5 * out_)
+        mouth = J["head"] + Vector((0.0, 0.112, 0.012))
+        k = J["neck"].z / 1.48
+        low, high = Vector((0.115, 0.27, 1.17 * k)), mouth + Vector((0.062, 0.066, -0.118))
+        at = low.lerp(high, up)
+        fingers = Vector((-0.70, 0.55, -0.05)).lerp(Vector((-0.92, -0.05, -0.20)), up)
+        thumb = Vector((-0.10, -0.10, 1.0)).lerp(Vector((-0.20, -0.62, 0.78)), up)
+        self.reach(out, P, 1, at, Vector((0.65, -0.15, -1.0)), hand=aim(*HELD, fingers, thumb), curl=62)
+        self.arm(out, -1, "L", 0, 14, apart=self.apart, turn=10, curl=14)
+        return out, P - J["pelvis"]
+
     def leap(self, u):
         """In the air, from leaving the ground (u = 0) over the top (0.5) to reaching down to land (1): the knees
         drawn up and the arms swung forward and up, then out for balance as the feet go down."""
@@ -568,6 +593,7 @@ class Poser:
         yield "bench", 8 * FPS, self.bench
         yield "helm", 6 * FPS, lambda u: self.bench(u, helm=True)
         yield "fish", 6 * FPS, self.fish
+        yield "eat", round(EAT * FPS), self.eat
 
 
 def rig(name, parents, heads, tails):

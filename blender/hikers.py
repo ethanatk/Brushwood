@@ -1148,7 +1148,7 @@ def poses(hid, ob, hats_, rig, lengths, J, out, hat=None):
     sc.render.fps = MV.FPS
     shots = (("idle", 0.15), ("walk", 0.12), ("jog", 0.12), ("run", 0.12), ("chop", 0.30), ("chop", MV.CHOP_AT), ("sit", 0.1), ("crawl", 0.25), ("ride", 0.1),
              ("tread", 0.2), ("breast", 0.3), ("swim", 0.8), ("jump", 0.0), ("jump", 0.5), ("jump", 0.97),
-             ("climb", 0.0), ("climb", 0.31), ("climb", 0.5), ("climb", 0.81), ("bench", 0.18), ("helm", 0.1), ("fish", 0.1))
+             ("climb", 0.0), ("climb", 0.31), ("climb", 0.5), ("climb", 0.81), ("bench", 0.18), ("helm", 0.1), ("fish", 0.1), ("eat", 0.1), ("eat", MV.BITES[0] / MV.EAT))
     only = os.environ.get("HIKER_SHOTS")                     # e.g. climb: only that clip's pictures
     wall = None
     for clip, u in shots:
@@ -1171,7 +1171,7 @@ def poses(hid, ob, hats_, rig, lengths, J, out, hat=None):
             continue
         if wall is not None:
             wall.hide_render = True
-        tag = f"{clip}{'' if clip != 'chop' else ('_up' if u < 0.4 else '_hit')}"
+        tag = f"{clip}{'' if clip not in ('chop', 'eat') else f'_{round(u * 100):02d}' if clip == 'eat' else ('_up' if u < 0.4 else '_hit')}"
         shoot(sc, cam, f"{out}/{hid}_{tag}.png", (4.2, 3.0, H * 0.62), (0, 0.1, H * 0.42), 60)
     if only:
         return

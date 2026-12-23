@@ -10,7 +10,7 @@
 // in the water they tread it, or swim breaststroke or a front crawl by speed;
 // in a tent they sit, or crawl when moving; on an ATV they ride; in the air they're posed by how fast they're
 // rising or falling; on rock they climb, the clip going round as far as they go up it (backward, going down);
-// a chop plays over whatever else.
+// a chop plays over whatever else, and eating over the arm and the head alone, whatever the legs are doing.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
@@ -23,6 +23,7 @@ const BLEND = 7;                 // 1/s: how fast one way of moving gives way to
 const SPRING = 16;               // 1/s: and how fast leaving the ground and coming down are
 const CRAWL = 0.4;               // m/s a crawl is drawn at, at its own pace
 const LEAN = 0.35;               // rad: the most that what's clipped to a strap leans back with the chest
+const EATING = /^(clavicleR|upperArmR|foreArmR|handR|fingersR|neck|head)\./;       // the bones that eating moves
 const GRIP_LEAN = 0.45;         // rad a handle leans from square across the fist toward the fingertips, as in a real grip
 
 export class HikerKit {
@@ -72,16 +73,17 @@ export class Figure {
     this.hand = this.root.getObjectByName('handR');
     this.mixer = new THREE.AnimationMixer(this.root);
     this.actions = {};
-    for (const clip of gltf.animations) {
+    for (let clip of gltf.animations) {
+      if (clip.name === 'eat') clip = gltf.eating ??= new THREE.AnimationClip('eat', clip.duration, clip.tracks.filter((t) => EATING.test(t.name)));
       const a = this.mixer.clipAction(clip);
       a.play(); a.setEffectiveWeight(0);
       this.actions[clip.name] = a;
     }
-    for (const n of [...GAITS, ...STROKES, 'chop', 'jump', 'climb']) this.actions[n].timeScale = 0;     // these are moved by hand, below
+    for (const n of [...GAITS, ...STROKES, 'chop', 'jump', 'climb', 'eat']) this.actions[n].timeScale = 0;     // these are moved by hand, below
     this.w = Object.fromEntries(LOOPS.map((n) => [n, n === 'idle' ? 1 : 0]));
     this.actions.idle.setEffectiveWeight(1);
     this.actions.idle.time = Math.random() * this.actions.idle.getClip().duration;
-    this.stride = this.stroke = this.reach = 0; this.chopT = null;
+    this.stride = this.stroke = this.reach = 0; this.chopT = null; this.meal = null;
     this.mixer.update(0);
     this.setLook(look);
   }
@@ -120,15 +122,27 @@ export class Figure {
   hold(tool) {
     if (this.tool) this.hand.remove(this.tool);
     this.tool = tool;
+    this.grasp(tool);
+    tool.rotateX(-GRIP_LEAN);
+    tool.visible = false;
+  }
+
+  /** Have something in the right hand's fist: its origin there, its +Y out past the thumb, its -Z along the fingers. */
+  grasp(tool) {
     const g = this.info.hand, v = (a) => new THREE.Vector3(...a);
     const up = v(g.across).normalize(), back = v(g.along).negate().normalize(), side = new THREE.Vector3().crossVectors(up, back).normalize();
     up.crossVectors(back, side);
     const want = new THREE.Matrix4().makeBasis(side, up, back).setPosition(v(g.grip));  // the tool in the fist, the hiker standing at rest
     const sk = this.meshes[0].skeleton, rest = sk.boneInverses[sk.bones.indexOf(this.hand)];   // the hand at rest, undone
     new THREE.Matrix4().multiplyMatrices(rest, want).decompose(tool.position, tool.quaternion, tool.scale);
-    tool.rotateX(-GRIP_LEAN);
     this.hand.add(tool);
-    tool.visible = false;
+  }
+
+  /** Eat what's given (food.mesh, held as grasp() says) over `secs`; bites(t) is told how far along, every frame. */
+  eat(food, secs, bites) {
+    if (this.meal && this.meal.food !== food) this.meal.food.mesh.removeFromParent();
+    this.grasp(food.mesh);
+    this.meal = { food, secs, bites, t: 0 };
   }
 
   /** Where whatever is in the right hand is held, in the world: put in `out`. (root's matrices must be up to date.) */
@@ -208,6 +222,15 @@ export class Figure {
     c = Math.max(c, 0);
     for (const n of LOOPS) this.actions[n].setEffectiveWeight(this.w[n] * (1 - c));
     this.actions.chop.setEffectiveWeight(c);
+    const m = this.meal;
+    if (m) {                                               // (weighed against all of that together, on its own few bones)
+      m.t += dt;
+      const e = Math.max(Math.min(m.t / 0.35, (m.secs - m.t) / 0.4, 1), 0);
+      m.bites(m.t);
+      this.actions.eat.time = Math.min(m.t, this.actions.eat.getClip().duration - 0.001);
+      this.actions.eat.setEffectiveWeight(e / (1.02 - e));
+      if (m.t >= m.secs) { m.food.mesh.removeFromParent(); this.meal = null; this.actions.eat.setEffectiveWeight(0); }
+    }
     this.mixer.update(dt);
   }
 

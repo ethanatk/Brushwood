@@ -148,7 +148,7 @@ export class CampfireView {
     if (!l) {
       l = {
         x: f.x, z: f.z, seed: (Math.abs(f.x * 12.9898 + f.z * 78.233) % 1) * 100, matrix: seat(this.island, f.x, f.z, f.rot), light: new THREE.Vector3(), base: new THREE.Vector3(),
-        size: 0, heat: 0, soot: 0, fed: -100, burst: 0, smoke: 0, bright: 0,
+        size: 0, heat: 0, soot: 0, fed: -100, burst: 0, smoke: 0, bright: 0, charring: 0,        // charring: how black the fish at it is (cookingView.js)
         wood: FROM.map((from) => { const there = from <= 0 || f.fuel > from; return { there, v: there ? 1 : 0, burnt: from <= 0 ? 1 : f.lit ? 0.5 : 1, up: 0, fall: 0 }; }),
       };
       l.base.setFromMatrixPosition(l.matrix);
@@ -177,7 +177,7 @@ export class CampfireView {
       if (!f.lit && l.size < 0.01) l.size = 0;
       l.heat = f.lit ? toward(l.heat, 0.5 + 0.5 * smooth(1, 12, f.fuel), dt, 5) : Math.max(0, l.heat - hours / 5);    // coals glow on for some hours
       l.soot = f.lit ? Math.min(1, l.soot + hours / 4 + dt / 60) : 1;
-      l.smoke = toward(l.smoke, f.lit ? 0.3 + 0.5 * flare + 0.4 * Math.min(rain, 1) + 0.25 * (1 - smooth(0, 4, f.fuel)) : 0.35 * l.heat, dt, 1.5);
+      l.smoke = toward(l.smoke, f.lit ? 0.3 + 0.5 * flare + 0.4 * Math.min(rain, 1) + 0.25 * (1 - smooth(0, 4, f.fuel)) + 0.55 * (l.charring ?? 0) : 0.35 * l.heat, dt, 1.5);
       l.wood.forEach((w, k) => {
         const want = FROM[k] <= 0 || f.fuel > FROM[k];
         if (want && !w.there) { Object.assign(w, { there: true, v: 1, burnt: 0, up: 0.45 + 0.12 * (k % 3), fall: 0 }); }

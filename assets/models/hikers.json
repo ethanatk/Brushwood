@@ -86,6 +86,10 @@
     "fish": {
      "seconds": 6.0,
      "speed": 0
+    },
+    "eat": {
+     "seconds": 6.0,
+     "speed": 0
     }
    }
   },
@@ -173,6 +177,10 @@
      "speed": 0
     },
     "fish": {
+     "seconds": 6.0,
+     "speed": 0
+    },
+    "eat": {
      "seconds": 6.0,
      "speed": 0
     }
@@ -264,6 +272,10 @@
     "fish": {
      "seconds": 6.0,
      "speed": 0
+    },
+    "eat": {
+     "seconds": 6.0,
+     "speed": 0
     }
    }
   },
@@ -351,6 +363,10 @@
      "speed": 0
     },
     "fish": {
+     "seconds": 6.0,
+     "speed": 0
+    },
+    "eat": {
      "seconds": 6.0,
      "speed": 0
     }

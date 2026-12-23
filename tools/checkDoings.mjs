@@ -32,7 +32,7 @@ const src = readFileSync(new URL('SOURCES.md', AT), 'utf8');
 for (const name of Object.keys(index)) assert(src.includes(name), `${name}: no source noted`);
 assert(!src.includes('| ? |'), 'a recording without its author or license');
 // everything the game asks for by name is there to be played
-const asked = new Set(['doings', 'motors', 'strangers', 'tackle'].map((f) => readFileSync(new URL(`../src/sound/${f}.js`, import.meta.url), 'utf8')).join('\n').match(/(?<=(?:at|mine)\((?:'\w+'|what|down \? '\w+' : what), ')\w+(?=')/g));
+const asked = new Set(['doings', 'motors', 'strangers', 'tackle', 'supper'].map((f) => readFileSync(new URL(`../src/sound/${f}.js`, import.meta.url), 'utf8')).join('\n').match(/(?<=(?:at|mine)\((?:'\w+'|what|down \? '\w+' : what), ')\w+(?=')/g));
 for (const name of asked) assert(SOUNDS[name] || index[name], `${name}: asked for, but there's no such sound`);
 console.log(`${Object.keys(index).length} recordings are in order, ${asked.size} names asked for`);
 

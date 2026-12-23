@@ -185,6 +185,7 @@ Parked until each feature exists, since its design will change what it needs.
 | [~] | LAT-01 | Felling dead trees | Axe swing; axe biting into dry wood; chips falling; trunk cracking; the tree creaking, rushing down and crashing; breaking into logs; bumping into a solid trunk |
 | [~] | LAT-02 | Tent | Canvas unfolding; poles clicking together; stakes hammered in; door zipper; canvas flapping in wind; rain on canvas from inside; getting into a sleeping bag; packing up |
 | [x] | LAT-03 | Fishing | Cast; bobber landing; bite; reeling in; line under strain; line snapping; fish splashing; landing the catch |
+| [x] | LAT-04 | Cooking | Stick pushed into the ground; fish frying; fat spitting in the fire; a bite; chewing |
 
 ### Wildlife
 
@@ -247,6 +248,9 @@ priorities count only within this group. Wildlife should go quiet in heavy rain 
   both and checks this. [strangers.js](src/sound/strangers.js) has Bigfoot and the saucer.
 - **Fishing:** [tackle.js](src/sound/tackle.js). The reel, the line under strain, the float and the line snapping are made in
   code; the splashes are the swimming recordings, played faster. AMB-12 uses those too, where fish rise (`fish.js`).
+- **Cooking:** [supper.js](src/sound/supper.js). Frying, spitting, biting and chewing are made in code; the stick going in is a
+  footstep and a knocked stick. How hard a fish fries says how far along it is: faint while raw, loudest as it turns golden,
+  drier as it chars. Not yet judged by ear.
 - **Footsteps** go by distance: a step is as long as the hikers' own walk, jog and run make it at that speed, and
   [underfoot.js](src/sound/underfoot.js) says what it lands on.
 - **Kenney's sound packs** (kenney.nl, CC0) were to be used as well, but the field recordings covered it.

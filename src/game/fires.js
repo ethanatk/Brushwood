@@ -50,6 +50,7 @@ export class Fires {
     this.onChange = () => {};   // a fire came, went, was lit or went out
     this.onFed = () => {};      // (fire, item)
     this.onBack = () => {};     // (why)
+    this.keep = () => false;    // (id): is something cooking at it, so that it mustn't be cleared away? (cooking.js)
   }
 
   /** Why a fire can't go here, or null if it can. */
@@ -106,7 +107,7 @@ export class Fires {
       const why = this.refuse(m.x, m.z);
       if (why) return no(why);
       if (this.all.size >= MAX_FIRES) {
-        const old = [...this.all.values()].find((f) => !f.lit) ?? this.all.values().next().value;
+        const all = [...this.all.values()], old = all.find((f) => !f.lit && !this.keep(f.id)) ?? all.find((f) => !this.keep(f.id)) ?? all[0];
         this.net.event({ t: 'cleared', id: old.id });
       }
       const round = (v) => Math.round(v * 1000) / 1000;
@@ -134,7 +135,7 @@ export class Fires {
     this.checkIn = 5;
     const people = this.people();
     for (const f of [...this.all.values()]) {
-      if (!f.lit && f.cold > CLEAR_DAYS && people.every((p) => Math.hypot(p.x - f.x, p.z - f.z) > CLEAR_FROM)) this.net.event({ t: 'cleared', id: f.id });
+      if (!f.lit && f.cold > CLEAR_DAYS && !this.keep(f.id) && people.every((p) => Math.hypot(p.x - f.x, p.z - f.z) > CLEAR_FROM)) this.net.event({ t: 'cleared', id: f.id });
     }
   }
 

@@ -1,5 +1,5 @@
 // The player's side of campfires: choosing where one goes, and what E does when looking at one.
-//   B choose a spot (E build it there, B again to stop) · E at a fire: put wood on, or light it again
+//   B choose a spot (E build it there, B again to stop) · E at a fire: put wood on, or light it again; or a fish (cookHands.js)
 import { ITEMS, icon, label } from './items.js';
 import { BUILD, HOURS_EACH, MAX_FUEL, RELIGHT, STICKS, STICKS_AGAIN, kindling } from './fires.js';
 import { meter } from '../ui/ui.js';
@@ -16,8 +16,8 @@ const BACK = {                          // what the host says when it's no after
 };
 
 export class FireHands {
-  constructor({ camera, controls, fires, view, pack, ui, island, flora, snags }) {
-    Object.assign(this, { camera, controls, fires, view, pack, ui, island, flora, snags });
+  constructor({ camera, controls, fires, view, pack, ui, island, flora, snags, cook }) {
+    Object.assign(this, { camera, controls, fires, view, pack, ui, island, flora, snags, cook });
     this.placing = null;                // { x, z, rot, no } while choosing a spot
     this.target = null;                 // the fire being looked at
     fires.onBack = (why) => ui.no(`${BACK[why] ?? 'That didn’t work'}. You have your wood back.`);
@@ -72,8 +72,9 @@ export class FireHands {
     }
     const f = this.target;
     if (!f) return false;
-    const item = this.offer(f);
-    if (item) this.fires.feed(f.id, item);
+    const item = this.offer(f), fish = this.cook.offer(f, item);
+    if (fish) this.cook.put(f, fish);
+    else if (item) this.fires.feed(f.id, item);
     return true;
   }
 
@@ -98,12 +99,17 @@ export class FireHands {
     return best;
   }
 
+  /** How far off the middle of the view the middle of a fire is: radians. */
+  aside(f, look, to) { const c = this.camera.position; return Math.acos(Math.min(1, to.set(f.x - c.x, f.y + 0.3 - c.y, f.z - c.z).normalize().dot(look))); }
+
   /** What the prompt beside a fire says: { k, text, more }. */
   says(f) {
     const item = this.offer(f), fuel = meter({ label: 'Fuel', value: Math.ceil(f.fuel / 3), max: MAX_FUEL / 3 });
-    if (!f.lit) return item ? { k: 'E', text: `Light it again with ${STICKS_AGAIN} sticks` } : { text: `Burnt out. ${STICKS_AGAIN} sticks would light it again` };
+    const news = this.cook.news(f), fish = this.cook.offer(f, item);
+    if (!f.lit) return item ? { k: 'E', text: `Light it again with ${STICKS_AGAIN} sticks`, note: news ?? undefined } : { text: `Burnt out. ${STICKS_AGAIN} sticks would light it again` };
     const hours = Math.max(1, Math.round(f.fuel * HOURS_EACH));
-    const left = `about ${hours} ${hours === 1 ? 'hour' : 'hours'} left`;
+    const left = news ?? `about ${hours} ${hours === 1 ? 'hour' : 'hours'} left`;
+    if (fish) return { k: 'E', text: `Put the ${ITEMS[fish].proper ? ITEMS[fish].name : ITEMS[fish].name.toLowerCase()} over the fire`, more: fuel, note: left };
     if (item) return { k: 'E', text: `Put on a ${label(item).toLowerCase().replace(/^driftwood$/, 'piece of driftwood')}`, more: fuel, note: left };
     return { text: f.fuel > MAX_FUEL - 1 ? 'Burning well' : 'Bring wood to keep it going', more: fuel, note: left };
   }

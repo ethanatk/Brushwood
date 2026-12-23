@@ -7,6 +7,7 @@ import { DEAD, SNAGS, TREE_CELL, snagNamed, treeAt } from '../src/world/trees.js
 import { woodAt } from '../src/world/wood.js';
 import { Loose } from '../src/game/loose.js';
 import { Fires } from '../src/game/fires.js';
+import { Cooking } from '../src/game/cooking.js';
 import { Felling } from '../src/game/felling.js';
 import { STEPS, Tents, isUp } from '../src/game/tents.js';
 import { Vehicles } from '../src/game/vehicles.js';
@@ -25,9 +26,10 @@ function game() {
   const loose = new Loose({ island: isl, pack: g.pack, people, net: line('ground') });
   const tents = new Tents({ island: isl, net: line('tents'), me: () => 'host', fires: () => fires.all.values(), nameOf: (id) => g.names[id], keyOf: (id) => g.keys[id] ?? null });
   const fires = new Fires({ island: isl, pack: g.pack, people, net: line('fires'), spill: () => {} });
+  const cooking = new Cooking({ fires, pack: g.pack, net: line('cooking'), spill: () => {} });
   const trees = new Felling({ island: isl, people, net: line('trees'), fires: () => [], lay: (item, x, z, rot) => loose.answer('host', { t: 'drop', item, n: 1, x, z, rot }) });
   const vehicles = new Vehicles({ island: isl, net: line('vehicles'), me: () => 'host', nameOf: (id) => g.names[id], here: (id) => id in g.names, driverAt: () => null, others: () => [] });
-  g.parts = { ground: loose, fires, trees, tents, vehicles };
+  g.parts = { ground: loose, fires, cooking, trees, tents, vehicles };
   g.run = (days) => { for (let s = 0; s < days * DAY * 60; s += 1) for (const p of Object.values(g.parts)) p.update(1, DAY, true); };
   g.save = () => JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(g.parts).map(([k, p]) => [k, p.save()]))));
   g.load = (s) => { for (const [k, p] of Object.entries(g.parts)) p.load(s[k]); return g; };
@@ -57,7 +59,9 @@ pitch('host', spots[0], STEPS.length); pitch('p1', spots[1], 5);
 g.parts.tents.answer('host', { t: 'door', id: 't1', open: true });
 g.parts.fires.answer('host', { t: 'build', x: spots[2][0], z: spots[2][1], rot: 0, wood: [{ item: 'driftwood', n: 12 }] });
 g.parts.fires.answer('host', { t: 'build', x: spots[3][0], z: spots[3][1], rot: 0, wood: [{ item: 'stick', n: 5 }] });
+g.parts.cooking.answer('host', { t: 'put', fire: 'f1', item: 'cutthroat', side: 1 }); g.parts.cooking.answer('p1', { t: 'put', fire: 'f2', item: 'dolly', side: 2 });
 g.run(0.5);                             // the small one burns out
+g.parts.cooking.answer('p1', { t: 'help', id: 'c1' });
 for (const who of ['host', 'p1']) for (const [x, z] of spots.slice(4)) { if ([...g.parts.vehicles.all.values()].some((a) => a.owner === who)) break; g.parts.vehicles.answer(who, { t: 'bring', kind: 'atv', x, z, rot: 0 }); }
 for (let k = 0; !g.parts.vehicles.mine('boat'); k++) g.parts.vehicles.answer('host', { t: 'bring', kind: 'boat', x: (isl.hash(k, 1, 92) - 0.5) * 7000, z: (isl.hash(k, 2, 92) - 0.5) * 7000, rot: 0.3 });
 g.parts.ground.answer('host', { t: 'drop', item: 'log', n: 2, x: spots[5][0], z: spots[5][1], rot: 0.4 });
@@ -68,6 +72,7 @@ assert(fires.length === 2 && fires[0].lit && !fires[1].lit && g.parts.trees.land
 
 // save, and load into a fresh game
 const s = g.save(), b = game().load(s);
+assert(s.cooking.length === 2 && s.cooking[0].left === 3);
 b.pack.load(JSON.parse(JSON.stringify(g.pack.save())));
 assert.deepEqual(b.pack.slots, g.pack.slots); assert.equal(b.pack.selected, 2);
 const again = b.save();
@@ -76,7 +81,7 @@ assert.deepEqual(again, s);
 assert(isUp(b.parts.tents.all.get('t1')) && b.parts.tents.mine.id === 't1' && b.parts.tents.mine.open);
 assert.equal(b.parts.tents.all.get('t2').owner, null); assert.equal(b.parts.tents.all.get('t2').name, 'Bo');
 assert(b.parts.vehicles.all.size === 2 && b.parts.vehicles.mine('atv') && b.parts.vehicles.mine('boat').crew.length === 2);
-console.log(`${s.ground.gone.length} pieces taken, ${s.ground.drops.length} dropped, ${s.fires.length} fires, ${s.trees.down.length + s.trees.cuts.length} trees, ${s.tents.length} tents, ${s.vehicles.length} vehicles: back as they were`);
+console.log(`${s.ground.gone.length} pieces taken, ${s.ground.drops.length} dropped, ${s.fires.length} fires, ${s.cooking.length} fish over them, ${s.trees.down.length + s.trees.cuts.length} trees, ${s.tents.length} tents, ${s.vehicles.length} vehicles: back as they were`);
 
 // a friend comes back to their tent; a new one gets its own name
 b.parts.tents.arrived('p1', 'k-bo'); assert.equal(b.parts.tents.all.get('t2').owner, 'p1');

@@ -26,6 +26,7 @@ export class Controls {
     this.keys = new Set();
     this.vel = new THREE.Vector3();
     this.eye = 1.7;
+    this.lift = 1;             // how much faster you run and swim, well fed (game/cookHands.js)
     this.kneel = false;        // down on one knee, to drive a peg
     this.held = null;          // { move(p, want, dt, controls) }: something else has hold of us (a tent, from inside; an ATV)
     this.rooted = false;       // standing where we are, a fishing line out: we can look about, not move
@@ -147,9 +148,9 @@ export class Controls {
     if (!foot) this.climbing = false;
     if (this.climbing) this.stillOn(p, dt);
     if (this.climbing && this.jump.want > 0) this.release();
-    let land = running ? RUN : WALK;
+    let land = running ? RUN * this.lift : WALK;
     if (foot && !this.climbing && !this.jump.on && !this.swimming) land *= this.scramble(p, dir);
-    const speed = fly ? (shift ? 260 : 45) : this.swim ? this.swim.pace(land, running, want.dot(fwd)) : land;
+    const speed = fly ? (shift ? 260 : 45) : this.swim ? this.swim.pace(land, running, want.dot(fwd)) * (this.swimming ? this.lift : 1) : land;
     if (this.climbing) this.climb(dir, dt);
     else this.vel.lerp(want.multiplyScalar(speed), 1 - Math.exp(-dt * (fly ? 3 : this.swimming ? 2.4 : this.jump.on ? AIRBORNE : 10)));
     const x0 = p.x, z0 = p.z, y0 = this.feet;

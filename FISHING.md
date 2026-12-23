@@ -19,9 +19,10 @@ Left out on purpose: hunger, shops, rod upgrades, rarity tiers, bait, and the li
 Ethan agreed to this order on 22DEC2026. Steps 3 and 5 can trade places to get out on the boat sooner.
 
 - [x] **1. Lakes.** The rod, the cast, the bite and the fight, with cutthroat trout and Dolly Varden. Friends see it.
-  Built 22DEC2026; not yet judged by Ethan, by hand or by ear.
-- [ ] **2. Cooking and sharing.** Cook a kept fish over the campfire and share it. No hunger: dinner is just a nice
+  Built 22DEC2026. Ethan played it that day: the feel is fine for now, and can be adjusted later if needed.
+- [x] **2. Cooking and sharing.** Cook a kept fish over the campfire and share it. No hunger: dinner is just a nice
   thing to do. The campfire is the centerpiece of the game, so whatever goes over it must look the part.
+  Built 22DEC2026; not yet judged by Ethan, by hand or by ear.
 - [ ] **3. The river overhaul**, with fishing in mind (below).
 - [ ] **4. River fishing**, with steelhead as the prize.
 - [ ] **5. The sea, the boat and a logbook.** Rockfish and lingcod from the rocks, halibut in deep water that needs
@@ -69,6 +70,24 @@ What `tools/checkFishing.mjs` gets from pretend players:
 - only holding the button lands small and usual fish, but snaps the line on good ones
 - watching nothing but the rod's bend is enough to land any of them
 
+## How step 2 plays
+
+Ethan chose all four of these on 22DEC2026: fish on sticks round the ring, slow charring, help yourself, and a small lift.
+
+- Choose a fish in the pack, look at a lit fire and press **E**. It goes on a sharpened stick, stuck in the ground and leaning
+  in over the flames, a little to your right. Up to four round one fire.
+- It is done after 1½ in-game hours over a burning fire (1½ minutes at the usual 24-minute day), golden for three more, then
+  blackens slowly and smokes. It can still be eaten, and the game teases you a little.
+- Look at a cooked fish and press **E** to help yourself. There are four helpings to a fish, for anyone, and it is picked down
+  to its bones. You see your hand bring it up for three bites; friends see your hiker eat, walking or not.
+- Afterward a line says what meal it was and who with ("Dinner with Sam."), and you run and swim 10% faster for four minutes.
+  More helpings start the four minutes again; they don't add up.
+- Nothing you caught is ever lost. If the fire goes out the fish waits, and a raw one can be taken back. A ring with fish at it
+  is never cleared away. A fish asked for as the fire dies, or with no room left, comes back to the pack.
+
+The host decides what is on the fire, when it's done and who gets the last helping. New fish cook with no more code: they need `fish: true` in
+`items.js`, a mesh of that name in `cooking.glb`, and a place in `KINDS` in `cookingView.js`.
+
 ## Where it is
 
 | File | What |
@@ -81,6 +100,12 @@ What `tools/checkFishing.mjs` gets from pretend players:
 | `src/sound/tackle.js` | The sounds; the reel, line and float are made in `synth.js` |
 | `blender/fishing.py` | Rod, reel, hands, float, both fish and their icons. The hikers' stance is `fish` in `hiker_moves.py` |
 | `tools/checkFishing.mjs` | Plays it thousands of times. Run it after changing any number |
+| `src/game/cooking.js` | The rules of cooking and sharing. The tuning numbers are at the top |
+| `src/game/cookHands.js` | What E does with a fish at a fire, prompts and messages, eating, the lift |
+| `src/render/cookingView.js` | The fish on their sticks (one shader cooks them), dripping fat, your hand, a friend's helping |
+| `src/sound/supper.js` | Frying, spitting, bites and chewing; made in `synth.js` |
+| `blender/cooking.py` | Both fish on their sticks, the bones, a helping, the hand. The hikers' `eat` is in `hiker_moves.py` |
+| `tools/checkCooking.mjs` | The rules with a host and two guests, saving, and that the models match the numbers |
 
 ## Choices Ethan has not reviewed yet
 
@@ -88,5 +113,10 @@ What `tools/checkFishing.mjs` gets from pretend players:
 - The float grows with distance and its tip glows faintly, or it couldn't be seen at 20 m in the Painted look, or at night.
 - Weights in pounds and inches. Four fish to a slot; a fish in the pack or on the ground doesn't keep its weight.
 - Friends get a message when you land one. Nothing says so if you only lose one.
-- Fish can be dropped but do nothing yet: cooking is step 2.
 - No fishing from the boat, nor while swimming. In rivers and the sea you can cast, and are told to try a lake.
+- Cooking times, four helpings, and the size and length of the lift (10%, four minutes). Nothing on screen shows the lift.
+- With wood in the pack and no fish chosen, **E** at a fire still puts wood on. With no wood, it puts on any fish you have.
+- One helping at a time. No axe or rod while eating. You can walk, run and swim, but swimming hides your hand.
+- Everyone within 14 m is told when a fish is ready. While one is cooking, the fire's prompt says how it's coming along
+  instead of how many hours the fire has left; the fuel bar stays.
+- Meals are named by the clock: breakfast till 10:30, lunch till 15:00, dinner till 22:00, then "a midnight snack".

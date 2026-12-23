@@ -16,8 +16,8 @@ const LOST = { snapped: 'The line snapped. Ease off when it runs.', loose: 'It s
 
 export class FishingHands {
   /** view: the FishingView; day(): what feeding() asks for (fish.js); axe, fire, tent, ride: the hands' other work; waiting(): as Interact has it. */
-  constructor({ camera, canvas, controls, view, water, day, pack, ui, axe, fire, tent, ride, waiting }) {
-    Object.assign(this, { camera, controls, view, water, pack, ui, axe, fire, tent, ride, waiting });
+  constructor({ camera, canvas, controls, view, water, day, pack, ui, axe, fire, cook, tent, ride, waiting }) {
+    Object.assign(this, { camera, controls, view, water, pack, ui, axe, fire, cook, tent, ride, waiting });
     this.taught = new Set();
     const rod = (this.angler = new Angler({ water, day, rising: (x, z) => view.rising(x, z) }));
     rod.on = (what, more) => this.heard(what, more);
@@ -51,6 +51,7 @@ export class FishingHands {
     const c = this.controls;
     if (this.ride.on) return `Not from the ${this.ride.on.kind === 'boat' ? 'boat, yet' : 'ATV'}.`;
     if (this.tent.inside || c.held) return 'Not in here.';
+    if (this.cook.eating) return 'Finish your food first.';
     if (c.swimming) return 'Not while you’re swimming.';
     if (c.climbing) return 'Not while you’re climbing.';
     return null;

@@ -493,6 +493,35 @@ function twang(r) {
   return [fade(o, 0.1)];
 }
 
+// ---------------------------------------------------------------- supper
+/** Fat frying: a thick, close patter of tiny pops over a soft hiss, with a few that jump out. */
+function fry(secs, r) {
+  const n = len(secs), o = loop(secs, (m) => { const g = wander(m / RATE, r, 0.8, 7); return mul(filt(filt(white(m, r), 'hp', 3200), 'lp', 8800), (i) => 0.035 * (1 + 0.45 * g(i))); });
+  shower(secs, r, 210, (at, loud) => tap(o, at, r, between(r, 0.0006, 0.0025), 0.5 * loud, 8500, 1500));
+  shower(secs, r, 7, (at, loud) => { tap(o, at, r, 0.004, 0.55 * loud, 5200, 700); ping(o, at, pitch(r, 700, 1700), 0.004, 0.2 * loud); });
+  return o.length === n ? o : o.slice(0, n);
+}
+/** A drop of fat falls in the flames: a crack, and a hiss that flares and dies. */
+function spit(r) {
+  const T = between(r, 0.12, 0.3), o = mul(filt(filt(white(len(0.9), r), 'hp', 1900), 'lp', 8200), (i) => { const t = i / RATE; return 0.5 * smooth(0, 0.02, t) * Math.exp(-t / T); });
+  tap(o, 30, r, 0.0015, 0.9, 9000, 900);
+  for (let k = 0; k < 9; k++) tap(o, len(0.03 + 0.4 * r() ** 1.5), r, between(r, 0.0008, 0.003), between(r, 0.15, 0.6), 7500, 1100);
+  return [fade(o, 0.2)];
+}
+/** Teeth through crisp skin: a quick run of little cracks, and something softer under them. */
+function bite(r) {
+  const o = new Float32Array(len(0.32));
+  for (let k = 0, t = 0.006; k < 15 && t < 0.13; k++, t += between(r, 0.003, 0.013)) tap(o, len(t), r, between(r, 0.0012, 0.004), between(r, 0.25, 1) * (1 - t * 4), 4800, 500);
+  add(o, mul(filt(filt(pink(o.length, r), 'lp', 850), 'hp', 130), (i) => 0.55 * smooth(0, 0.02, i / RATE) * Math.exp(-(i / RATE) / 0.05)));
+  return [fade(o, 0.08)];
+}
+/** One close of the jaw, mouth shut: soft and dull, with a crackle left in it. */
+function chew(r) {
+  const T = between(r, 0.035, 0.05), o = mul(filt(filt(pink(len(0.3), r), 'lp', 720), 'hp', 110), (i) => { const t = i / RATE; return smooth(0, 0.045, t) * Math.exp(-Math.max(t - 0.045, 0) / T); });
+  for (let k = 0; k < 5; k++) tap(o, len(between(r, 0.02, 0.11)), r, 0.0022, between(r, 0.02, 0.09), 2300, 350);
+  return [fade(o, 0.08)];
+}
+
 // ---------------------------------------------------------------- the thing in the sky
 /** A low hum that is never quite one note, with something higher wavering in it. Every pitch comes round whole. */
 function hum(secs, r) {
@@ -602,6 +631,11 @@ export const SOUNDS = {
   plop: H('LAT-03', 'Float on the water, and fish rising', 4, plop, 0.7),
   whirr: H('LAT-03', 'Line running off the reel', 3, whirr, 0.6),
   twang: H('LAT-03', 'Line snapping', 2, twang, 0.8),
+
+  fry: L('LAT-04', 'Fish frying', (r) => fry(7, r), 0.07),
+  spit: H('LAT-04', 'Fat spitting in the fire', 5, spit, 0.7),
+  bite: H('LAT-04', 'A bite', 4, bite, 0.7),
+  chew: H('LAT-04', 'Chewing', 5, chew, 0.6),
 
   hum: L('UFO-01', 'The saucer', (r) => hum(16, r)),
   beam: L('UFO-02', 'Its beam', (r) => beam(8, r)),
