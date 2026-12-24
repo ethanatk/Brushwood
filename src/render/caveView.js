@@ -108,7 +108,7 @@ function blackWater() {
           for (int i = 0; i < ${LAMPS}; i++) {
             if (i >= uLampCount) break;
             vec3 to = uLampAt[i].xyz - q; float d2 = dot(to, to), d = sqrt(d2), along = -dot(to, uLampDir[i].xyz) / max(d, 1e-3);
-            lit += vec3(1.0, 0.9, 0.74) * (uLampAt[i].w * (0.10 * smoothstep(0.76, 0.90, along) + 0.90 * smoothstep(0.945, 0.984, along)) / (0.35 * d2 + 30.0)) * (0.25 + 0.75 * max(dot(to / max(d, 1e-3), n), 0.0));
+            lit += vec3(1.0, 0.9, 0.74) * (lampLets(i, q, 0.0) * uLampAt[i].w * (0.10 * smoothstep(0.76, 0.90, along) + 0.90 * smoothstep(0.945, 0.984, along)) / (0.35 * d2 + 30.0)) * (0.25 + 0.75 * max(dot(to / max(d, 1e-3), n), 0.0));
           }
           vec3 h = vWPos + wR * t; float grain = 0.25 + 2.2 * smoothstep(0.35, 0.75, 0.5 * texture2D(tNormal, vec2(h.x + h.z, h.y * 2.2) / 9.0).x + 0.5 * texture2D(tNormal, vec2(h.x - h.z, h.y * 1.7) / 3.7).y);
           outgoingLight += lit * vec3(0.21, 0.175, 0.13) * 0.45 * grain * wF;

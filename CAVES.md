@@ -20,6 +20,7 @@ halls, pools and lakes. The Viewpoints list has *Cave mouth*, *Cave hall* and *C
 - It is dark past the mouth. Eyes get used to it a little, but bring the flashlight (F).
 - Rain, wind and the sea are left behind. Water drips, and everything echoes.
 - **Cave char**, a pale fish found nowhere else, lives in the water, with now and then a Dolly Varden. It bites as well at any hour and in any weather.
+- **Flashlights and headlights** shine in and out through the mouth, and never through the hill.
 - **Campfires** burn inside, by the water too, and can be fed, relit and cooked at. The rock stands in the way of their light, smoke
   spreads under the roof, and no wind or rain reaches them. From outside at night the mouth glows. The hill above shows nothing.
 - **Things put down** lie on the cave's floor, and are there for friends and after a reload.

@@ -1011,7 +1011,7 @@ function frame(dt) {
   atvView.update(camera, dt, renderer.toneMappingExposure, atmos.uNight.value);
   boatView.update(camera, dt, renderer.toneMappingExposure, atmos.uNight.value);
   flashlights.update(renderer.toneMappingExposure);
-  aimLamps([...atvView.lamps, ...flashlights.lamps], camera);
+  aimLamps([...atvView.lamps, ...flashlights.lamps], camera, caves);
   const gloom = Math.max(atmos.uNight.value, caveView.dark);         // how dark it is where the eyes are
   fireView.update(camera, time, dt, state.dayMinutes, w.rain, renderer.toneMappingExposure, gloom);
   fireShadows.update(fireView.lit[0]?.size > 0.05 ? fireView.lit[0] : null, camera, time);

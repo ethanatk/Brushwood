@@ -82,6 +82,7 @@ export class Interact {
     if (this.controls.climbing) this.ui.no('Not while you’re climbing.', { id: 'climb' });
     else if (this.controls.swimming) this.ui.no('It would float away. Find dry ground.');
     else if (no === 'cave') this.ui.no('Not in a cave’s mouth. Farther in, or outside.', { id: 'cave' });
+    else if (no === 'wall') this.ui.no('There’s no room for it here.');
     else if (s.y === undefined && feet - this.island.height(s.x, s.z) > 4) this.ui.no('You’re too high up to drop that.');
     else if (!this.loose.drop(slot, n, s.x, s.z, s.rot, s.y)) this.ui.no('It would float away. Find dry ground.');
   }

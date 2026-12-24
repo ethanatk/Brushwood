@@ -19,6 +19,7 @@ export const fireUniforms = {
   uFireCount: { value: 0 },
   uFireAt: { value: Array.from({ length: LIT }, () => new THREE.Vector4()) },      // in view space; w: how bright
   uFireIn: { value: new Float32Array(LIT) },                                        // 1: it burns in a cave, and lights nothing outside; 0: the other way round
+  uLampIn: { value: new Float32Array(LAMPS) },                                      // 1: that lamp is in a cave, past its mouth
   uSoot: { value: Array.from({ length: LIT }, () => new THREE.Vector4(0, -1e5, 0, 0)) },      // those in caves, in the world; w: how sooty the rock is round them
   uFireColor: { value: new THREE.Color(1.0, 0.42, 0.115) },
   uFireShade: { value: null },                                                      // distance to what blocks fire 0's light
@@ -44,6 +45,22 @@ const PARS = /* glsl */ `
   uniform int uFireCount; uniform vec4 uFireAt[${LIT}]; uniform float uFireIn[${LIT}]; uniform vec3 uFireColor;
   uniform highp samplerCube uFireShade; uniform float uFireShadeOn, uFireTurn; uniform mat3 uFireToWorld;
   ${CAVE_GLSL}
+  uniform float uLampIn[${LAMPS}];
+  // how much of lamp i's light gets to \`at\` (in view space, as its place is), where there's that much of the day: between the inside
+  // of a cave and the land there's only the way through its mouth, and none through the hill
+  float lampLets(int i, vec3 at, float day) {
+    if (uCave.w < 0.5 && uLampIn[i] < 0.5) return 1.0;
+    float inHere = 1.0 - smoothstep(0.03, 0.13, day), apart = uLampIn[i] > 0.5 ? 1.0 - inHere : inHere;
+    if (apart <= 0.0) return 1.0;
+    if (uCave.w < 0.5) return 0.0;
+    vec3 a = cameraPosition + uLampAt[i].xyz * mat3(viewMatrix) - uCave.xyz, b = cameraPosition + at * mat3(viewMatrix) - uCave.xyz;
+    float ua = a.x * uCaveDir.x - a.z * uCaveDir.y - 2.0, ub = b.x * uCaveDir.x - b.z * uCaveDir.y - 2.0, gets = ua < 0.0 && ub < 0.0 ? 1.0 : 0.0;
+    if (ua * ub < 0.0) {                       // where the light would cross the back of the mouth
+      vec3 c = mix(a, b, ua / (ua - ub)); float v = abs(c.x * uCaveDir.y + c.z * uCaveDir.x);
+      gets = smoothstep(3.2, 2.6, v) * smoothstep(-1.6, -1.0, c.y) * smoothstep(4.5, 3.9, c.y);
+    }
+    return mix(1.0, gets, apart);
+  }
   // how much of fire 0's light gets here. The flames are wide, so shadows soften as they lengthen.
   float fireShade(vec3 toLight, float d) {
     vec3 dir = -(uFireToWorld * toLight) / d, u = normalize(abs(dir.y) < 0.9 ? cross(dir, vec3(0.0, 1.0, 0.0)) : vec3(1.0, 0.0, 0.0)), v = cross(dir, u);
@@ -95,16 +112,18 @@ const LIGHT = /* glsl */ `
     vec3 toLamp = uLampAt[i].xyz - geometryPosition;
     float d2 = dot(toLamp, toLamp);
     if (d2 > 8100.0) continue;
+    float lets = lampLets(i, geometryPosition, dayHere);
+    if (lets <= 0.0) continue;
     float d = sqrt(d2), along = -dot(toLamp, uLampDir[i].xyz) / max(d, 1e-3);
     bool hand = uLampDir[i].w > 0.5;
     float beam = hand ? 0.10 * smoothstep(0.76, 0.90, along) + 0.90 * smoothstep(0.945, 0.984, along)      // a round spot, with a faint ring of spill
       : 0.22 * smoothstep(0.55, 0.9, along) + 0.78 * smoothstep(0.90, 0.985, along);       // a wide spill round a tight beam
     #ifdef CAVE_ROCK            // rock all round throws some of it back
-      reflectedLight.indirectDiffuse += vec3(1.0, 0.88, 0.70) * (uLampAt[i].w * (1.0 - dayHere) * (hand ? 0.007 : 0.02) / (1.0 + d2 / 45.0)) * BRDF_Lambert(material.diffuseColor);
+      reflectedLight.indirectDiffuse += vec3(1.0, 0.88, 0.70) * (lets * uLampAt[i].w * (1.0 - dayHere) * (hand ? 0.007 : 0.02) / (1.0 + d2 / 45.0)) * BRDF_Lambert(material.diffuseColor);
     #endif
     if (beam <= 0.0) continue;
     directLight.direction = toLamp / d;
-    directLight.color = vec3(1.0, 0.9, 0.74) * (uLampAt[i].w * beam * smoothstep(8100.0, 2500.0, d2) / (hand ? 0.35 * d2 + 30.0 : 0.3 * d2 + 100.0));
+    directLight.color = vec3(1.0, 0.9, 0.74) * (lets * uLampAt[i].w * beam * smoothstep(8100.0, 2500.0, d2) / (hand ? 0.35 * d2 + 30.0 : 0.3 * d2 + 100.0));
     directLight.visible = true;
     RE_Direct(directLight, geometryPosition, normalize(geometryNormal + 0.25 * directLight.direction), geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
   }
@@ -144,11 +163,13 @@ export function takeFirelight(shader) {
 }
 
 /** The lamps shining this frame: { far (m from the camera), at, dir (in the world), power, hand: a flashlight }. The nearest are seen. */
-export function aimLamps(lamps, camera) {
+export function aimLamps(lamps, camera, caves = null) {
   const near = lamps.sort((p, q) => p.far - q.far).slice(0, LAMPS), U = fireUniforms, v = new THREE.Vector3();
   U.uLampCount.value = near.length;
   near.forEach(({ at, dir, power, hand }, k) => {
     v.copy(at).applyMatrix4(camera.matrixWorldInverse); U.uLampAt.value[k].set(v.x, v.y, v.z, power);
+    const u = caves?.under(at.x, at.y, at.z), L = u?.c.lay;
+    U.uLampIn.value[k] = u && (at.x - L.ox) * L.cos - (at.z - L.oz) * L.sin > 2 && caves.inside(at.x, at.y, at.z, u) ? 1 : 0;
     v.copy(dir).transformDirection(camera.matrixWorldInverse); U.uLampDir.value[k].set(v.x, v.y, v.z, hand ? 1 : 0);
   });
 }

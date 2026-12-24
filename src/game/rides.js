@@ -82,9 +82,13 @@ export class Rides {
   /** Yours of a kind, put here: { x, z, rot }. quiet: not asked for by the player, so nothing is said. */
   ask(kind, at, quiet = false) { this.asked = { kind, quiet }; this.vehicles.bring({ kind, ...at }); }
 
-  /** Your ATV beside you, as you start out. */
+  /** Your ATV beside you, as you start out; in a cave, before its mouth. */
   start() {
-    const c = this.camera.position, at = this.vehicles.placeNear(c.x, c.z, this.controls.yaw);
+    const p = this.camera.position, cave = this.controls.cave, L = cave?.inside ? cave.caves.under(p.x, p.y - this.controls.eye + 0.3, p.z)?.c.lay : null;
+    const near = (x, z) => this.vehicles.placeNear(x, z, this.controls.yaw);
+    let at = null;
+    if (L) for (const d of [12, 20, 30, 42]) at ??= near(L.ox - d * L.cos, L.oz + d * L.sin);
+    at ??= near(p.x, p.z);
     if (at) this.ask('atv', at, true);
   }
 
