@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brushwood - Hikers</title>
+<link rel="stylesheet" href="../src/ui/ui.css">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #a9c0c6; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  #bar { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; align-items: center;
+         width: max-content; max-width: calc(100% - 28px); max-height: 46vh; overflow: auto; box-sizing: border-box; padding: 12px 16px; border-radius: 10px; background: rgba(14, 20, 26, .86); color: #f1ead9; font: 14px system-ui, sans-serif; }
+  #bar .set { display: flex; flex-wrap: wrap; gap: 5px; }
+  #bar .set button { padding: 4px 10px; }
+  #bar button[aria-pressed="true"] { background: #c4622d; border-color: #e08a55; color: #fff; }
+  #tags span { position: fixed; transform: translate(-50%, 0); padding: 3px 9px; border-radius: 6px; background: rgba(14, 20, 26, .72); color: #f1ead9; font: 13px system-ui, sans-serif; white-space: nowrap; pointer-events: none; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
+</script>
+</head>
+<body>
+<div id="tags"></div>
+<div id="bar"></div>
+<script type="module">
+// The four hikers (blender/hikers.py), moved and colored by the game's own code (src/render/hikers.js).
+// Drag to turn, scroll to zoom. For checks: ?who=a&move=run&hat=cap&view=face&light=dusk&at=1.2 (at: seconds in, held).
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { HikerKit } from '../src/render/hikers.js';
+import { BODIES, HAIRS, HATS, JACKETS, PACKS, SKINS } from '../src/look.js';
+
+const ask = new URLSearchParams(location.search);
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(28, 1, 0.05, 200);
+const orbit = new OrbitControls(camera, renderer.domElement);
+orbit.enableDamping = true; orbit.maxPolarAngle = Math.PI * 0.53;
+
+const sun = new THREE.DirectionalLight(), sky = new THREE.HemisphereLight(), rim = new THREE.DirectionalLight();
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -4.5, right: 4.5, top: 3.5, bottom: -3, near: 1, far: 30 });
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.012;
+rim.position.set(3, 3, 5);
+scene.add(sun, sun.target, sky, rim);
+
+// the ground slides back at their own speed, so any slipping of the feet shows
+const c = Object.assign(document.createElement('canvas'), { width: 256, height: 256 }), g = c.getContext('2d');
+g.fillStyle = '#7b8060'; g.fillRect(0, 0, 256, 256);
+for (let i = 0; i < 900; i++) { g.fillStyle = ['#6d7354', '#878b69', '#747a5a'][i % 3]; g.fillRect((i * 97) % 256, (i * 57 + (i >> 3) * 31) % 256, 5, 3); }
+const grid = new THREE.CanvasTexture(c);
+grid.wrapS = grid.wrapT = THREE.RepeatWrapping; grid.repeat.set(60, 60); grid.colorSpace = THREE.SRGBColorSpace; grid.anisotropy = 8;
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: grid, roughness: 1 }));
+ground.receiveShadow = true; scene.add(ground);
+
+/** The game's own kit, from this folder. */
+class Kit extends HikerKit {
+  async ready() { return (this.info ??= await fetch('../assets/models/hikers.json').then((r) => r.json())); }
+  model(body) {
+    if (!this.models.has(body)) this.models.set(body, new GLTFLoader().loadAsync(`../assets/models/hiker_${body}.glb`));
+    return this.models.get(body);
+  }
+}
+const kit = new Kit();
+const J = (n) => JACKETS.find((o) => o.name === n).id;
+const LOOKS = {
+  a: { body: 'a', skin: 1, hair: 2, hat: 'none', pack: 0, color: J('Red') }, b: { body: 'b', skin: 3, hair: 0, hat: 'none', pack: 1, color: J('Mustard') },
+  c: { body: 'c', skin: 5, hair: 0, hat: 'none', pack: 3, color: J('Teal') }, d: { body: 'd', skin: 0, hair: 3, hat: 'none', pack: 2, color: J('Blue') },
+};
+const NAMES = Object.fromEntries(BODIES.map((b) => [b.id, b.name]));
+const state = { who: 'all', move: 'stand', hat: 'none', view: 'whole', light: 'day' };
+// how each is told to the game's figure: speed, mode, and how far up or down they are
+const MOVES = {
+  stand: ['Stand', 0, 'walk'], walk: ['Walk', 1.45, 'walk'], jog: ['Jog', 3.6, 'walk'], run: ['Run', 6, 'walk'], jump: ['Jump', 0, 'walk'], chop: ['Chop', 0, 'walk'],
+  climb: ['Climb', 0.65, 'climb'], swim: ['Swim', 2.1, 'swim'], tread: ['Tread water', 0, 'swim'], fish: ['Fish', 0, 'fish'], sit: ['Sit in tent', 0, 'tent'], crawl: ['Crawl', 0.4, 'tent'], ride: ['Ride ATV', 0, 'atv'], bench: ['Sit in boat', 0, 'bench'],
+};
+const LIGHTS = {
+  day: { sun: [0xfff0d8, 3.3, [-4, 7, -6]], sky: [0xc6dcec, 0x6f6a4c, 1.7], rim: [0xbcd2ff, 0.8], bg: 0xa9c0c6 },
+  dusk: { sun: [0xff9a5a, 3.6, [-8, 2.6, -5]], sky: [0x8d86b8, 0x4b3a3a, 1.2], rim: [0x8d9cff, 0.9], bg: 0xb98a80 },
+  overcast: { sun: [0xe8eef2, 1.0, [-2, 8, -4]], sky: [0xd7e0e4, 0x77796a, 2.6], rim: [0xffffff, 0.2], bg: 0xb9c2c2 },
+};
+const ROWS = [
+  ['who', 'Who', { all: 'All four', ...NAMES }],
+  ['move', 'Move', Object.fromEntries(Object.entries(MOVES).map(([k, v]) => [k, v[0]]))],
+  ['hat', 'Hat', Object.fromEntries(HATS.map((h) => [h.id, h.name]))],
+  ['view', 'View', { whole: 'Front', side: 'Side', back: 'Back', face: 'Face' }],
+  ['light', 'Light', { day: 'Day', dusk: 'Dusk', overcast: 'Overcast' }],
+];
+const bar = document.getElementById('bar'), sets = {};
+for (const [key, label, opts] of ROWS) {
+  const l = Object.assign(document.createElement('span'), { textContent: label }), box = Object.assign(document.createElement('div'), { className: 'set' });
+  box.setAttribute('role', 'group'); box.setAttribute('aria-label', label);
+  sets[key] = {};
+  for (const [id, text] of Object.entries(opts)) {
+    const b = Object.assign(document.createElement('button'), { className: 'ui-button', type: 'button', textContent: text });
+    b.onclick = () => set(key, id);
+    sets[key][id] = b; box.append(b);
+  }
+  if (key === 'hat') {
+    const b = Object.assign(document.createElement('button'), { className: 'ui-button', type: 'button', textContent: 'Shuffle colors' });
+    b.onclick = () => {
+      const any = (n) => Math.floor(Math.random() * n);
+      for (const l of Object.values(LOOKS)) Object.assign(l, { skin: any(SKINS.length), hair: any(HAIRS.length), pack: any(PACKS.length), color: JACKETS[any(JACKETS.length)].id });
+      for (const s of shown) s.fig.setLook(lookOf(s.id));
+    };
+    box.append(b);
+  }
+  bar.append(l, box);
+}
+
+let shown = [], asked = 0;
+const lookOf = (id) => ({ ...LOOKS[id], hat: state.hat });
+async function cast() {
+  const n = ++asked, ids = state.who === 'all' ? Object.keys(LOOKS) : [state.who];
+  const figs = await Promise.all(ids.map((id) => kit.figure(lookOf(id))));
+  if (n !== asked) { figs.forEach((f) => f.dispose()); return; }
+  shown.forEach((s) => { s.fig.dispose(); s.tag.remove(); });
+  shown = figs.map((fig, i) => {
+    scene.add(fig.root);
+    const tag = Object.assign(document.createElement('span'), { textContent: NAMES[ids[i]] });
+    document.getElementById('tags').append(tag);
+    return { fig, id: ids[i], tag };
+  });
+  pace(); frame();
+}
+/** Point the camera so that everyone fits above the buttons. */
+function frame() {
+  const gap = state.view === 'face' ? 0.52 : 1.05;
+  shown.forEach((s, i) => { s.fig.root.position.x = -(i - (shown.length - 1) / 2) * gap; });                 // (seen from in front, left to right)
+  const wide = (shown.length - 1) * gap + (state.view === 'face' ? 0.55 : 1.3), tan = Math.tan((camera.fov * Math.PI) / 360), aspect = innerWidth / innerHeight;
+  const room = 1 - Math.min(bar.offsetHeight + 24, innerHeight * 0.6) / innerHeight;                        // the part of the picture above the bar
+  const face = state.view === 'face', tall = face ? 0.66 : 2.35;
+  const d = Math.max(tall / (2 * tan * room), wide / (2 * tan * aspect));
+  const mid = (face ? shown.reduce((a, s) => a + s.fig.info.height, 0) / shown.length - 0.16 : 1.02) - (d * tan) * (1 - room);
+  const dir = { whole: [-0.12, 0.06, -1], side: [-1, 0.06, -0.12], back: [0.45, 0.12, 1], face: [-0.22, 0.02, -1] }[state.view];
+  orbit.target.set(0, mid, 0);
+  camera.position.set(dir[0], dir[1], dir[2]).normalize().multiplyScalar(d + 0.3).add(orbit.target);
+  orbit.update();
+}
+let clock = 0;
+const pace = () => { clock = 0; for (const s of shown) { s.fig.chopT = null; s.fig.stride = 0; s.fig.actions.idle.time = 0; } };
+function light() {
+  const l = LIGHTS[state.light];
+  sun.color.set(l.sun[0]); sun.intensity = l.sun[1]; sun.position.set(...l.sun[2]).multiplyScalar(1.6);
+  sky.color.set(l.sky[0]); sky.groundColor.set(l.sky[1]); sky.intensity = l.sky[2];
+  rim.color.set(l.rim[0]); rim.intensity = l.rim[1];
+  scene.background = new THREE.Color(l.bg); scene.fog = new THREE.Fog(l.bg, 16, 34);
+}
+async function set(key, id) {
+  state[key] = id;
+  for (const [k, b] of Object.entries(sets[key])) b.setAttribute('aria-pressed', String(k === id));
+  if (key === 'who') await cast();
+  else if (key === 'hat') shown.forEach((s) => s.fig.setLook(lookOf(s.id)));
+  else if (key === 'move') pace();
+  else if (key === 'light') light();
+  else if (key === 'view') frame();
+}
+
+const DROP = { swim: -0.95, tread: -0.2, ride: -0.35 };                 // so those in the water, or on a seat, are in the picture
+function step(dt) {
+  clock += dt;
+  const [, speed, mode] = MOVES[state.move], hop = (clock % 1.6) / 1.0;
+  const up = state.move === 'jump' && hop < 1 ? hop : null;
+  for (const { fig } of shown) {
+    if (state.move === 'chop' && fig.chopT === null) { fig.chopT = 0; fig.chopEnd = fig.actions.chop.getClip().duration; }
+    fig.update(dt, speed, mode, null, up);
+    if (state.move === 'chop' && fig.chopT !== null) { fig.actions.chop.setEffectiveWeight(1); fig.actions.idle.setEffectiveWeight(0); fig.mixer.update(0); }
+    fig.root.position.y = (DROP[state.move] || 0) + (up !== null ? 4 * 0.55 * up * (1 - up) : 0);
+  }
+  if (mode === 'walk') grid.offset.y = (grid.offset.y + (speed * dt)) % 1;
+}
+const at = new THREE.Vector3();
+function draw(dt) {
+  const w = innerWidth, h = innerHeight, size = renderer.getSize(new THREE.Vector2());
+  if (size.x !== w || size.y !== h) { renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); frame(); }
+  if (dt) step(dt);
+  orbit.update();
+  renderer.render(scene, camera);
+  for (const s of shown) {
+    at.set(s.fig.root.position.x, 2.06, 0).project(camera);
+    s.tag.hidden = state.view === 'face' || state.view === 'side' && shown.length > 1;
+    s.tag.style.left = `${(at.x * 0.5 + 0.5) * w}px`; s.tag.style.top = `${(0.5 - at.y * 0.5) * h}px`;
+  }
+}
+for (const [key, , opts] of ROWS) { const v = ask.get(key); state[key] = v in opts ? v : state[key]; }
+for (const [key] of ROWS) for (const [k, b] of Object.entries(sets[key])) b.setAttribute('aria-pressed', String(k === state[key]));
+light();
+await cast();
+const still = ask.has('at') ? Number(ask.get('at')) : null, timer = new THREE.Clock();
+if (still !== null) for (let t = 0; t < still; t += 1 / 60) step(1 / 60);
+renderer.setAnimationLoop(() => draw(still === null ? Math.min(timer.getDelta(), 0.1) : 0));
+window.page = { state, set, get shown() { return shown; }, step, draw, scene, camera, renderer };
+</script>
+</body>
+</html>

@@ -4,7 +4,8 @@
 // Each model is loaded once and every figure of it shares its shape. What a figure has of its own is a
 // color for each point, worked out once from its look: the model carries each point's detail color, how
 // much of each chosen color (jacket, skin, hair, pack) goes on it, and a base color for what isn't
-// chosen (straps, trousers, boots, eyes). So one material draws every hiker, in one go each.
+// chosen (straps, trousers, boots, eyes). So one material draws every hiker, in two goes
+// each: the body, and the hat with the hair that shows under it (the hair alone is the hat 'none').
 //
 // Moving: walk, jog and run blend by speed, all on one stride, so the feet never skip between them;
 // in the water they tread it, or swim breaststroke or a front crawl by speed;

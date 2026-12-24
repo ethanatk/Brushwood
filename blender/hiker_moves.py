@@ -236,22 +236,25 @@ class Poser:
         return out, P - J["pelvis"]
 
     def idle(self, u):
-        """Eight seconds of standing about: breathing, shifting weight from foot to foot, looking round."""
+        """Eight seconds of standing about at ease, breathing and looking round: the weight on one leg, that hip a little out
+        and up, the other knee loose and its foot a little out and ahead; the shoulders tip the other way, and the arms hang
+        bent, not alike."""
         J, out = self.J, {}
         br = sin(u * 3)
-        P = J["pelvis"] + Vector((0.024 * sin(u), 0.0, 0.0))
-        Qp = rot(Y, -1.6 * sin(u)) @ rot(Z, 2.0 * sin(u - 0.1))
+        sway = sin(u)
+        P = J["pelvis"] + Vector((-0.026 + 0.008 * sway, 0.004, 0.0))
+        Qp = rot(Y, 3.2 - 0.6 * sway) @ rot(Z, -5 + 1.0 * sin(u - 0.1))
         out["pelvis"] = Qp
-        feet = {s: self.at("ankle", s) + Vector((0.020 * s, 0.02 * s, 0)) for s in (1, -1)}
-        P.z = self.stand(P, Qp, feet)
+        feet = {-1: self.at("ankle", -1) + Vector((0.004, -0.012, 0)), 1: self.at("ankle", 1) + Vector((0.046, 0.050, 0))}
+        P.z = self.stand(P, Qp, {-1: feet[-1]})
         for s, tag in ((1, "R"), (-1, "L")):
-            self.leg(out, s, tag, P, Qp, feet[s], rot(Z, -7 * s), 4)
-            self.arm(out, s, tag, -2 + 1.5 * sin(u - 0.10 + 0.05 * s) - 0.6 * br, 15 + 2 * sin(u - 0.20), apart=self.apart + 0.6 * br, turn=10,
-                     wrist=3 * sin(u - 0.28), curl=10 + 4 * sin(u + 0.2 * s))
-            out["clavicle" + tag] = rot(Y, s * (1 - 1.4 * br))
+            self.leg(out, s, tag, P, Qp, feet[s], rot(Z, -14 if s > 0 else 5), 9 if s > 0 else 3)
+            self.arm(out, s, tag, (3 if s > 0 else -4) + 1.2 * sin(u - 0.10 + 0.05 * s) - 0.6 * br, (25 if s > 0 else 18) + 2 * sin(u - 0.20), apart=self.apart + (3.5 if s > 0 else 1.5) + 0.6 * br, turn=16,
+                     wrist=4 + 3 * sin(u - 0.28), curl=16 + 4 * sin(u + 0.2 * s))
+            out["clavicle" + tag] = rot(Y, s * (2.5 - 1.4 * br))
         look = 30 * (smooth(0.12, 0.22, u) - smooth(0.40, 0.50, u)) - 24 * (smooth(0.58, 0.68, u) - smooth(0.84, 0.95, u))
-        self.torso(out, rot(Y, 1.4 * sin(u)) @ rot(X, 0.3 * br), rot(Y, 1.0 * sin(u)) @ rot(X, 1.2 * br),
-                   rot(Z, look * 0.35), rot(Z, look * 0.65) @ rot(X, -1.2 * br + 6 * abs(look) / 30 * (u > 0.5)))
+        self.torso(out, rot(Y, -3.4 + 0.5 * sway) @ rot(Z, 2) @ rot(X, 0.3 * br), rot(Y, -2.4 + 0.4 * sway) @ rot(Z, 2) @ rot(X, 1.2 * br),
+                   rot(Y, 1.2) @ rot(Z, look * 0.35), rot(Y, 1.4) @ rot(Z, look * 0.65) @ rot(X, -1.2 * br + 6 * abs(look) / 30 * (u > 0.5)))
         return out, P - J["pelvis"]
 
     def chop(self, u):

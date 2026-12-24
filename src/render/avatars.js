@@ -12,7 +12,8 @@ import { WALL, facing, hang, rock } from '../game/climb.js';
 const TAG_FAR = 220;            // m: names further away than this are hidden
 const NEAR = 70;                // m: nearer than this they move every frame; further, a few times a second
 const OFF = 0.12;               // m above the ground: someone this high on foot is in the air
-const TENT = 0.92;              // in a tent they're drawn a little smaller, to clear the canvas
+const TENT = 0.89, TENT_TALL = 1.59;      // in a tent they're drawn a little smaller, and no taller than this (m), to clear the canvas
+const WIDE = 'bush';            // and this hat, too wide for any tent, is taken off inside
 
 export class Avatars {
   constructor(scene, camera, shadowed) {
@@ -38,7 +39,7 @@ export class Avatars {
     tag.querySelector('.name').textContent = p.name;
     this.tags.appendChild(tag);
     this.scene.add(root);
-    const f = { root, fig: null, look: null, tag, last: null, light: null, rod: null, speed: 0, wait: 0, vy: 0, face: null };
+    const f = { root, fig: null, look: null, tag, last: null, light: null, rod: null, bare: false, speed: 0, wait: 0, vy: 0, face: null };
     this.dress(f, p);
     return f;
   }
@@ -47,12 +48,12 @@ export class Avatars {
   dress(f, p) {
     const look = clean({ ...p.look, color: p.color });
     f.tag.querySelector('.dot').style.background = p.color;
-    if (f.fig && f.fig.body === look.body) { f.fig.setLook(look); f.look = look; return; }
+    if (f.fig && f.fig.body === look.body) { f.fig.setLook(look); f.look = look; f.bare = false; return; }
     const ask = (f.asked = {});
     this.kit.figure(look).then((fig) => {
       if (f.asked !== ask || f.gone) { fig.dispose(); return; }            // changed again meanwhile, or gone
       f.fig?.dispose();
-      f.fig = fig; f.look = look;
+      f.fig = fig; f.look = look; f.bare = false;
       if (!this.riding(p.id)) f.root.add(fig.root);
       if (this.axe) fig.hold(this.axe.clone());
       if (this.flashlight) fig.clip(this.flashlight.clone());
@@ -120,7 +121,9 @@ export class Avatars {
       }
       f.last = { x: s.x, y: s.y, z: s.z };
       const air = mode === 'walk' && !riding && this.ground && s.y - this.ground(s.x, s.z) > OFF ? leapPose(f.vy) : null;
-      f.root.scale.setScalar(tent ? TENT : 1);
+      f.root.scale.setScalar(tent ? Math.min(TENT, TENT_TALL / (f.fig?.info.height ?? 1.8)) : 1);
+      const bare = tent && f.look?.hat === WIDE;
+      if (f.fig && bare !== f.bare) { f.bare = bare; f.fig.setLook(bare ? { ...f.look, hat: 'none' } : f.look); }
       const d = f.root.position.distanceTo(this.camera.position);
       if (f.fig) {                                          // far off, a few updates a second is plenty
         f.wait += dt;
