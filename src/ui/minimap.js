@@ -5,7 +5,7 @@
 // cardinal points ride round the rim (north is -z; the sun rises at +x). The ground is drawn in the
 // workers from the same island code as the land itself (tileWorker.js, `chart`), in square tiles kept
 // once made; the snow lying on it is laid over them as it comes and goes (chart.js). What's built is read afresh each time from marks(), so it can't fall behind the game.
-// Anything beyond the dial is pinned to its edge, pointing the way to it.
+// Anything beyond the dial is pinned to its edge, pointing the way to it, with how far off it is beside it.
 //
 // To show a new kind of thing: give it a picture in MARKS, and have marks() (main.js) list it.
 import { snowFrom, snowed } from '../world/chart.js';
@@ -19,6 +19,8 @@ const KEEP = 400;                       // tiles kept, at most
 const REACH = R - 12;                   // px from the middle to where things are pinned
 const ROOM = 17;                        // px between marks, so a tent and the fire beside it both show
 const YOURS = 22;                       // and the same for the needle, which is bigger
+const PIN = 13;                         // px: how much of the dial a mark takes up, as its distance keeps clear of it
+const LETTERS = 11;                     // px: how tall a distance is
 
 // scale: m to a pixel; dot: m to a dot of the tiles; contour: m between contour lines (0: none); bar: m on the scale bar
 export const ZOOMS = [
@@ -107,6 +109,32 @@ export function spread(marks, reach) {
     }
     if (!moved) break;
   }
+}
+
+/** How far, in few enough letters for the dial: to 10 m, then to 0.1 km, then to 1 km. */
+export function distance(m) {
+  const near = Math.round(m / 10) * 10;
+  return near < 1000 ? `${near} m` : m < 9950 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m / 1000)} km`;
+}
+
+/** Where to write the distances of things pinned to the edge: each toward the middle from its pin, or a little to one
+ *  side or further in if that's taken. pins: [{ px, py, text, w (px: how wide the text is) }], the most important last, as they get
+ *  the first pick; taken: boxes to keep off, { x, y (the middle), w, h }. Neighbors just as far off share one; one with
+ *  no room anywhere goes without. Returns [{ x, y (the middle), text }]. */
+export function labels(pins, taken) {
+  const boxes = [...taken], put = [];
+  for (const p of [...pins].reverse()) {
+    if (put.some((q) => q.text === p.text && Math.hypot(q.pin.px - p.px, q.pin.py - p.py) < ROOM * 1.6)) continue;
+    const inward = Math.atan2(-p.py, -p.px);
+    for (const [turn, more] of [[0, 0], [0.6, 0], [-0.6, 0], [1.1, 0], [-1.1, 0], [0, 12], [0.6, 12], [-0.6, 12], [0, 24]]) {
+      const c = Math.cos(inward + turn), s = Math.sin(inward + turn), out = 1 + more + Math.min((p.w + PIN) / 2 / Math.max(Math.abs(c), 1e-6), (LETTERS + PIN) / 2 / Math.max(Math.abs(s), 1e-6));
+      const box = { x: p.px + c * out, y: p.py + s * out, w: p.w, h: LETTERS };
+      if (boxes.some((b) => Math.abs(b.x - box.x) < (b.w + box.w) / 2 && Math.abs(b.y - box.y) < (b.h + box.h) / 2)) continue;
+      boxes.push(box); put.push({ x: box.x, y: box.y, text: p.text, pin: p });
+      break;
+    }
+  }
+  return put.map(({ x, y, text }) => ({ x, y, text }));
 }
 
 export class Minimap {
@@ -214,7 +242,7 @@ export class Minimap {
     const marks = this.marks().map((m) => {
       const dx = (m.x - me.x) / Z.scale, dy = (m.z - me.z) / Z.scale, x = dx * k - dy * s, y = dx * s + dy * k, d = Math.hypot(x, y);
       const to = d > REACH ? REACH / d : 1;
-      return { m, px: x * to, py: y * to, off: d > R };
+      return { m, px: x * to, py: y * to, off: d > R, far: d * Z.scale };
     });
     spread([{ fixed: true, px: 0, py: 0, room: YOURS }, ...marks], REACH);
     for (const { m, px: x, py: y, off } of marks) {
@@ -233,7 +261,18 @@ export class Minimap {
       MARKS[m.kind](c, ink, m);
       c.restore();
     }
+    this.distances(marks, Z);
     this.needle();
+  }
+
+  /** How far off the things pinned to the edge are. */
+  distances(marks, { scale, bar }) {
+    const { c, ink } = this;
+    c.font = `600 11px ${ink.font}`; c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+    const pins = marks.filter((k) => k.off).map((k) => { const text = distance(k.far); return { px: k.px, py: k.py, text, w: c.measureText(text).width + 4 }; });
+    const taken = [{ x: 0, y: R - 20, w: bar / scale + 4, h: 18 }, ...marks.map((k) => ({ x: k.px, y: k.py, w: PIN, h: PIN }))];      // the scale bar, and the marks themselves
+    c.lineWidth = 4; c.strokeStyle = ink.ink; c.fillStyle = ink.paper;
+    for (const { x, y, text } of labels(pins, taken)) { c.strokeText(text, x, y + 4); c.fillText(text, x, y + 4); }
   }
 
   /** You. */
