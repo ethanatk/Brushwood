@@ -9,7 +9,7 @@ import { atmos } from './atmosphere.js';
 import { MOTION_FRAGMENT_PARS, MOTION_OUT, MOTION_WRITE, carried, motion } from './motion.js';
 import { ring } from './ripples.js';
 import { Sleeves } from './sleeves.js';
-import { KINDS, RISE, lengthOf, risesNear } from '../game/fish.js';
+import { FISH, KINDS, RISE, lengthOf, risesNear } from '../game/fish.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const clamp = (x, a = 0, b = 1) => Math.min(Math.max(x, a), b);
@@ -54,7 +54,7 @@ const SWIM_GLSL = /* glsl */ `
   }`;
 
 let asked = null;
-/** The models, loaded once: { geo: { rod, crank, handR, handL, float, cutthroat, dolly, steelhead }, info }. */
+/** The models, loaded once: { geo: { rod, crank, handR, handL, float, cutthroat, dolly, … }, info }. */
 export function fishingModels() {
   return (asked ??= Promise.all([new GLTFLoader().loadAsync('assets/models/fishing.glb'), fetch('assets/models/fishing.json').then((r) => r.json())]).then(([glb, info]) => {
     const geo = {};
@@ -181,7 +181,8 @@ class Tackle {
   wear(look) { for (const s of Object.values(this.sleeves)) s.wear(look); }
 
   /** Every frame.
-   *  s: { state, power, strain, lean, jerk, reeling, off, t, float: { x, y, z, dip }, kind, kg, fish: { x, y, z, vx, vz, jump } | null }
+   *  s: { state, power, strain, lean, jerk, reeling, off, low, t, float: { x, y, z, dip }, kind, kg, fish: { x, y, z, vx, vz, jump } | null }
+   *  low: the line goes down into the sea, and what's on the end of it is out of sight
    *  at: where the eyes are (or, for a friend, what the hand's place is counted from), turned by q; grip: a friend's hand, in the world
    *  level: how high the water is by the float, or -Infinity */
   update(dt, s, at, q, camera, px, { grip = null, level = -Infinity, time = 0 } = {}) {
@@ -251,13 +252,13 @@ class Tackle {
     if (out) this.rope = end.distanceTo(this.tip);
     const big = clamp(fp.distanceTo(camera.position) * 0.46, 1, 16), dip = nose || !out ? 0 : (s.float.dip ?? 0);
     fp = fp.clone(); if (out && !nose && s.state === 'wait') fp.y += (0.012 * Math.sin(time * 2.1) - 0.13 * dip) * big;
-    put(this.float, fp, new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), stand), big);
+    if (s.low && (out || s.fish)) this.float.visible = false; else put(this.float, fp, new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), stand), big);
 
     // the line: up through the rings, and out
     // (a friend's from the tip only: along the rod it would hide it)
     this.thick.value = grip ? base.distanceTo(camera.position) * px * 0.7 : 0;
     const pts = [...(grip ? Array(GUIDES.length + 1).fill(this.tip) : [local(V(0, 0.055, -0.092)), ...GUIDES.map((t) => up(t, 0.004 + 0.034 * (1 - t) ** 1.3))]), this.tip.clone()], last = nose ?? fp, far = last.distanceTo(this.tip);
-    const sag = out && !nose ? far * (s.state === 'cast' ? -0.03 : 0.022 * (1 - clamp(s.strain / 0.12))) : nose && s.fish ? far * 0.03 * (1 - clamp(s.strain / 0.2)) : 0;
+    const sag = s.low ? 0 : out && !nose ? far * (s.state === 'cast' ? -0.03 : 0.022 * (1 - clamp(s.strain / 0.12))) : nose && s.fish ? far * 0.03 * (1 - clamp(s.strain / 0.2)) : 0;
     for (let i = 1; i < POINTS; i++) { const t = i / (POINTS - 1), p = this.tip.clone().lerp(last, t); p.y -= 4 * t * (1 - t) * sag; if (level > -1e8 && t < 1 && s.state === 'wait') p.y = Math.max(p.y, level + 0.01); pts.push(p); }
     this.line.lay(pts.slice(0, this.line.n), camera, px); this.line.mesh.visible = true;
     this.was = s.state;
@@ -275,7 +276,7 @@ class Tackle {
       tail(7 + 9 * Math.min(v, 2.5), 0.05 + 0.03 * Math.min(v, 2));
       if (v > 0.15) { const way = V(f.vx, leap === null ? 0 : 1.7 * Math.cos(Math.PI * leap) * Math.max(v, 1), f.vz).normalize(); this.heading = (this.heading ?? way.clone()).lerp(way, 1 - Math.exp(-dt * 7)).normalize(); }
       const way = this.heading ?? V(0, 0, -1), p = V(f.x, f.y, f.z), nose = p.clone().addScaledVector(way, long * 0.5);
-      this.last = { kind: s.kind, long, p: p.clone(), r: turnTo(way, leap === null ? 0 : 0.9 * Math.sin(leap * 6)) };
+      this.last = { kind: s.kind, long, p: p.clone(), r: turnTo(way, (leap === null ? 0 : 0.9 * Math.sin(leap * 6)) + (FISH[s.kind].flat ? Math.PI / 2 : 0)) };
       this.going = null; this.shown = null;
       return { ...this.last, nose };
     }
@@ -284,8 +285,8 @@ class Tackle {
       const long = lengthOf(s.kind, s.kg) / 100, still = Math.exp(-s.t / 2.2), flop = Math.max(0, Math.sin(time * 1.7) - 0.8) * 3;
       tail(16, 0.02 + 0.09 * Math.max(still, flop));
       const nose = this.tip.clone(), rope = Math.max(0.5, this.tip.y - (at.y + 0.05 + long * 0.25)); nose.y -= rope;
-      // hanging nose up, its side to you, turning a little to and fro
-      const face = Math.atan2(at.x - nose.x, at.z - nose.z) + Math.PI / 2 + 0.35 * Math.sin(time * 0.9) * (0.4 + still), r = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), face).multiply(new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), Math.PI / 2));
+      // hanging nose up, its side to you (a flatfish's upper one), turning a little to and fro
+      const face = Math.atan2(at.x - nose.x, at.z - nose.z) + (FISH[s.kind].flat ? -1 : 1) * (Math.PI / 2) + 0.35 * Math.sin(time * 0.9) * (0.4 + still), r = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), face).multiply(new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), Math.PI / 2));
       const p = nose.clone().setY(nose.y - long * 0.5);
       this.shown ??= { t: 0, from: this.last?.p.clone() ?? p.clone(), r: this.last?.r.clone() ?? r.clone() };
       const k = ease(clamp((this.shown.t += dt) / 0.7)), up = this.shown.from.clone().lerp(p, k); up.y += Math.sin(Math.PI * k) * 0.35;
@@ -300,7 +301,7 @@ class Tackle {
       tail(18, 0.08);
       const p = g.from.clone().lerp(g.to, k); p.y += 4 * k * (1 - k) * 0.4;
       const way = V(g.to.x - g.from.x, (g.to.y - g.from.y) + 1.6 * (1 - 2 * k), g.to.z - g.from.z).normalize();
-      return { ...g.fish, p, r: g.fish.r.clone().slerp(turnTo(way), clamp(k * 2)) };
+      return { ...g.fish, p, r: g.fish.r.clone().slerp(turnTo(way, FISH[g.fish.kind].flat ? Math.PI / 2 : 0), clamp(k * 2)) };
     }
     return null;
   }
@@ -382,15 +383,16 @@ export class FishingView {
     const loaded = r.state === 'swing' || r.state === 'cast';
     o.at = E; o.vx = (o.vx ?? 0) + (clamp(v.vx, -5, 5) - (o.vx ?? 0)) * (1 - Math.exp(-dt * 6)); o.vz = (o.vz ?? 0) + (clamp(v.vz, -5, 5) - (o.vz ?? 0)) * (1 - Math.exp(-dt * 6));
     const flying = r.state === 'cast' && o.t > 0.13, fight = r.state === 'fight', w = r.state === 'wait' || fight ? this.water(E.x, E.z) : null;
-    const s = { state: r.state, t: o.t, power: loaded ? r.hard : 0, strain: loaded ? 0 : r.hard, lean: r.lean, jerk: 0, reeling: r.reeling, off: flying || r.state === 'wait', float: { ...E, dip: r.dip }, kind: r.kind, kg: r.kg, fish: fight ? { ...E, vx: o.vx, vz: o.vz, jump: w && E.y > w.level + 0.05 ? 0.5 : null } : null };
-    const q = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), f.root.rotation.y), eyes = f.root.position.clone().setY(f.root.position.y + (f.fig.info.height ?? 1.8) * 0.93);
-    f.root.updateMatrixWorld(true);
+    const s = { state: r.state, t: o.t, power: loaded ? r.hard : 0, strain: loaded ? 0 : r.hard, lean: r.lean, jerk: 0, reeling: r.reeling, off: flying || r.state === 'wait', float: { ...E, dip: r.dip }, low: !!w?.sea && E.y < w.level - 0.8, kind: r.kind, kg: r.kg, fish: fight ? { ...E, vx: o.vx, vz: o.vz, jump: w && E.y > w.level + 0.05 ? 0.5 : null } : null };
+    const q = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), r.yaw), fig = f.fig.root, sits = fig.parent !== f.root;          // (in a boat, which carries their figure)
+    fig.updateWorldMatrix(true, true);
+    const eyes = fig.getWorldPosition(V()); eyes.y += sits ? 1.18 : (f.fig.info.height ?? 1.8) * 0.93;
     if (r.state !== was) {
       if (was === 'cast' && r.state === 'wait') { this.splash(E.x, E.y, E.z, 0.25); this.onEvent(p.id, 'splash', E.x, E.y, E.z, 0.4); }
       if (r.state === 'cast') this.onEvent(p.id, 'cast', eyes.x, eyes.y, eyes.z, r.hard);
       if (r.state === 'show' && r.kind) { this.splash(E.x, E.y, E.z, 0.6); this.onEvent(p.id, 'landed', E.x, E.y, E.z, 0.7); this.onCatch(p, r.kind, r.kg); }
     }
-    o.tackle.update(dt, s, eyes, q, this.camera, this.px, { grip: f.fig.gripAt(V()), time, level: w?.level ?? -Infinity });
+    o.tackle.update(dt, s, eyes, q, this.camera, this.px, { grip: f.fig.gripAt(V()), time, level: s.low ? -Infinity : w?.level ?? -Infinity });
     if (fight) this.stir(dt, o, s.fish, s.kg, w, p.id);
   }
 

@@ -1,10 +1,12 @@
 // Checks fishing without the game: the cast, the bite and the fight, played over and over by pretend players of different
 // skill; how big the fish run; and that the default island's lakes and rivers have fish in them, and can be fished.
+// Then the sea: off the rocks, off the beaches and from a boat; and the logbook.
 //   node tools/checkFishing.mjs
 import assert from 'node:assert/strict';
-import { Angler, FURTHEST, NEAREST } from '../src/game/angler.js';
+import { Angler, DEEPEST, FURTHEST, NEAREST } from '../src/game/angler.js';
 import { FISH, KINDS, feeding, holding, lengthOf, pick, risesNear, sizeWords, stocked } from '../src/game/fish.js';
 import { ITEMS } from '../src/game/items.js';
+import { Logbook, clock, whereabouts } from '../src/game/logbook.js';
 import { createIsland } from '../src/world/island.js';
 import { SEG } from '../src/world/rivers.js';
 
@@ -106,7 +108,7 @@ for (let k = 0; k < 60000; k++) {
   if (Number.isNaN(w.lake) || w.depth > -0.1 || w.depth < -1.2) continue;                  // dry, at the edge of a lake
   shores++;
   let any = false;
-  for (let a = 0; a < 6.28 && !any; a += 0.35) for (const d of [8, 14, 20]) { const q = holding(isl.sample(x + Math.cos(a) * d, z + Math.sin(a) * d).water); if (pick(q, () => 0.5)) { any = true; break; } }
+  for (let a = 0; a < 6.28 && !any; a += 0.35) for (const d of [8, 14, 20]) { const q = holding(isl.sample(x + Math.cos(a) * d, z + Math.sin(a) * d)); if (pick(q, () => 0.5)) { any = true; break; } }
   if (any) fishy++;
   if (shores <= 150) { noon += risesNear(isl, 12, 12, x, z, 45).length; dusk += risesNear(isl, 18.3, 18.3, x, z, 45).length; }
 }
@@ -116,7 +118,7 @@ assert.deepEqual(risesNear(isl, 18.3, 18.3, 235, 951, 200), risesNear(isl, 18.3,
 
 // ------------------------------------------------------------ and its rivers, from their real banks
 const S = isl.waterPlan.segs, chance = dice(3), STEP = 1 / 30;
-const river = (x, z) => { const s = isl.sample(x, z), w = s.water, { depth, ...more } = holding(w), wet = depth > 0; return { ...more, ground: s.h, depth: Math.max(depth, 0), level: wet ? s.h + depth : -Infinity, fx: wet ? w.fx || 0 : 0, fz: wet ? w.fz || 0 : 0 }; };
+const river = (x, z) => { const s = isl.sample(x, z), w = s.water, { depth, ...more } = holding(s), wet = w.depth > 0; return { ...more, ground: s.h, depth: Math.max(depth, 0), level: wet ? s.h + depth : depth > 0 ? 0 : -Infinity, fx: wet ? w.fx || 0 : 0, fz: wet ? w.fz || 0 : 0 }; };
 /** Somewhere to stand beside a river lo..hi m wide: { x, z, y, px, pz (toward the other bank), ux, uz (downstream), hw }. */
 function bank(lo, hi) {
   for (;;) {
@@ -200,7 +202,100 @@ for (const [size, kind, kg, lo, hi] of [['small trout', 'cutthroat', 0.25, 3, 17
 }
 // steelhead show in the bigger rivers, and nowhere else
 let shows = 0;
-for (let i = 0; i < 40; i++) { const b = bank(30, 60); for (const s of risesNear(isl, 18.3, 18.3, b.x, b.z, 48)) if (s.leaps) { shows++; assert(FISH.steelhead.likes(holding(isl.sample(s.x, s.z).water)) > 0.1); } }
+for (let i = 0; i < 40; i++) { const b = bank(30, 60); for (const s of risesNear(isl, 18.3, 18.3, b.x, b.z, 48)) if (s.leaps) { shows++; assert(FISH.steelhead.likes(holding(isl.sample(s.x, s.z))) > 0.1); } }
 console.log(`\nsteelhead showing within sight of the main river's banks at dusk: ${(shows / 40).toFixed(1)}`);
 assert(shows > 12);
+
+// ------------------------------------------------------------ the sea, let down to the bottom: from the shore, and from a boat
+const coast = [];
+for (let k = 0; k < 1440; k++) {
+  const b = (k / 1440) * 2 * Math.PI, dx = Math.cos(b), dz = Math.sin(b);
+  let edge = 0, land = 0;                                                      // where the island begins, not some rock out in the sea
+  for (let q = 5200; q > 0 && land < 120; q -= 2) { if (isl.height(dx * q, dz * q) < 0.4) land = 0; else { if (!land) edge = q; land += 2; } }
+  for (let q = edge; q > edge - 20; q--) {                                     // somewhere to stand: the shore, or the top of a cliff that's not too high
+    const x = dx * q, z = dz * q, h = isl.height(x, z);
+    if (h < 0.4 || h > 30 || Math.hypot(isl.height(x + 1, z) - h, isl.height(x, z + 1) - h) > 1) continue;
+    coast.push({ x, z, y: h, dx, dz, rocky: isl.sample(dx * edge, dz * edge).cliffy });
+    break;
+  }
+}
+/** A boat out there, turned any way, and someone on its middle bench. */
+const boatAt = (x, z, rot) => ({ x, z, y: 0.3, boat: { x, z, rot, hw: 0.78, hl: 1.95 } });
+const sit = (b, dx, dz, way = 0) => ({ ...stand(b, dx, dz), ...(b.boat ? { hull: b.boat, way } : {}) });
+/** Let a line down off that way, that far. each(a, t, H): what else goes on. */
+function letDown(b, dx, dz, far, seed, secs = 75, each = () => {}) {
+  const H = sit(b, dx, dz), a = new Angler({ water: river, rnd: dice(seed) }), log = [];
+  a.on = (w, x) => log.push([w, x]); a.take(); a.press();
+  for (let t = 0; t < Math.max((far - NEAREST) / (FURTHEST - NEAREST), 0.03) * 1.1; t += STEP) a.update(STEP, H);
+  a.lift();
+  let t = 0;
+  for (; t < secs && ['cast', 'wait'].includes(a.state) && !log.some(([w]) => w === 'take'); t += STEP) { each(a, t, H); a.update(STEP, H); assert([a.float.x, a.float.y, a.float.z, a.line, a.strain].every(Number.isFinite)); }
+  return { a, t, H, bit: log.some(([w]) => w === 'take'), told: log.find(([w]) => w === 'quiet')?.[1], deep: log.find(([w]) => w === 'bottom')?.[1].depth, log };
+}
+console.log('\nthe sea, a good cast out, or straight down from a boat:');
+const sea = {}, rocks = coast.filter((c) => c.rocky > 0.6);
+console.log(`(${coast.length} places to stand round the shore, ${rocks.length} of them rocky, up to ${Math.max(...rocks.map((c) => c.y)).toFixed(0)} m up)`);
+assert(rocks.length > 60);
+const out = (lo, hi, n) => { const got = []; while (got.length < n) { const c = coast[Math.floor(chance() * coast.length)], d = 60 + 500 * chance(), x = c.x + c.dx * d, z = c.z + c.dz * d, s = isl.sample(x, z); if (-s.h > lo && -s.h < hi && s.cliffy < 0.3) got.push({ ...boatAt(x, z, 6.28 * chance()), dx: Math.cos(got.length), dz: Math.sin(got.length) }); } return got; };
+const some = (list, n) => Array.from({ length: n }, () => list[Math.floor(chance() * list.length)]);
+for (const [name, places, far] of [['off the rocks', some(coast.filter((c) => c.rocky > 0.6), 60), 20], ['off the beaches', some(coast.filter((c) => c.rocky < 0.2), 40), 22], ['a boat, 25-55 m', out(25, 55, 60), NEAREST], ['a boat, too deep', out(66, 89, 20), NEAREST]]) {
+  const kinds = Object.fromEntries(KINDS.map((k) => [k, 0])), waits = [], depths = []; let bit = 0, told = 0;
+  places.forEach((b, i) => { const g = letDown(b, b.dx, b.dz, far, 300 + i); if (g.bit) { bit++; waits.push(g.t); kinds[g.a.bite.kind]++; } if (g.told) told++; if (g.deep) depths.push(g.deep); });
+  sea[name] = { bit: bit / places.length, told: told / places.length, kinds };
+  console.log(name.padEnd(18), `${((100 * bit) / places.length).toFixed(0)}% get a bite, after ${waits.length ? mid(waits).toFixed(0) : '-'} s, in ${depths.length ? mid(depths).toFixed(0) : '-'} m; ${((100 * told) / places.length).toFixed(0)}% are told why not;`, KINDS.filter((k) => kinds[k]).map((k) => `${kinds[k]} ${k}`).join(', '));
+}
+assert(sea['off the rocks'].bit > 0.6 && sea['off the rocks'].kinds.rockfish > 15 && sea['off the rocks'].kinds.lingcod > 4, 'the rocks are worth fishing');
+assert(sea['off the beaches'].bit < 0.1 && sea['off the beaches'].told > 0.85, 'off a beach there is nothing, and it says so');
+assert(sea['a boat, 25-55 m'].bit > 0.9 && sea['a boat, 25-55 m'].kinds.halibut > 45, 'halibut, out in the deep');
+assert(sea['a boat, too deep'].bit === 0 && sea['a boat, too deep'].told === 1);
+// it gets to the bottom and is felt in the rod; reeled in it comes up; and nothing bites under way
+{
+  const [b] = out(30, 40, 1), felt = [], g = letDown(b, 1, 0, NEAREST, 5, 75, (a) => { if (a.bite?.phase === 'nip') felt.push(a.strain); });
+  for (let t = 0; t < 0.6; t += STEP) g.a.update(STEP, g.H);
+  assert(g.a.strain > 0.6 && Math.max(...felt) > 0.15 && Math.max(...felt) < 0.6, `felt: ${Math.max(...felt)}, ${g.a.strain}`);
+  const up = letDown(b, 1, 0, NEAREST, 6, 9); assert.equal(up.a.low, 'down'); up.a.press(); let t = 0; for (; t < 30 && up.a.state === 'wait'; t += STEP) up.a.update(STEP, up.H);
+  assert(up.a.state === 'ready' && t < 9, `reeled in from ${up.deep} m in ${t.toFixed(1)} s`);
+  let behind = 0; const tow = letDown(b, 1, 0, NEAREST, 7, 90, (a, t, H) => { if (t < 9) return; H.way = 3; for (const p of [H.tip, H.feet, H.hull]) p.x += 3 * STEP; if (a.low) behind = Math.max(behind, Math.hypot(a.float.x - H.tip.x, a.float.z - H.tip.z)); });       // (and on up the beach in the end)
+  assert(!tow.bit && tow.log.filter(([w]) => w === 'towed').length === 1 && behind > 3 && behind < 6, `towed along ${behind} m behind, with nothing taking it`);
+  // set adrift from the deep to too deep: the line reaches as far as it does
+  const [far] = out(70, 88, 1), l = letDown(far, 0, 1, NEAREST, 8, 25); assert(Math.abs(l.a.float.y + DEEPEST) < 0.01);
+}
+console.log('\na fight in the sea (landed, usual s, longest):');
+for (const [size, kind, kg, places] of [['usual rockfish', 'rockfish', 1.1, coast.filter((c) => c.rocky > 0.6)], ['usual lingcod', 'lingcod', 5.5, coast.filter((c) => c.rocky > 0.6)], ['usual halibut', 'halibut', 12, out(28, 50, 24)], ['huge halibut', 'halibut', 45, out(28, 50, 24)]]) {
+  const row = {};
+  for (const [who, play] of Object.entries(EASY)) {
+    const ts = [], why = {}; let n = 0;
+    for (let i = 0; n < 24 && i < 200; i++) {
+      const b = places[i % places.length], a = new Angler({ water: river, rnd: dice(1900 + i) }), m = { step: STEP };
+      let H = sit(b, b.dx, b.dz), lost = 'never ends';
+      a.on = (w, x) => { if (w === 'lost') lost = x.why; }; a.take(); a.press();
+      for (let t = 0; t < (b.boat ? 0.03 : 0.9); t += STEP) a.update(STEP, H);
+      a.lift(); for (let t = 0; t < 18 && a.low !== 'down'; t += STEP) a.update(STEP, H);
+      if (a.low !== 'down' || a.water(a.float.x, a.float.z).depth < 6) continue;
+      n++; a.bite = { kind, kg, phase: 'take', left: 1 }; a.press();
+      let t = 0;
+      for (; t < 240 && a.state === 'fight'; t += STEP) {
+        const q = a.fish; assert([q.x, q.y, q.z, q.down, a.strain].every(Number.isFinite)); H = sit(b, q.x - b.x, q.z - b.z); a.update(STEP, H, play(a, m));
+        if (a.fish && b.boat && a.fish.down < 0.6) { const h = b.boat, s = Math.sin(h.rot), c = Math.cos(h.rot), dx = a.fish.x - h.x, dz = a.fish.z - h.z; assert(Math.abs(c * dx - s * dz) > h.hw - 0.15 || Math.abs(s * dx + c * dz) > h.hl - 0.15, 'not up through the boat'); }
+      }
+      if (a.state === 'show') { ts.push(t); assert(Math.hypot(a.caught.x - b.x, a.caught.z - b.z) < 5, 'landed beside you'); } else why[lost] = (why[lost] ?? 0) + 1;
+    }
+    row[who] = { p: ts.length / n, t: ts.length ? mid(ts) : NaN };
+    console.log(size.padEnd(16), who.padEnd(22), `${((100 * ts.length) / n).toFixed(0).padStart(3)}% ${ts.length ? `${mid(ts).toFixed(0)}s, ${Math.max(...ts).toFixed(0)}s` : ''}`, JSON.stringify(why));
+  }
+  assert(row['eases off'].p > (kg > 30 ? 0.4 : 0.85) && row['and leans'].p > 0.9 && row['watches only the rod'].p > 0.8, size);
+  if (kg > 10) assert(row['only holds the button'].p < 0.35 && row['and leans'].t < 100);
+}
+
+// ------------------------------------------------------------ the logbook
+{
+  let day = 2; const log = new Logbook({ now: () => ({ seed: 1701, day, hour: 18.25, friends: ['Ada'] }) }), rocks = { ...river(...(() => { const c = coast.find((q) => q.rocky > 0.6); return [c.x + c.dx * 15, c.z + c.dz * 15]; })()), x: 10.4, z: -3.6 };
+  assert.equal(log.add('lingcod', 5, rocks, false), 'first'); day = 3; assert.equal(log.add('lingcod', 4, rocks, true), null); assert.equal(log.add('lingcod', 6, rocks, true), 'best');
+  assert.deepEqual(log.get('lingcod'), { n: 3, best: { kg: 6, x: 10, z: -4, place: 'At sea, from the boat', seed: 1701, day: 3, hour: 18.25, friends: ['Ada'] } });
+  const kept = JSON.parse(JSON.stringify(log.save())), other = new Logbook({ now: () => ({}) }); other.load(kept); assert.deepEqual(other.save(), log.save());
+  other.load({ fish: { lingcod: { n: 'x' }, trout: kept.fish.lingcod, halibut: { n: 1, best: { kg: 1e9, x: 0, z: 0, place: 'x', seed: 1, day: 0, hour: 1, friends: [7] } } } });
+  assert(other.found === 1 && other.get('halibut').best.kg === 70 && !other.get('halibut').best.friends.length); other.load(null); assert.equal(other.found, 0);
+  assert.deepEqual([clock(18.25), clock(0), clock(12.5), clock(23.999)], ['6:15 PM', '12:00 AM', '12:30 PM', '11:59 PM']);
+  assert.equal(whereabouts(rocks, false), 'Off the rocks');
+}
 console.log('PASS');

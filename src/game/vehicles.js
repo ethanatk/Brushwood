@@ -7,11 +7,12 @@
 //
 //   asks     { t: 'bring', kind, x, z, rot }     yours of that kind, to stand here
 //            { t: 'on', id, x, z }               from where the player stands: the driver's seat if it's free, else a free one
-//            { t: 'helm', id }                   from a bench to the empty helm
+//            { t: 'helm', id }                   from a bench to the helm: empty, or its driver fishing, who gets the bench
 //            { t: 'off', id, x, z, rot }         leaving it: here, if driving it
 //   events   { t: 'here', v }                    { id, kind, x, z, rot, owner, name, by, crew }: it has come, or moved
 //            { t: 'on', id, by, seat }           seat 0 is the driver's; 1, 2 the boat's benches
-//            { t: 'helm', id, by }  { t: 'off', id, x, z, rot, by }  { t: 'gone', id }
+//            { t: 'helm', id, by, was, seat }    was: who had it, if anyone, now in that seat
+//            { t: 'off', id, x, z, rot, by }  { t: 'gone', id }
 //            { t: 'no', why }                    to the one who asked
 //
 // by is whoever is driving it, or null; crew, those sitting in it (a boat's benches), each an id or null.
@@ -39,6 +40,7 @@ export class Vehicles {
     this.onChange = () => {};           // one came, went, or was got on or off
     this.onEvent = () => {};            // (event, vehicle) once applied
     this.onNo = () => {};               // (why)
+    this.idle = () => false;            // (id): has whoever is driving put the helm down to fish? (main.js)
   }
 
   /** Yours of a kind. */
@@ -122,7 +124,7 @@ export class Vehicles {
       if (Math.hypot(m.x - a.x, m.z - a.z) > REACH[a.kind]) return;
       this.net.event({ t: 'on', id: a.id, by: from, seat: a.by ? a.crew.indexOf(null) + 1 : 0 });
     } else if (m.t === 'helm') {
-      if (!a.by && a.crew.includes(from)) this.net.event({ t: 'helm', id: a.id, by: from });
+      if (a.crew.includes(from) && (!a.by || this.idle(a.by))) this.net.event({ t: 'helm', id: a.id, by: from, was: a.by, seat: a.crew.indexOf(from) + 1 });
     } else if (m.t === 'off') {
       if (a.by === from && sound && Number.isFinite(m.rot)) this.net.event({ t: 'off', id: a.id, x: m.x, z: m.z, rot: m.rot, by: from });
       else if (a.crew.includes(from)) this.net.event({ t: 'off', id: a.id, by: from });
@@ -153,7 +155,7 @@ export class Vehicles {
     const a = this.all.get(e.t === 'here' ? e.v.id : e.id);
     if (!a) return;
     if (e.t === 'on') { if (e.seat) a.crew[e.seat - 1] = e.by; else a.by = e.by; }
-    else if (e.t === 'helm') { a.crew = a.crew.map((c) => (c === e.by ? null : c)); a.by = e.by; }
+    else if (e.t === 'helm') { a.crew = a.crew.map((c) => (c === e.by ? e.was ?? null : c)); a.by = e.by; }
     else if (e.t === 'off') {
       if (a.by === e.by) { a.by = null; a.x = e.x; a.z = e.z; a.rot = e.rot; } else a.crew = a.crew.map((c) => (c === e.by ? null : c));
     } else if (e.t === 'gone') this.all.delete(a.id);

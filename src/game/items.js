@@ -13,6 +13,9 @@ export const ITEMS = {
   cutthroat: { name: 'Cutthroat trout', plural: 'Cutthroat trout', stack: 4, fish: true, looks: 1, about: 'Named for the red slash under its jaw. Keeps to the edges of the lakes, and to small streams.' },
   dolly: { name: 'Dolly Varden', plural: 'Dolly Varden', proper: true, stack: 4, fish: true, looks: 1, about: 'A char with pale spots, from the deeper water. Some grow very big.' },
   steelhead: { name: 'Steelhead', plural: 'Steelhead', stack: 2, fish: true, looks: 1, about: 'A rainbow trout that went to sea and came home. Only in the bigger rivers.' },
+  rockfish: { name: 'Copper rockfish', plural: 'Copper rockfish', stack: 4, fish: true, looks: 1, about: 'All spines and copper. Lives among the rocks where the coast drops into the sea.' },
+  lingcod: { name: 'Lingcod', plural: 'Lingcod', stack: 2, fish: true, looks: 1, about: 'Mostly mouth. Lies in wait in the deeper rocks, for rockfish.' },
+  halibut: { name: 'Halibut', plural: 'Halibut', stack: 1, fish: true, looks: 1, about: 'A flatfish from the floor of the deep sea, with both eyes on its upper side. Supper for everyone.' },
 };
 
 export const isItem = (id) => typeof id === 'string' && Object.hasOwn(ITEMS, id);

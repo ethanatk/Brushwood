@@ -16,7 +16,7 @@ const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t *
 const HOLD = 0.70;              // m up the stick the middle of the fish is (blender/cooking.py)
 const FAR = 110;                // m
 const MOST = 32;                // of each fish, drawn at once
-const KINDS = ['cutthroat', 'dolly', 'steelhead'];
+const KINDS = ['cutthroat', 'dolly', 'steelhead', 'rockfish', 'lingcod', 'halibut'], WHITE = ['rockfish', 'lingcod', 'halibut'];      // (white: their flesh)
 
 const HIDE = /* glsl */ `
   float what = floor(uv.x / 8.0 + 0.001), helping = floor(uv.x - what * 8.0 + 0.5);
@@ -144,6 +144,9 @@ export class CookingView {
 
   wear(look) { this.sleeves?.wear(look); }
 
+  /** A helping of that fish: pink, or white. */
+  flesh(food, item) { if (WHITE.includes(item)) food.mesh.material.color.setRGB(1.12, 1.45, 1.8); else food.mesh.material.color.setRGB(1, 1, 1); }
+
   // ------------------------------------------------------------ on the sticks
   /** The foot of a fish's stick, and which way it leans: { x, y, z, up }. */
   stand(c) {
@@ -164,7 +167,7 @@ export class CookingView {
     const fig = this.avatars.figures.get(by)?.fig;
     if (!fig) return;
     const food = (fig.helping ??= this.helping());
-    food.cook.value.set(1, blackened(c.done), 0, 0);
+    food.cook.value.set(1, blackened(c.done), 0, 0); this.flesh(food, c.item);
     fig.eat(food, EAT, (t) => { food.cook.value.z = bitten(t); });
   }
 
@@ -230,6 +233,7 @@ export class CookingView {
     if (!hand) return;
     for (const m of [hand, food.mesh]) m.userData.was.copy(m.matrixWorld);
     if (!meal || controls.mode === 'fly' || controls.climbing || controls.swimming) { hand.visible = food.mesh.visible = false; return; }
+    this.flesh(food, meal.item);
     const { t } = meal, up = raised(t), here = smooth(0, 0.4, t) * (1 - smooth(EAT - 0.45, EAT, t)), chew = t > BITES[0] + 0.25 ? 0.004 * Math.sin(time * 10.5) * (1 - up) : 0;
     const at = POSE.away[0].clone().lerp(POSE.low[0], here).lerp(POSE.mouth[0], up * here), y = POSE.away[1].clone().lerp(POSE.low[1], here).lerp(POSE.mouth[1], up * here).normalize();
     at.y += chew + 0.006 * Math.sin(time * 1.9);

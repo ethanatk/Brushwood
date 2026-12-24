@@ -25,9 +25,9 @@ const beam = (l) => (Array.isArray(l) && l.length === 2 && l.every(Number.isFini
  *  is, and how the rod is held. Null if it's away, or makes no sense. */
 export const RODS = ['ready', 'swing', 'cast', 'wait', 'fight', 'show'];
 function tackle(r) {
-  if (!Array.isArray(r) || r.length !== 10 || !r.every(Number.isFinite) || !RODS[r[0]]) return null;
-  const [state, x, y, z, hard, lean, dip, reeling, kind, kg] = r, k = (v, a, b) => Math.min(Math.max(v, a), b);
-  return { state: RODS[state], x, y, z, hard: k(hard, 0, 1.5), lean: k(lean, -1, 1), dip: k(dip, 0, 1), reeling: reeling > 0, kind: KINDS[kind] ?? null, kg: k(kg, 0, 100), sent: r };
+  if (!Array.isArray(r) || r.length !== 11 || !r.every(Number.isFinite) || !RODS[r[0]]) return null;
+  const [state, x, y, z, hard, lean, dip, reeling, kind, kg, yaw] = r, k = (v, a, b) => Math.min(Math.max(v, a), b);
+  return { state: RODS[state], x, y, z, hard: k(hard, 0, 1.5), lean: k(lean, -1, 1), dip: k(dip, 0, 1), reeling: reeling > 0, kind: KINDS[kind] ?? null, kg: k(kg, 0, 100), yaw, sent: r };
 }
 const LINED = ['cast', 'wait', 'fight'];
 /** Between two of those, k of the way. */
@@ -36,6 +36,7 @@ function between(a, b, k) {
   const o = { ...b }, both = LINED.includes(a.state) && LINED.includes(b.state) && Math.hypot(a.x - b.x, a.z - b.z) < 8;
   if (both) for (const n of ['x', 'y', 'z']) o[n] = a[n] + (b[n] - a[n]) * k;
   if (a.state === b.state) for (const n of ['hard', 'lean', 'dip']) o[n] = a[n] + (b[n] - a[n]) * k;
+  o.yaw = turned(a.yaw, b.yaw, k);
   return o;
 }
 /** From angle a, k of the way to b, turning the short way round. */

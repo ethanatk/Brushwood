@@ -108,7 +108,7 @@ export class Interact {
     if (this.tent.placing && this.fire.placing) this.fire.stop();
     if (this.ride.placing && (this.tent.placing || this.fire.placing)) this.ride.stop();      // (begun after it)
     if (this.ride.on) { this.tent.stop(); if (this.fire.placing) this.fire.stop(); }
-    if (this.ui.busy || this.tent.placing || this.tent.inside || this.ride.on) {
+    if (this.ui.busy || this.tent.placing || this.tent.inside || (this.ride.on && !this.rod.busy)) {        // (fishing from the boat: below)
       this.target = this.ride.target = this.fire.target = this.axe.target = this.tent.target = null;
       this.view.light(null);
       if (!this.ui.busy) { if (this.ride.on) this.sayRide(); else this.sayTent(); }

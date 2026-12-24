@@ -25,9 +25,11 @@ Ethan agreed to this order on 22DEC2026. Steps 3 and 5 can trade places to get o
   Built 22DEC2026; not yet judged by Ethan, by hand or by ear.
 - [x] **3. The river overhaul**, with fishing in mind (below). Built 22-23DEC2026 (`RIVERS.md`); not yet judged by Ethan.
 - [x] **4. River fishing**, with steelhead as the prize. Built 23DEC2026; not yet judged by Ethan, by hand or by ear.
-- [ ] **5. The sea, the boat and a logbook.** Rockfish and lingcod from the rocks, halibut in deep water that needs
-  the boat; two fish from the benches while a third drives. The logbook keeps your best of each fish and where you
-  caught it.
+- [x] **5. The sea, the boat and a logbook.** Rockfish and lingcod from the rocks, halibut in deep water that needs
+  the boat; anyone aboard can fish, and the driver can stop driving to do it (Ethan asked for that). The logbook keeps your
+  best of each fish and where you caught it. Built 23DEC2026; not yet judged by Ethan, by hand or by ear.
+
+That was the last step agreed. Nothing further is planned yet.
 
 The fight is the riskiest part, because only playing it shows whether it feels right. If it breaks the calm, shorten
 it or drop it and keep the rest.
@@ -53,8 +55,8 @@ They suit the island's date, March 28 at 57°N in Southeast Alaska.
 | Cutthroat trout | Lakes, along the edges; streams and rivers, small ones in small streams | 1, 4 |
 | Dolly Varden | Lakes, deeper water; pools of the bigger rivers | 1, 4 |
 | Steelhead | Pools and steady water of the biggest rivers | 4 |
-| Rockfish | Sea, off the rocks | 5 |
-| Lingcod | Sea, off the rocks, deeper | 5 |
+| Copper rockfish | Sea, from rocks and cliffs | 5 |
+| Lingcod | The same, deeper | 5 |
 | Halibut | Deep sea, from the boat | 5 |
 
 ## How step 1 plays
@@ -117,17 +119,56 @@ A usual steelhead takes 25 to 40 s to land and a huge one 40 to 60 s, sometimes 
 button always snaps the line. A huge one is about even odds for someone slow to ease off who never leans.
 Lake fights came out the same as before.
 
+## How step 5 plays
+
+**The sea.** The same rod, keys and fight, but the line sinks to the bottom and there is no float to watch.
+
+- A line on screen says how deep it is once it's down. A nibble nods the tip of the rod; a take hauls it right over, and you
+  can hear and feel both. Click then.
+- The fish runs downward, and is brought up along the line. Reeling with nothing on brings the lead up; let go and it sinks again.
+- There are 200 feet (60 m) of line. Deeper than that nothing bites, and the game says so. Off a beach there is only sand, and it says that too.
+- Rockfish and lingcod want rocky coast that drops away steeply. About 7% of the shore a hiker can walk to is like that,
+  mostly the tops of cliffs up to 100 feet; it all works from up there. The south coast has rocks down at the water, around
+  x 1450, z 3000 and x -1100, z 2700. By boat, any cliff or sea stack will do.
+- Halibut (9 to 150 lb, usually 26) want 65 feet or more over open ground: the darkest water on the map.
+
+**The boat.** **C** takes out the rod in any seat.
+
+- At the helm the motor stops and the boat glides to rest, then drifts. **W** or **S** puts the rod away and drives on. With
+  the line out you have to reel in first. The key must be pressed afresh, so holding W while you press C is fine.
+- While the driver fishes, someone on a bench can take the helm with **Space**. They change places, and the line stays out.
+- Nothing bites while the boat is moving faster than a slow walk, and you can't cast above about 5 mph.
+- The lead swings in under the boat, and the rod points where you look, so it doesn't leave your view as the boat turns.
+- A fish near the surface comes round the hull, not through it. Friends see you turned in your seat toward your line.
+
+**The logbook** is **L**. Each of the six fish has a page: a silhouette and a hint until you catch one, then your biggest, how many,
+where, when, who was near, and a small chart. Fish you let go count. It has its own save (`camping.log`), goes with
+you into friends' games, and is kept when you start your camp over.
+
+What `tools/checkFishing.mjs` gets on the default island:
+
+| | Get a bite | After | What bites there |
+|---|---|---|---|
+| Rocks and cliffs | 98% | 26 s | rockfish, about 1 in 5 lingcod |
+| Beaches | 3% (at a river's mouth) | | |
+| A boat, in 80-180 feet | 100% | 30 s | halibut |
+
+A usual rockfish takes about 15 s to land, a lingcod 20 to 25 s, a usual halibut 25 to 35 s and a 100 lb one 40 to 55 s. Only holding
+the button lands rockfish, but always loses the other two.
+
 ## Where it is
 
 | File | What |
 |---|---|
 | `src/game/fish.js` | The fish: where each lives, sizes, when they feed, where they rise. New fish start here |
 | `src/game/angler.js` | The rules: cast, bite, strike, fight. The tuning numbers are at the top |
+| `src/game/logbook.js`, `src/ui/logView.js` | The logbook: what it keeps, and how it looks |
+| `src/game/boatHands.js` | Fishing at the helm (`fishing()`), and who may take the helm (`spare`) |
 | `src/game/fishingHands.js` | Keys, messages, the pack, and what friends are sent (`tell`, read by `tackle()` in `net.js`) |
 | `src/render/fishingView.js` | Rod, line, float, fish, rises, for you and for friends |
 | `src/render/sleeves.js` | Your arms on something held, shared with the axe |
 | `src/sound/tackle.js` | The sounds; the reel, line and float are made in `synth.js` |
-| `blender/fishing.py` | Rod, reel, hands, float, the fish and their icons. The hikers' stance is `fish` in `hiker_moves.py` |
+| `blender/fishing.py` | Rod, reel, hands, float, the fish and their icons. The hikers' stances are `fish` and `benchfish` in `hiker_moves.py` |
 | `tools/checkFishing.mjs` | Plays it thousands of times. Run it after changing any number |
 | `src/game/cooking.js` | The rules of cooking and sharing. The tuning numbers are at the top |
 | `src/game/cookHands.js` | What E does with a fish at a fire, prompts and messages, eating, the lift |
@@ -140,9 +181,13 @@ Lake fights came out the same as before.
 
 - C for the rod, and standing still while the line is out.
 - The float grows with distance and its tip glows faintly, or it couldn't be seen at 20 m in the Painted look, or at night.
-- Weights in pounds and inches. Four fish to a slot; a fish in the pack or on the ground doesn't keep its weight.
+- Weights in pounds and inches. Four fish to a slot; a fish in the pack or on the ground doesn't keep its weight (each kind lies there at its usual length).
 - Friends get a message when you land one. Nothing says so if you only lose one.
-- No fishing from the boat, nor while swimming. In the sea you can cast, and are told to try a lake or a river.
+- No fishing while swimming, or from the ATV.
+- The sea: a line to the bottom with no float, 200 feet of it, and nothing off the beaches.
+- The boat: the motor stops while its driver fishes, W puts the rod away, and a friend may take the helm from a driver who is fishing.
+- The logbook keeps only your biggest of each fish, not every catch. L opens it.
+- Lingcod stack two to a slot and halibut one, and even a halibut makes four helpings.
 - Rivers: you can't walk with a fish on, so you can't follow one downstream.
 - Steelhead stack two to a slot, and still make four helpings.
 - A leaping steelhead is drawn larger the further off it is, and turns its side to you, or it couldn't be seen.

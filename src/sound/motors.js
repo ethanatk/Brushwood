@@ -106,9 +106,10 @@ export class Motors {
     Object.assign(q, { x: d.x, z: d.z, d: far, pan: mine ? 0 : e.pan, ear: e.cut });
     const shift = 343 / (343 - q.closing), flying = kind === 'atv' && d.y - d.on.y > 0.12, afloat = kind === 'atv' && d.on.depth > 0.4;
 
-    // the engine: started as someone takes the bars or the tiller, stopped as they leave
-    if (!!a.by !== q.on) {
-      q.on = !!a.by;
+    // the engine: started as someone takes the bars or the tiller, stopped as they leave, or stop to fish
+    const driven = !!a.by && !this.vehicles.idle(a.by);      // (at the helm with a fishing rod: the motor is off)
+    if (driven !== q.on) {
+      q.on = driven;
       if (q.on) { this.doings.at('starter', kind === 'boat' ? 'cord' : 'starter', d.x, d.y + 0.5, d.z, { size: 3, vary: 0.04 }); q.wait = kind === 'boat' ? 0.4 : 0.48; q.hz = FIRES[kind][0] * 1.9; }      // it catches with a flare
     }
     q.wait = Math.max(q.wait - dt, 0);

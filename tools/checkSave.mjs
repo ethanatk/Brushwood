@@ -12,6 +12,7 @@ import { Felling } from '../src/game/felling.js';
 import { STEPS, Tents, isUp } from '../src/game/tents.js';
 import { Vehicles } from '../src/game/vehicles.js';
 import { Pack } from '../src/game/pack.js';
+import { Logbook } from '../src/game/logbook.js';
 import { Save } from '../src/game/save.js';
 import { ashore, nearest, said as saying, standing } from '../src/game/ashore.js';
 import { SEG } from '../src/world/rivers.js';

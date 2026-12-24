@@ -25,9 +25,10 @@ const LOOK = {
 
 export class BoatView {
   /** driverNow(id): { x, y, z, yaw } where a friend at a helm is drawn just now, or null; color(id): a player's. mine(): what
-   *  you're driving, { boat, float }, or null. seat(id): a friend's figure, to sit in one (avatars.js). me(): your id. */
-  constructor(scene, vehicles, island, shadowed, { driverNow, color, mine, seat = () => null, me }) {
-    Object.assign(this, { scene, vehicles, island, shadowed, driverNow, color, mine, seat, me });
+   *  you're driving, { boat, float }, or null. seat(id): a friend's figure, to sit in one (avatars.js). me(): your id.
+   *  turn(id): which way a friend fishing from one faces, or null: they turn on their bench. */
+  constructor(scene, vehicles, island, shadowed, { driverNow, color, mine, seat = () => null, turn = () => null, me }) {
+    Object.assign(this, { scene, vehicles, island, shadowed, driverNow, color, mine, seat, turn, me });
     this.rigs = new Map();              // boat id → rig
     this.lit = 0;                       // 0 by day .. 1 with the lights on
     this.m = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.e = new THREE.Euler(0, 0, 0, 'YXZ'); this.one = new THREE.Vector3(1, 1, 1); this.p = new THREE.Vector3();
@@ -107,7 +108,7 @@ export class BoatView {
     const was = r.d && r.last ? r.d : { y: on.y, pitch: on.pitch, roll: on.roll }, k = dt > 0 ? 1 - Math.exp(-dt * 3) : 1;
     const go = a.by ? smooth(0.3, 1.5, u) : 0;
     r.steer += ((a.by && u > 0.5 ? clamp((r.turning * 6.5) / r.speed, -1, 1) : 0) - r.steer) * (1 - Math.exp(-dt * 5));
-    r.spin += (a.by ? 6 + 160 * go : 0) * dt;
+    r.spin += (a.by && !this.vehicles.idle(a.by) ? 6 + 160 * go : 0) * dt;
     r.last = { x, z, yaw };
     return (r.d = {
       x, z, yaw, y: was.y + (on.y - 0.02 * Math.max(aboard - 1, 0) - was.y) * k,
@@ -143,7 +144,11 @@ export class BoatView {
         const fig = this.seat(id);
         if (!fig) continue;
         if (fig.parent !== r.root) r.root.add(fig);
-        fig.position.copy(this.seats[k]); fig.rotation.set(0, 0, 0);
+        // (at the helm, not so far round as to have their legs in the motor)
+        const t = this.turn(id), most = k ? Math.PI : 1.9, to = t === null ? 0 : clamp(Math.atan2(Math.sin(t - d.yaw), Math.cos(t - d.yaw)), -most, most);
+        const was = r.figs.has(id) ? r.turned?.get(id) ?? 0 : 0, by = k ? Math.atan2(Math.sin(to - was), Math.cos(to - was)) : to - was, now = was + by * (1 - Math.exp(-dt * 6));
+        (r.turned ??= new Map()).set(id, now);
+        fig.position.copy(this.seats[k]); fig.rotation.set(0, now, 0);
         r.figs.set(id, fig);
       }
       for (const m of r.of.paint) m.color.set(this.color(a.owner));

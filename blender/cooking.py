@@ -4,7 +4,7 @@
     blender -b --factory-startup -P blender/cooking.py -- preview       pictures only, in $COOKING_PREVIEW
 
 Writes assets/models/cooking.glb
-  cutthroat, dolly, steelhead   the stick, its foot going into the ground at the origin, +Y up along it (three.js axes), the fire toward -Z;
+  each fish          the stick, its foot going into the ground at the origin, +Y up along it (three.js axes), the fire toward -Z;
                      on it the fish of blender/fishing.py, nose up, its middle HOLD m along
   piece              a helping, in the fist at the origin, sticking up out of it (+Y)
   handE              the hand that holds it, and its sleeve
@@ -31,11 +31,11 @@ from trees import MB, ortho_camera, render_to  # noqa: E402
 TAU = math.tau
 WOOD, SKIN, FLESH, BONE = 0, 1, 2, 3
 HOLD = 0.70                            # m up the stick that the middle of the fish is
-SIZE = {"cutthroat": 0.46, "dolly": 0.49, "steelhead": 0.57}      # m long
+SIZE = {"cutthroat": 0.46, "dolly": 0.49, "steelhead": 0.57, "rockfish": 0.42, "lingcod": 0.57, "halibut": 0.52}      # m long
 ROWS, SIDES = 84, 36
 CUTS = (0.205, 0.37, 0.53, 0.69, 0.86)         # along it, nose to tail: the head, four helpings, the tail
 SCORES = (0.30, 0.45, 0.61)
-MEAT = {"cutthroat": (0.74, 0.36, 0.20), "dolly": (0.78, 0.47, 0.30), "steelhead": (0.80, 0.33, 0.17)}
+MEAT = {"cutthroat": (0.74, 0.36, 0.20), "dolly": (0.78, 0.47, 0.30), "steelhead": (0.80, 0.33, 0.17), "rockfish": (0.82, 0.74, 0.60), "lingcod": (0.74, 0.76, 0.66), "halibut": (0.84, 0.79, 0.68)}      # (the sea's are white fish)
 lerp, clamp, smooth, mix = F.lerp, F.clamp, F.smooth, F.mix
 
 
@@ -101,9 +101,10 @@ def supper(kind, mat):
             p = P[row * SIDES + k]
             p.y += 0.0085 * clamp(1.8 * noise.noise(Vector((p.x * 42, p.z * 42, row * 1.7))), -1, 1)
     part = lambda row: 0 if row < cuts[0] or row >= cuts[4] else 1 + max(k for k in range(4) if cuts[k] <= row)  # noqa: E731
-    # onto the stick: nose up it, one flank to the fire
-    put = lambda p: Vector((p.z, p.x, p.y)) * S + Vector((0, 0, HOLD))  # noqa: E731
-    way = lambda n: Vector((n.z, n.x, n.y))  # noqa: E731
+    # onto the stick: nose up it, one flank to the fire (a halibut's white one)
+    q = -1 if kind == "halibut" else 1
+    put = lambda p: Vector((p.z * q, p.x * q, p.y)) * S + Vector((0, 0, HOLD))  # noqa: E731
+    way = lambda n: Vector((n.z * q, n.x * q, n.y))  # noqa: E731
 
     # fins, eyes: each goes whole with the helping its middle is in
     home = {}
@@ -135,7 +136,7 @@ def supper(kind, mat):
             soon = clamp(0.5 + 0.55 * noise.noise(p * 11) + 0.35 * noise.noise(p * 34))
             up = 0.0
             if v < body:
-                hi, lo, _ = F.girth(clamp(t))
+                hi, lo, _ = F.girth(clamp(t), kind)
                 up = p.z / (hi if p.z > 0 else lo)
                 soon = clamp(soon + 0.20 * abs(up) ** 3 + 0.25 * smooth(0.8, 1.0, t) - 0.10)
             else:
@@ -194,7 +195,7 @@ def supper(kind, mat):
     rnd = random.Random(5)
     for i in range(13):
         t = lerp(0.215, 0.60, i / 12)
-        hi, lo, w = F.girth(t)
+        hi, lo, w = F.girth(t, kind)
         for s in (1, -1):
             pts = []
             for k in range(6):
@@ -203,7 +204,7 @@ def supper(kind, mat):
             limb(pts, [S * lerp(0.0048, 0.0022, k / 5) for k in range(6)], 4)
     for i in range(22):
         t = lerp(0.21, 0.86, i / 21)
-        hi, lo, _ = F.girth(t)
+        hi, lo, _ = F.girth(t, kind)
         a = Vector((0, y(t), back * (1 - smooth(0.7, 0.95, t))))
         limb([a, Vector((0, y(t + 0.035), hi * 0.80))], [S * 0.0042, S * 0.0018], 4)
         if t > 0.60:
@@ -316,11 +317,13 @@ def without(ob, helpings):
 def preview(made, folder):
     C.cycles(24)
     obs = [made["cutthroat"], without(made["cutthroat"], (1, 2)), without(made["cutthroat"], (1, 2, 3, 4)), made["dolly"], without(made["dolly"], (1,))]
+    if os.environ.get("COOKING_SEA"):
+        obs = [made["rockfish"], made["lingcod"], without(made["lingcod"], (1, 2)), made["halibut"], without(made["halibut"], (2,))]
     F.lit(list(made.values()) + obs)
     for k, o in enumerate(obs):
         o.location.x = 0.27 * (k - 2)
-    for o in (made["handE"], made["piece"]):
-        o.hide_render = True
+    for o in made.values():
+        o.hide_render = o not in obs
     ortho_camera((0, -6, 0.45), (math.pi / 2, 0, 0), 1.45, 1300, 1050)
     render_to(os.path.join(folder, "supper.png"))
     for o in obs:

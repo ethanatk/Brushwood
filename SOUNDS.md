@@ -184,7 +184,7 @@ Parked until each feature exists, since its design will change what it needs.
 |---|---|---|---|
 | [~] | LAT-01 | Felling dead trees | Axe swing; axe biting into dry wood; chips falling; trunk cracking; the tree creaking, rushing down and crashing; breaking into logs; bumping into a solid trunk |
 | [~] | LAT-02 | Tent | Canvas unfolding; poles clicking together; stakes hammered in; door zipper; canvas flapping in wind; rain on canvas from inside; getting into a sleeping bag; packing up |
-| [x] | LAT-03 | Fishing | Cast; bobber landing; bite; reeling in; line under strain; line snapping; fish splashing; landing the catch |
+| [x] | LAT-03 | Fishing | Cast; bobber landing; bite; reeling in; line under strain; line snapping; fish splashing; landing the catch; in the sea, a tap on the rod for a nibble and a pull for a bite |
 | [x] | LAT-04 | Cooking | Stick pushed into the ground; fish frying; fat spitting in the fire; a bite; chewing |
 
 ### Wildlife
@@ -244,7 +244,7 @@ priorities count only within this group. Wildlife should go quiet in heavy rain 
   soft swirls, not a loop. LAT-01 still lacks the swing of the axe and the creak before the fall; LAT-02 lacks canvas
   flapping in the wind and a zipper.
 - **Engines:** [motors.js](src/sound/motors.js) decides how fast each fires and how hard it works, and blends its loops.
-  A friend's throttle isn't sent, so it's worked out from how their speed changes. `node tools/checkMotors.mjs` drives
+  The boat's motor is off while its driver fishes, and is pulled to life again after. A friend's throttle isn't sent, so it's worked out from how their speed changes. `node tools/checkMotors.mjs` drives
   both and checks this. [strangers.js](src/sound/strangers.js) has Bigfoot and the saucer.
 - **Fishing:** [tackle.js](src/sound/tackle.js). The reel, the line under strain, the float and the line snapping are made in
   code; the splashes are the swimming recordings, played faster. AMB-12 uses those too, where fish rise in lakes and steelhead leap in rivers (`fish.js`).

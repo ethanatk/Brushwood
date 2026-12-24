@@ -8,7 +8,9 @@ Writes
                                 crank       the reel's handle, turning about X through its origin (at CRANK on the rod)
                                 handR       a fist round the grip, and its sleeve; handL: the same, on the crank's knob
                                 float       standing in the water, the waterline at the origin
-                                cutthroat, dolly, steelhead   a fish 1 m long, its nose toward +Y, its middle at the origin
+                                cutthroat, dolly, steelhead, rockfish, lingcod, halibut
+                                            a fish 1 m long, its nose toward +Y, its middle at the origin (the halibut
+                                            on edge, its dark side toward +X: the game lays it flat to swim)
   assets/models/fishing.json    where the crank and its knob are, and the top of the rod (three.js axes)
   assets/icons/<fish>.png       each fish in flat inks, for the pack
 
@@ -149,20 +151,73 @@ LOOKS = {
     "dolly": dict(back=(0.040, 0.070, 0.070), flank=(0.20, 0.24, 0.20), belly=(0.66, 0.60, 0.50), blush=(0.30, 0.27, 0.21), spot=(0.75, 0.42, 0.33), every=0.033, fin=(0.34, 0.13, 0.07), edge=(0.85, 0.82, 0.74), slash=None),
     # fresh from the sea: a back like blued steel, bright sides with only a breath of rose, small dark spots above
     "steelhead": dict(back=(0.045, 0.085, 0.105), flank=(0.44, 0.48, 0.49), belly=(0.80, 0.79, 0.75), blush=(0.56, 0.33, 0.31), spot=(0.016, 0.020, 0.024), every=0.019, fin=(0.30, 0.31, 0.28), edge=None, slash=None),
+    # the sea's. A copper rockfish: brown and copper in clouds, a pale stripe along the back half of its side
+    "rockfish": dict(back=(0.115, 0.060, 0.022), flank=(0.46, 0.185, 0.050), belly=(0.72, 0.58, 0.42), blush=(0.66, 0.44, 0.20), fin=(0.26, 0.105, 0.035), edge=None, slash=None),
+    # a lingcod: gray-green and brown, blotched like the rock it lies on
+    "lingcod": dict(back=(0.060, 0.062, 0.042), flank=(0.215, 0.200, 0.130), belly=(0.58, 0.55, 0.44), blush=(0.36, 0.27, 0.14), fin=(0.18, 0.150, 0.085), edge=None, slash=None),
+    # a halibut: dark olive marbled like the sea bed above, white beneath
+    "halibut": dict(back=(0.075, 0.068, 0.040), flank=(0.165, 0.145, 0.085), belly=(0.82, 0.80, 0.74), blush=(0.30, 0.27, 0.17), fin=(0.135, 0.115, 0.068), edge=None, slash=None),
 }
 SPOTTED = ("cutthroat", "steelhead")         # dark, and on the fins as well; a char's are pale
 # along it from the nose (0) to the root of the tail (1): half its height above and below its middle, half its width
 BODY = [(0.0, 0.004, 0.004, 0.004), (0.012, 0.014, 0.015, 0.013), (0.04, 0.026, 0.028, 0.024), (0.09, 0.042, 0.044, 0.036), (0.16, 0.058, 0.060, 0.046), (0.25, 0.072, 0.074, 0.053), (0.38, 0.080, 0.084, 0.056),
         (0.52, 0.076, 0.080, 0.051), (0.66, 0.062, 0.064, 0.040), (0.80, 0.044, 0.045, 0.026), (0.91, 0.034, 0.035, 0.016), (1.0, 0.037, 0.038, 0.009)]
+BODIES = {
+    "rockfish": [(0.0, 0.006, 0.006, 0.006), (0.012, 0.020, 0.020, 0.016), (0.04, 0.040, 0.038, 0.030), (0.09, 0.070, 0.060, 0.046), (0.16, 0.106, 0.086, 0.061), (0.25, 0.134, 0.110, 0.071), (0.36, 0.145, 0.123, 0.073),
+                 (0.50, 0.136, 0.120, 0.067), (0.64, 0.106, 0.096, 0.052), (0.78, 0.066, 0.060, 0.034), (0.90, 0.043, 0.041, 0.020), (1.0, 0.045, 0.045, 0.010)],
+    "lingcod": [(0.0, 0.007, 0.009, 0.010), (0.012, 0.019, 0.023, 0.024), (0.04, 0.032, 0.038, 0.038), (0.09, 0.048, 0.054, 0.052), (0.16, 0.063, 0.067, 0.061), (0.25, 0.074, 0.076, 0.062), (0.36, 0.080, 0.082, 0.060),
+                (0.52, 0.074, 0.074, 0.052), (0.68, 0.058, 0.056, 0.040), (0.82, 0.040, 0.040, 0.026), (0.92, 0.031, 0.031, 0.015), (1.0, 0.035, 0.035, 0.009)],
+    "halibut": [(0.0, 0.008, 0.008, 0.006), (0.012, 0.021, 0.023, 0.012), (0.04, 0.043, 0.047, 0.019), (0.09, 0.075, 0.079, 0.026), (0.16, 0.112, 0.116, 0.033), (0.26, 0.149, 0.151, 0.038), (0.40, 0.168, 0.168, 0.040),
+                (0.52, 0.160, 0.160, 0.038), (0.66, 0.119, 0.119, 0.031), (0.80, 0.066, 0.066, 0.022), (0.92, 0.033, 0.033, 0.013), (1.0, 0.037, 0.037, 0.008)],
+}
+PARTS = (0.205, 0.37, 0.53, 0.69, 0.86)      # where a cooked one comes apart (cooking.py): a long fin is in pieces that go with it
 ROOT = 0.87                                  # of its length: where the tail fin begins
 
 
-def girth(t):
-    i = max(k for k in range(len(BODY) - 1) if BODY[k][0] <= t)
-    (a, *p), (b, *q) = BODY[i], BODY[i + 1]
+def girth(t, kind=None):
+    B = BODIES.get(kind, BODY)
+    i = max(k for k in range(len(B) - 1) if B[k][0] <= t)
+    (a, *p), (b, *q) = B[i], B[i + 1]
     k = (t - a) / (b - a)
-    m = lambda j, s: (BODY[min(j + 1, len(BODY) - 1)][s] - BODY[max(j - 1, 0)][s]) / (BODY[min(j + 1, len(BODY) - 1)][0] - BODY[max(j - 1, 0)][0]) * (b - a)  # noqa: E731
+    m = lambda j, s: (B[min(j + 1, len(B) - 1)][s] - B[max(j - 1, 0)][s]) / (B[min(j + 1, len(B) - 1)][0] - B[max(j - 1, 0)][0]) * (b - a)  # noqa: E731
     return [p[s] * (2 * k**3 - 3 * k**2 + 1) + m(i, s + 1) * (k**3 - 2 * k**2 + k) + q[s] * (3 * k**2 - 2 * k**3) + m(i + 1, s + 1) * (k**3 - k**2) for s in range(3)]
+
+
+def clouds(p, size, seed):
+    """Soft blotches of all sizes, -1..1, at p."""
+    q = Vector((p.x * 0.6, p.y, p.z)) / size + Vector((seed, seed * 1.3, seed * 0.7))
+    return clamp(1.5 * (noise.noise(q) + 0.5 * noise.noise(q * 2.3)), -1, 1)
+
+
+def sea_skin(kind, p, t, up, right):
+    """The hide of the sea's fish. right: 1 on its right side, -1 on its left."""
+    L = LOOKS[kind]
+    big, small = clouds(p, 0.075, 3), clouds(p, 0.026, 11)
+    if kind == "halibut":
+        c = mix(L["flank"], L["back"], 0.5 + 0.55 * big + 0.25 * small)
+        c = mix(c, L["blush"], 0.75 * spots(p, 0.060, 4, 0.55) + 0.45 * spots(p, 0.024, 7, 0.4))
+        line = 0.030 * math.exp(-((t - 0.27) / 0.065) ** 2)                     # its side line, arched over the breast fin
+        c = mix(c, L["back"], 0.7 * math.exp(-((p.z - line) / 0.0035) ** 2) * (t > 0.2))
+        c = mix(L["belly"], c, smooth(-0.12, 0.16, right + 0.10 * small))
+        gill = 0.205 - 0.055 * up * up
+    elif kind == "rockfish":
+        c = mix(L["belly"], L["flank"], smooth(-0.80, -0.35, up + 0.14 * big))
+        c = mix(c, L["back"], smooth(-0.15, 0.55, up + 0.55 * big + 0.15 * small))
+        c = mix(c, L["blush"], 0.75 * smooth(0.25, 0.7, clouds(p, 0.05, 23)) * smooth(-0.3, 0.1, up))
+        c = mix(c, (0.80, 0.62, 0.40), 0.85 * math.exp(-((up - 0.10) / 0.10) ** 2) * smooth(0.42, 0.52, t))      # the clear stripe
+        for k in range(3):                                                         # dark bars out from the eye, back over the cheek
+            y = (up - 0.36) + (k - 1) * 0.42 + 2.4 * (t - 0.11) * (k - 1)
+            c = mix(c, L["back"], 0.65 * math.exp(-(y / 0.07) ** 2) * smooth(0.11, 0.13, t) * smooth(0.235, 0.20, t))
+        gill = 0.245 - 0.040 * up * up
+    else:
+        c = mix(L["belly"], L["flank"], smooth(-0.85, -0.40, up + 0.12 * big))
+        c = mix(c, L["back"], smooth(0.0, 0.75, up + 0.35 * small))
+        c = mix(c, L["back"], 0.85 * smooth(0.15, 0.45, big) * smooth(-0.55, -0.2, up))
+        c = mix(c, L["blush"], 0.75 * spots(p, 0.030, 5, 0.6) * smooth(-0.6, -0.2, up))
+        gill = 0.235 - 0.030 * up * up
+    c = mix(c, tuple(v * 0.35 for v in L["back"]), 0.75 * math.exp(-((t - gill) / 0.006) ** 2) * smooth(0.95, 0.55, abs(up)) * (1 if kind != "halibut" or right > 0 else 0.3))
+    long = {"lingcod": 0.150, "rockfish": 0.105, "halibut": 0.070}[kind]                    # the mouth: a lingcod's is most of its head
+    return mix(c, (0.03, 0.02, 0.015), 0.85 * math.exp(-((up + 0.10 + 1.5 * t) / 0.09) ** 2) * (0.008 < t < long))
 
 
 def fish(kind, mat, rows=112, sides=44):
@@ -171,6 +226,8 @@ def fish(kind, mat, rows=112, sides=44):
 
     def skin(p, t, up):
         """The color of the hide at p: `up` -1 at the belly .. 1 along the back."""
+        if kind in BODIES:
+            return sea_skin(kind, p, t, up, p.x / max(girth(t, kind)[2], 1e-4))
         grain = noise.noise(p * 26)
         c = mix(L["belly"], L["flank"], smooth(-0.78, -0.25, up + 0.08 * grain))
         c = mix(c, L["back"], smooth(0.10, 0.80, up + 0.12 * grain))
@@ -191,9 +248,9 @@ def fish(kind, mat, rows=112, sides=44):
     rings = []
     for i in range(rows + 1):
         t = (i / rows) ** 1.12
-        hi, lo, w = girth(t)
+        hi, lo, w = girth(t, kind)
         e = 0.004
-        a_, b_ = girth(max(t - e, 0)), girth(min(t + e, 1))
+        a_, b_ = girth(max(t - e, 0), kind), girth(min(t + e, 1), kind)
         run = (min(t + e, 1) - max(t - e, 0)) * ROOT
         ring = []
         for k in range(sides):
@@ -211,9 +268,11 @@ def fish(kind, mat, rows=112, sides=44):
     mb.face(*reversed(rings[0]))
     mb.face(*rings[-1])
 
-    def fin(root, tip, color, sweep=0.0, edge=None, lean=0.0, spotted=False, n=9):
-        """A fin between two lines, [(y, z)] along its root and its tip, x out by `lean`: rays drawn into its color."""
-        rises = 1 if tip[0][1] > root[0][1] or tip[1][1] > root[1][1] + 0.02 else -1
+    def fin(root, tip, color, sweep=0.0, edge=None, lean=0.0, spotted=False, n=9, curve=0.012, spiny=False, mark=None):
+        """A fin between two lines, [(y, z)] along its root and its tip, x out by `lean`: rays drawn into its color.
+        curve: how far its edge bows out; spiny: cut down between its rays; mark: another color it's clouded with."""
+        along, out = [root[1][j] - root[0][j] for j in (0, 1)], [tip[0][j] + tip[1][j] - root[0][j] - root[1][j] for j in (0, 1)]
+        rises = 1 if along[0] * out[1] - along[1] * out[0] < 0 else -1          # which way round its faces go
         for side in (1, -1):
             grid = []
             for i in range(n + 1):
@@ -222,12 +281,14 @@ def fish(kind, mat, rows=112, sides=44):
                 row = []
                 for m in range(4):
                     v = m / 3
-                    p = a.lerp(b, v)
+                    p = a.lerp(b, v * (0.66 if spiny and i % 2 else 1))
                     p.y -= sweep * math.sin(math.pi * u) * v
-                    p += (b - a).normalized() * 0.012 * math.sin(math.pi * u) * v          # its edge a curve
+                    p += (b - a).normalized() * curve * math.sin(math.pi * u) * v          # its edge a curve
                     p.x += lean * v + side * 0.0016 * (1 - v)
                     ray = 0.80 + 0.20 * math.cos(u * n * math.pi)
                     c = tuple(x * ray for x in mix(tuple(x * 0.8 for x in color), color, v))
+                    if mark:
+                        c = mix(c, mark, 0.8 * smooth(0.05, 0.4, clouds(Vector((0, p.y, p.z)), 0.035, 31)))
                     if edge and u < 0.12:
                         c = edge
                     if spotted and spots(Vector((0, p.y, p.z)), 0.026, 5, 0.8) > 0.4:
@@ -239,8 +300,14 @@ def fish(kind, mat, rows=112, sides=44):
                     q = (a[m], b[m], b[m + 1], a[m + 1])
                     mb.face(*(q if side * rises < 0 else reversed(q)))
 
-    top = lambda t: (at(t), girth(t)[0] - 0.004)  # noqa: E731
-    low = lambda t: (at(t), -girth(t)[1] + 0.004)  # noqa: E731
+    top = lambda t: (at(t), girth(t, kind)[0] - 0.004)  # noqa: E731
+    low = lambda t: (at(t), -girth(t, kind)[1] + 0.004)  # noqa: E731
+    if kind in BODIES:
+        sea_fins(kind, fin, at, top, low, mb)
+        eyes(kind, mb, at)
+        ob = mb.build(kind, mat, custom_normals=True)
+        print(kind, sum(len(f) - 2 for f in mb.f), "triangles")
+        return ob
     F, E, dark = L["fin"], L["edge"], mix(L["back"], L["flank"], 0.6)
     fin((top(0.45), top(0.60)), ((at(0.50), 0.150), (at(0.635), 0.108)), dark, spotted=kind in SPOTTED)
     fin((top(0.81), top(0.835)), ((at(0.855), 0.066), (at(0.880), 0.058)), dark, n=4)                                        # the little fatty one that marks a trout's kin
@@ -264,6 +331,65 @@ def fish(kind, mat, rows=112, sides=44):
     ob = mb.build(kind, mat, custom_normals=True)
     print(kind, sum(len(f) - 2 for f in mb.f), "triangles")
     return ob
+
+
+def sea_fins(kind, fin, at, top, low, mb):
+    L = LOOKS[kind]
+    F, dark, pale = L["fin"], L["back"], L["blush"]
+
+    def ridge(t0, t1, high, side=1, sweep=0.030, **more):
+        """One long fin along the back (or, side -1, under the belly) from t0 to t1, high(u) at u of the way along; in pieces, as the fish is served."""
+        ends = [t0, *(t for t in PARTS if t0 + 0.02 < t < t1 - 0.02), t1]
+        ts = [t0]
+        for a, b in zip(ends, ends[1:]):
+            k = max(1, round((b - a) / 0.045))
+            ts += [lerp(a, b, (i + 1) / k) for i in range(k)]
+        for a, b in zip(ts, ts[1:]):
+            root = (top if side > 0 else low)
+            tip = lambda t: (at(t) - sweep, root(t)[1] + side * max(high((t - t0) / (t1 - t0)), 0.008))  # noqa: E731
+            fin((root(a), root(b)), (tip(a), tip(b)), F, n=2, curve=0.0, mark=pale if kind != "rockfish" else dark, **more)
+
+    def pair(root, tip, lean, off=0.0, n=8, only=(1, -1), mark=None):
+        for s in only:
+            n0 = len(mb.v)
+            fin(root, tip, F if kind != "halibut" or s > 0 else L["belly"], lean=lean * s, n=n, mark=mark)              # (a halibut's blind side is white all over)
+            for j in range(n0, len(mb.v)):
+                x, y, z = mb.v[j]
+                mb.v[j] = (x + off * s, y, z)
+
+    tail = lambda wide, end, notch, n=9: [fin(((at(0.985), 0.040 * s), (at(0.985), 0.0)), ((end, wide * s), (end + notch, 0.0)), F, n=n, curve=0.004, mark=dark if kind != "lingcod" else pale) for s in (1, -1)]  # noqa: E731
+    if kind == "rockfish":
+        ridge(0.27, 0.63, lambda u: 0.030 + 0.085 * math.sin(math.pi * min(u * 1.15 + 0.12, 1)) ** 0.8, spiny=True)
+        ridge(0.64, 0.88, lambda u: 0.090 * math.sin(math.pi * (0.22 + 0.70 * u)) ** 0.8)
+        ridge(0.68, 0.86, lambda u: 0.098 * math.sin(math.pi * (0.26 + 0.66 * u)) ** 0.8, side=-1)
+        pair((low(0.36), low(0.42)), ((at(0.50), -0.205), (at(0.545), -0.150)), 0.030)
+        pair(((at(0.262), -0.018), (at(0.290), -0.090)), ((at(0.480), -0.035), (at(0.440), -0.135)), 0.060, 0.062, 10, mark=dark)
+        tail(0.090, -0.492, 0.006)
+    elif kind == "lingcod":
+        ridge(0.225, 0.565, lambda u: 0.022 + 0.040 * math.sin(math.pi * min(u * 0.95 + 0.15, 1)) ** 0.7, spiny=True)
+        ridge(0.585, 0.90, lambda u: 0.066 * math.sin(math.pi * (0.20 + 0.72 * u)) ** 0.7)
+        ridge(0.60, 0.89, lambda u: 0.048 * math.sin(math.pi * (0.16 + 0.76 * u)) ** 0.7, side=-1)
+        pair((low(0.27), low(0.31)), ((at(0.385), -0.135), (at(0.420), -0.105)), 0.028)
+        pair(((at(0.240), -0.002), (at(0.265), -0.062)), ((at(0.395), -0.008), (at(0.375), -0.112)), 0.075, 0.052, 10, mark=pale)
+        tail(0.074, -0.494, 0.006)
+    else:
+        ridge(0.085, 0.905, lambda u: 0.012 + 0.066 * math.sin(math.pi * u ** 0.92) ** 1.1)
+        ridge(0.255, 0.905, lambda u: 0.012 + 0.066 * math.sin(math.pi * u ** 0.80) ** 1.1, side=-1)
+        pair(((at(0.228), 0.012), (at(0.242), -0.018)), ((at(0.345), 0.022), (at(0.335), -0.028)), 0.030, 0.036, 6)
+        tail(0.100, -0.496, 0.028)
+
+
+def eyes(kind, mb, at):
+    """Gold, with a big dark pupil; a halibut's are both on its right."""
+    white = kind == "halibut"
+    gold, ring = ((0.40, 0.30, 0.10), (0.50, 0.38, 0.14)) if white else ((0.45, 0.28, 0.06), (0.58, 0.38, 0.09))
+    where = {"rockfish": [(s, 0.098, 0.50, 0.0215) for s in (1, -1)], "lingcod": [(s, 0.082, 0.60, 0.0125) for s in (1, -1)], "halibut": [(1, 0.066, 0.52, 0.0125), (1, 0.083, -0.02, 0.0125)]}[kind]
+    for s, t, up, r in where:
+        hi, lo, w = girth(t, kind)
+        h = up * (hi if up > 0 else lo)
+        k = r / 0.0125
+        turned(mb, Vector((s * w * (1 - up * up) ** 0.5 * (1 - 0.1 * up * up) - s * 0.0035 * k, at(t), h)), X * s, Y,
+               [(0, 0.0125 * k, gold), (0.0045 * k, 0.0115 * k, gold), (0.0065 * k, 0.0080 * k, ring), (0.0068 * k, 0.0078 * k, (0.004, 0.004, 0.004)), (0.0082 * k, 0, (0.004, 0.004, 0.004))], 16)
 
 
 # ---------------------------------------------------------------- pictures
@@ -294,9 +420,16 @@ def preview(made, folder):
     show = lambda *names: [setattr(o, "hide_render", k not in names) for k, o in made.items()]  # noqa: E731
     made["dolly"].location.z = -0.34
     made["steelhead"].location.z = -0.68
-    show(*LOOKS)
+    show("cutthroat", "dolly", "steelhead")
     ortho_camera((8, 0, -0.34), (math.pi / 2, 0, math.pi / 2), 1.1, 1300, 1230)
     render_to(os.path.join(folder, "fish.png"))
+    made["lingcod"].location.z = -0.36
+    made["halibut"].location.z = -0.78
+    show("rockfish", "lingcod", "halibut")
+    ortho_camera((8, 0, -0.40), (math.pi / 2, 0, math.pi / 2), 1.32, 1300, 1560)
+    render_to(os.path.join(folder, "sea.png"))
+    ortho_camera((6, 5.5, 1.6), Vector((-6, -5.5, -2.0)).to_track_quat("-Z", "Y").to_euler(), 1.55, 1100, 1300)
+    render_to(os.path.join(folder, "sea2.png"))
     show("rod", "crank", "handR", "handL")
     made["crank"].location = CRANK
     made["handL"].location = CRANK + KNOB
@@ -309,6 +442,9 @@ INKS = {
     "cutthroat": ("#2f3320", "#8a6a2c", "#d99a4e", "#f6e2ae"),
     "dolly": ("#22393a", "#4d7270", "#9fb8a6", "#f6e6cf"),
     "steelhead": ("#1d3040", "#4f7286", "#a9bcc0", "#f3efe2"),
+    "rockfish": ("#3a2015", "#94481d", "#d98a48", "#f6dfb4"),
+    "lingcod": ("#262a1f", "#5c6243", "#a19a6c", "#ece2c0"),
+    "halibut": ("#2b281b", "#5d553a", "#938763", "#e9dfc2"),
 }
 
 

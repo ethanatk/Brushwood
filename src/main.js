@@ -59,6 +59,8 @@ import { SwimView } from './render/swimView.js';
 import { FishingHands, fishingWater } from './game/fishingHands.js';
 import { FISH, sizeWords } from './game/fish.js';
 import { FishingView } from './render/fishingView.js';
+import { Logbook } from './game/logbook.js';
+import { logView } from './ui/logView.js';
 import { Axe } from './game/axe.js';
 import { Save } from './game/save.js';
 import { Interact } from './game/interact.js';
@@ -350,8 +352,11 @@ const atvView = new AtvView(scene, vehicles, island, shadowed, {
 });
 const boatView = new BoatView(scene, vehicles, island, shadowed, {
   driverNow: (id) => driverNow(id, 'boat'), color: colorOf, seat: (id) => avatars?.seat(id), me: () => net.myId ?? 'host',
+  turn: (id) => avatars?.figures.get(id)?.rod?.yaw ?? null,
   mine: () => (rideHands?.boat.float ? { boat: rideHands.boat.on, float: rideHands.boat.float } : null),
 });
+/** Is whoever is driving a boat fishing instead? Then its motor is off, and a friend on a bench may take the helm. */
+vehicles.idle = (id) => (id === vehicles.me() ? !!fishing?.out : !!avatars?.figures.get(id)?.rod);
 /** Have the shaders of something still to come made ready in the background, just as the scene will ask for them. */
 const compile = (root) => { const was = renderer.getRenderTarget(); renderer.setRenderTarget(scenePass.target); const done = renderer.compileAsync(root, camera, scene); renderer.setRenderTarget(was); return done; };
 const bigfootView = new BigfootView(scene, bigfoot, island, shadowed, {
@@ -462,8 +467,9 @@ async function start() {
   tentView.onSync = () => { if (ui.open === tentHands.menu) tentHands.menu.refresh(); };
   rideHands = new Rides({ camera, controls, vehicles, views: { atv: atvView, boat: boatView }, ui, island, going: () => 1 - 0.18 * weather.now.wet - 0.35 * weather.now.snowCover });
   vehicles.onEvent = (e, a) => rideHands.heard(e, a);
+  logView({ ui, log, pool, seed: SEED });
   fishing = new FishingHands({
-    camera, canvas, controls, view: fishingView, water, pack, ui, axe, fire, cook, tent: tentHands, ride: rideHands, waiting: () => hands.waiting(),
+    log,    camera, canvas, controls, view: fishingView, water, pack, ui, axe, fire, cook, tent: tentHands, ride: rideHands, waiting: () => hands.waiting(),
     day: () => { const w = weather.now; return { hour: state.hour, cloud: w.cloud, rain: w.rain, fog: Math.min(w.fog * 40, 1), wind: w.wind }; },
   });
   hands = new Interact({ camera, canvas, controls, loose, view: looseView, pack, ui, island, fire, cook, axe, tent: tentHands, ride: rideHands, rod: fishing, joining: () => net.joining });
@@ -497,8 +503,12 @@ function setWorld(w) {
 let away = null;                          // while you're in someone else's game: { world, me }, your own island's time and weather, and where you were
 const news = [];                          // what there is to say once the loading screen has gone
 const tell = (text) => { if (started) ui.toast(text, { time: 7000 }); else news.push(text); };
+const log = new Logbook({ now: () => {
+  const c = camera.position, near = [...(avatars?.figures ?? [])].filter(([, f]) => f.root.position.distanceTo(c) < 40).map(([id]) => net.players.get(id)?.name).filter(Boolean);
+  return { seed: SEED, day: state.day, hour: state.hour, friends: near };
+} });
 const saves = new Save({
-  seed: SEED, home: () => !away, say: tell, pack: () => ({ ...pack.save(), fed: Math.round(cook.fed) }),
+  seed: SEED, home: () => !away, say: tell, pack: () => ({ ...pack.save(), fed: Math.round(cook.fed) }), log: () => log.save(),
   island: () => ({ land: LAND, world: worldNow(), me: whereYouAre(), parts: Object.fromEntries(Object.entries(parts).map(([k, p]) => [k, p.save()])) }),
 });
 
@@ -524,6 +534,7 @@ function standAt(me) {
 async function comeBack() {
   const was = await saves.open();
   pack.load(was.pack);
+  log.load(was.log);
   if (Number.isFinite(was.pack?.fed)) cook.fed = Math.min(Math.max(was.pack.fed, 0), LASTS);
   const isl = was.island;
   for (const [k, p] of Object.entries(parts)) {
@@ -837,7 +848,7 @@ function buildPanel() {
 const help = document.getElementById('help');
 const keeping = h('p', { class: 'ui-dim ui-small' }), startOver = button('Start over…', () => over.show());
 const overHost = h('p', { class: 'ui-dim' }, 'Your game will end for everyone in it.');
-help.append(keys([[['E'], 'Pick up, or chop'], [['B'], 'Build a fire'], [['T'], 'Tent'], [['V'], 'Vehicles'], [['C'], 'Fishing rod'], [['F'], 'Flashlight'], [['I'], 'Pack'], [['M'], 'Map and compass'], [['N'], 'Play together'], [['Y'], 'Your hiker'], [['O'], 'Options'], [['K'], 'All controls'], [['H'], 'Hide this'], [[';'], 'Clear the screen']]));
+help.append(keys([[['E'], 'Pick up, or chop'], [['B'], 'Build a fire'], [['T'], 'Tent'], [['V'], 'Vehicles'], [['C'], 'Fishing rod'], [['F'], 'Flashlight'], [['I'], 'Pack'], [['L'], 'Logbook'], [['M'], 'Map and compass'], [['N'], 'Play together'], [['Y'], 'Your hiker'], [['O'], 'Options'], [['K'], 'All controls'], [['H'], 'Hide this'], [[';'], 'Clear the screen']]));
 ui.menu({
   id: 'controls', title: 'Controls', key: 'KeyK',
   build: (body) => {
@@ -848,12 +859,12 @@ ui.menu({
     part('In the water', [[['W'], 'Swim; you float once it’s deep enough'], [['Shift'], 'An easy breaststroke'], [['R'], 'Keep swimming']]);
     part('Gathering', [[['E'], 'Pick up; hold to keep going'], [['Q'], 'Drop one'], [['Shift', 'Q'], 'Drop the whole stack'], [['1–8'], 'Choose a slot'], [['Wheel'], 'Next slot'], [['I'], 'Open your pack']]);
     part('Dead trees', [[['E'], 'Chop; hold to keep going']]);
-    part('Fishing', [[['C'], 'Take out the rod; again to put it away'], [['Mouse'], 'Hold to swing back, let go to cast'], [['Click'], 'Strike as the float goes under'], [['Mouse'], 'Hold to reel; ease off when a fish runs'], [['A', 'D'], 'Lean the rod against it'], [['E'], 'Keep your catch'], [['Q'], 'Let it go']]);
+    part('Fishing', [[['C'], 'Take out the rod; again to put it away'], [['Mouse'], 'Hold to swing back, let go to cast'], [['Click'], 'Strike as the float goes under, or, in the sea, as the rod is pulled down'], [['Mouse'], 'Hold to reel; ease off when a fish runs'], [['A', 'D'], 'Lean the rod against it'], [['E'], 'Keep your catch'], [['Q'], 'Let it go'], [['L'], 'Your logbook']]);
     part('Campfires', [[['B'], 'Choose a spot; again to stop'], [['E'], 'Build it there'], [['E'], 'At a fire: put wood on'], [['E'], 'With a fish chosen: put it over the fire'], [['E'], 'At a cooked fish: help yourself']]);
     part('Your tent', [[['T'], 'Choose a spot; again to stop'], [['E'], 'Lay it out, then do each job; hold to hammer'], [['E'], 'At the door: crawl in or out'], [['T'], 'Once it’s laid out: color, door, pack up']]);
     part('Vehicles', [[['V'], 'Choose the ATV or the boat'], [['E'], 'Put it where you’re looking'], [['Wheel'], 'Turn it'], [['V'], 'Again, to stop choosing']]);
     part('The ATV', [[['E'], 'Get on, or off once stopped'], [['W', 'S'], 'Go, slow down, back up'], [['A', 'D'], 'Steer'], [['Space'], 'Hand brake, to skid'], [['R'], 'Keep going']]);
-    part('The boat', [[['E'], 'Climb in, or out once it’s slow'], [['W', 'S'], 'Ahead, slow down, astern'], [['A', 'D'], 'Steer'], [['R'], 'Keep going'], [['Space'], 'On a bench: take the empty helm']]);
+    part('The boat', [[['E'], 'Climb in, or out once it’s slow'], [['W', 'S'], 'Ahead, slow down, astern'], [['A', 'D'], 'Steer'], [['R'], 'Keep going'], [['Space'], 'On a bench: take the helm, if it’s empty or its driver is fishing'], [['C'], 'Fish, from any seat; at the helm, W goes back to driving']]);
     part('The map', [[['M'], 'Show or hide it'], [['+', '−'], 'Closer, or more of the island']]);
     part('The game', [[['N'], 'Play together'], [['Y'], 'Your hiker'], [['O'], 'Options'], [['P'], 'Painted look'], [['H'], 'Hide the keys and sliders'], [[';'], 'Clear the screen, all but the map and your items; again to bring it back'], [['K'], 'This list'], [['Esc'], 'Let go of the mouse']]);
     body.append(h('section', { class: 'ui-stack' }, h('h3', { class: 'ui-sub' }, 'Your island'), keeping, startOver, button('Main menu', () => (net.role === 'solo' ? toTitle() : leave.show()))));
@@ -866,7 +877,7 @@ ui.menu({
 const over = ui.menu({
   id: 'over', title: 'Start over?',
   build: (body) => body.append(h('div', { class: 'ui-stack over' },
-    h('p', {}, 'This clears the whole island, friends’ tents included, and empties your pack. Trees and wood grow back as they were.'),
+    h('p', {}, 'This clears the whole island, friends’ tents included, and empties your pack. Trees and wood grow back as they were. Your logbook is kept.'),
     h('p', { class: 'ui-dim' }, 'It can’t be undone.'), overHost,
     h('div', { class: 'ui-row' }, button('Keep my camp', () => over.close(), { main: true }), button('Start over', () => { net.leave(true); saves.clear(); location.reload(); })))),
   refresh: () => { overHost.hidden = net.role !== 'host'; },

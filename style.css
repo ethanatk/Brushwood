@@ -97,6 +97,18 @@ body:has(#map:not([hidden])) .lil-gui.root { max-height: calc(100% - var(--map) 
 .over .ui-row { margin-top: var(--ui-2); }
 .ui-panel .pack-hint { margin-top: var(--ui-3); }
 
+/* the logbook (src/ui/logView.js) */
+.log { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--ui-2); width: min(660px, 84vw); margin: 0; padding: 0; list-style: none; }
+.log:focus-visible { outline: 2px solid var(--ui-sun); outline-offset: 4px; }
+.log-page { display: grid; grid-template-columns: 76px 1fr auto; gap: var(--ui-3); align-items: center; min-height: 96px; padding: var(--ui-2) var(--ui-3) var(--ui-2) var(--ui-2); box-sizing: border-box; background: var(--ui-raised); border-radius: 3px; }
+.log-page p { margin: 0; }
+.log-page .ui-title { font-size: var(--ui-l); margin-bottom: 2px; }
+.log-size { color: var(--ui-sun); font-weight: 600; }
+.log-fish { width: 76px; height: 76px; object-fit: contain; }
+.log-page.none { background: none; box-shadow: inset 0 0 0 1px var(--ui-raised-2); }
+.log-page.none .log-fish { filter: brightness(0) opacity(0.45); }
+.log-chart { width: 84px; height: 84px; border-radius: 50%; box-shadow: 0 0 0 2px var(--ui-ink), 0 0 0 3px var(--ui-paper-dim); }
+
 /* on an ATV: both hands are on the bars, and its display is down there */
 body.riding .ui-bar { display: none; }
 

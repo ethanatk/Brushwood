@@ -208,6 +208,10 @@ late.vs.restore(null); assert.equal(late.vs.all.size, 0);
   for (const q of [host, a, b, c]) { const v = q.vs.all.get(B); assert.equal(v.by, 'p1'); assert.deepEqual(v.crew, ['p2', 'p3']); }
   assert.equal(d.no.at(-1), 'taken'); assert.deepEqual(b.vs.seatOf('p3').seat, 2);
   b.vs.takeHelm(B); flush(); assert.equal(boat.by, 'p1');                                                 // the helm isn't free
+  host.vs.idle = (id) => id === 'p1';                                                                     // unless its driver is fishing: they change places
+  c.vs.takeHelm(B); flush(); for (const q of [host, a, b, c]) { const v = q.vs.all.get(B); assert.equal(v.by, 'p3'); assert.deepEqual(v.crew, ['p2', 'p1']); }
+  assert.equal(a.vs.seatOf('p1').seat, 2); host.vs.idle = () => true; a.vs.takeHelm(B); flush(); host.vs.idle = () => false;
+  assert.equal(boat.by, 'p1'); assert.deepEqual(boat.crew, ['p2', 'p3']);
   a.vs.bring({ kind: 'boat', x: W.x + 30, z: W.z, rot: 0 }); flush(); assert.equal(a.no.at(-1), 'on');
   places.p1 = { x: W.x + 25, z: W.z + 5, yaw: 1 }; tick(); assert.equal(c.vs.all.get(B).x, places.p1.x);   // where its driver says it is
   a.vs.getOff(B, places.p1.x, places.p1.z, 1); flush(); delete places.p1;

@@ -68,7 +68,8 @@ function fishMaterial(target, far) {
   return m;
 }
 /** One lying on its side along x, as wood does, the size most of them are. */
-const lyingFish = (g) => g.clone().rotateZ(Math.PI / 2).rotateY(Math.PI / 2).scale(0.42, 0.42, 0.42).translate(0, 0.024, 0);
+const LIES = { cutthroat: 0.38, dolly: 0.42, steelhead: 0.62, rockfish: 0.38, lingcod: 0.70, halibut: 0.85 };          // m long, about as they usually are
+const lyingFish = (g, long) => g.clone().rotateZ(Math.PI / 2).rotateY(Math.PI / 2).scale(long, long, long).translate(0, 0.057 * long, 0);
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YZX'), _p = new THREE.Vector3(), _s = new THREE.Vector3();
 function lying(x, y, z, scale, rot, pitch) {
@@ -96,7 +97,7 @@ export class LooseView {
     const geo = {};
     glb.scene.traverse((o) => { if (o.isMesh) geo[o.name] = o.geometry; });
     for (const id of Object.keys(ITEMS)) {
-      this.models[id] = ITEMS[id].fish ? [new Instances(lyingFish(fish[id]), this.fishes, 8, this.scene)]
+      this.models[id] = ITEMS[id].fish ? [new Instances(lyingFish(fish[id], LIES[id]), this.fishes, 8, this.scene)]
         : Array.from({ length: ITEMS[id].looks }, (_, k) => new Instances(geo[`${id}_${k}`], this.material, 256, this.scene));
     }
   }

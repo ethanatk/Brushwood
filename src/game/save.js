@@ -1,8 +1,8 @@
 // Keeping your camp: the island and your pack are saved in this browser as you play, and are there again next time.
 //
-// Two saves. The island's (one for each seed) is what the host decides about, with the time, the weather and where
+// Three saves. The island's (one for each seed) is what the host decides about, with the time, the weather and where
 // you were; it is only written while it's your own island you're on, never a friend's. The pack goes with you into
-// other games, so it has its own.
+// other games, so it has its own; and so has the logbook, which starting over leaves be.
 //
 // What each part of the game keeps is its own business: save() gives something plain, load() takes it back, and
 // throws away whatever no longer makes sense, since a save may be older than the game. Time stands still while the
@@ -21,20 +21,20 @@ export const nums = (...v) => v.every(Number.isFinite);
 export const nextAfter = (ids) => 1 + Math.max(0, ...[...ids].map((id) => Number(id.slice(1)) || 0));
 
 export class Save {
-  /** island(), pack(): what to write down now. home(): are we on our own island? say(text): something to tell the player. */
-  constructor({ seed, island, pack, home, say, store = localStorage, locks = navigator.locks }) {
-    Object.assign(this, { island, pack, home, say, store, locks });
-    this.names = { island: `camping.island.${seed}`, pack: 'camping.pack' };
+  /** island(), pack(), log(): what to write down now. home(): are we on our own island? say(text): something to tell the player. */
+  constructor({ seed, island, pack, log = null, home, say, store = localStorage, locks = navigator.locks }) {
+    Object.assign(this, { island, pack, log, home, say, store, locks });
+    this.names = { island: `camping.island.${seed}`, pack: 'camping.pack', ...(log ? { log: 'camping.log' } : {}) };
     this.last = {};                     // what each held when last written, so as not to write it again
     this.on = false;                    // are we the one that saves?
     this.timer = 0;
   }
 
-  /** Become the tab that saves, if no other is, and read what there is: { island, pack }, each null if there's none. */
+  /** Become the tab that saves, if no other is, and read what there is: { island, pack, log }, each null if there's none. */
   async open() {
     this.on = await this.claim();
     if (!this.on) this.say('Brushwood is open in another tab, so nothing you do in this one will be saved.');
-    return { island: this.read('island'), pack: this.read('pack') };
+    return { island: this.read('island'), pack: this.read('pack'), ...(this.log ? { log: this.read('log') } : {}) };
   }
 
   claim() {
@@ -58,7 +58,7 @@ export class Save {
 
   /** A save we can't make sense of: keep a copy rather than write over the only one. */
   setAside(which) {
-    this.say(which === 'pack' ? 'Your saved pack couldn’t be read.' : 'Some of your saved camp couldn’t be read.');
+    this.say(which === 'pack' ? 'Your saved pack couldn’t be read.' : which === 'log' ? 'Your logbook couldn’t be read.' : 'Some of your saved camp couldn’t be read.');
     if (!this.on) return;
     try { this.store.setItem(`${this.names[which]}.unread`, this.store.getItem(this.names[which])); } catch { /* no room: nothing more to be done */ }
   }
@@ -69,6 +69,7 @@ export class Save {
     try {
       if (this.home()) this.put('island', this.island());
       this.put('pack', this.pack());
+      if (this.log) this.put('log', this.log());
       this.full = false;
     } catch (e) {
       console.warn('saving:', e);
@@ -91,10 +92,10 @@ export class Save {
     this.write();
   }
 
-  /** Forget this island and the pack, for good. Nothing more is saved until the page is loaded again. */
+  /** Forget this island and the pack, for good (not the logbook). Nothing more is saved until the page is loaded again. */
   clear() {
     if (!this.on) return;
     this.on = false;
-    for (const name of Object.values(this.names)) this.store.removeItem(name);
+    for (const which of ['island', 'pack']) this.store.removeItem(this.names[which]);
   }
 }

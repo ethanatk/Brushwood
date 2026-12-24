@@ -1,7 +1,8 @@
 // The player's side of boats: climbing in, from the shore or out of the water, sitting, driving, and getting out.
 //   E at a boat with room in it: in (at the helm if nobody is, else on a bench) · E again, once it's slow: out, onto the
 //   shore if it's close, else into the water · at the helm: W and S ahead and astern, A and D steer, R keeps going
-//   · on a bench, with the helm empty: Space moves you to it · the mouse looks about
+//   · on a bench, with the helm empty, or whoever has it fishing: Space moves you to it · the mouse looks about
+//   · C anywhere in it: the fishing rod (fishingHands.js). At the helm the motor stops meanwhile, and W or S goes back to driving
 import * as THREE from 'three';
 import { Float, TOP } from './boat.js';
 
@@ -26,6 +27,8 @@ export class BoatHands {
     this.to = null;                     // getting out: where we'll be
     this.still = 0; this.yaw = null;    // s since the mouse last moved; the boat's heading last frame
     this.fov = camera.fov; this.wide = 0;
+    this.rod = null;                    // FishingHands, once there is one
+    this.free = false;                  // fishing at the helm: the throttle has been let go of since the rod came out
     this.m = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.v = new THREE.Vector3(); this.e = new THREE.Euler(0, 0, 0, 'YXZ');
   }
 
@@ -62,6 +65,22 @@ export class BoatHands {
   /** How fast it's going just now, whoever is driving. */
   get speed() { return this.float ? this.float.speed : this.view.rigs.get(this.on?.id)?.speed ?? 0; }
 
+  /** Sitting in it, not on the way in or out. */
+  get seated() { return !!this.on && !this.to && this.t >= MOUNT; }
+
+  /** m/s it's going through the water (which may be going somewhere itself). */
+  get way() {
+    if (this.float) return Math.abs(this.float.speed);
+    const r = this.view.rigs.get(this.on?.id), d = r?.d, w = r?.on;
+    return d && w && this.on.by ? Math.abs(r.speed + Math.sin(d.yaw) * w.fx + Math.cos(d.yaw) * w.fz) : 0;
+  }
+
+  /** The hull, for a fish to keep clear of. */
+  get hull() { const d = this.pose(); return { x: d.x, z: d.z, rot: d.yaw, hw: HALF, hl: ENDS }; }
+
+  /** Can the helm be had from a bench? Yes, if nobody has it, or whoever does has put it down to fish. */
+  get spare() { return !!this.on && this.seat > 0 && (!this.on.by || this.vehicles.idle(this.on.by)); }
+
   leave() {
     if (this.to || this.t < MOUNT) return;
     if (Math.abs(this.speed) > CALM) { this.ui.no(this.seat ? 'Wait till it slows down.' : 'Slow down first. S runs the motor astern.', { id: 'boat' }); return; }
@@ -71,7 +90,7 @@ export class BoatHands {
 
   /** Space, on a bench. */
   helm() {
-    if (!this.on || !this.seat || this.on.by || this.to || this.t < MOUNT || this.t - (this.askedAt ?? -9) < 1) return;
+    if (!this.spare || this.rod?.busy || this.to || this.t < MOUNT || this.t - (this.askedAt ?? -9) < 1) return;
     this.askedAt = this.t;
     this.vehicles.takeHelm(this.on.id);
   }
@@ -80,6 +99,7 @@ export class BoatHands {
   heard(e, a) {
     const me = this.vehicles.me();
     if (e.t === 'on' && e.by === me) this.begin(a, e.seat);
+    if (e.t === 'helm' && e.was === me && a === this.on) { this.seat = e.seat; this.float = null; this.ui.toast(`${this.vehicles.nameOf(e.by) ?? 'A friend'} has taken the helm.`, { id: 'boat', time: 3500 }); }
     if (e.t === 'helm' && e.by === me && a === this.on) { this.seat = 0; this.float = new Float(this.island, { x: a.x, z: a.z, yaw: a.rot }, this.controls.solids); this.controls.solids.age = 9; this.teach(); }
     if (e.t === 'off' && a === this.on && e.by === me) {
       if (this.controls.held !== this) { this.freed(); return; }
@@ -142,14 +162,14 @@ export class BoatHands {
     const k = controls.keys, has = (...c) => c.some((x) => k.has(x)), f = this.float, a = this.on;
     this.t += dt;
     if (f && !this.to) {
-      const ready = this.t >= MOUNT;
+      const ready = this.t >= MOUNT && !this.fishing(has('KeyW', 'ArrowUp', 'KeyS', 'ArrowDown'));
       f.load = this.vehicles.aboard(a).length;
       f.step(dt, ready ? { go: (has('KeyW', 'ArrowUp') || controls.autoRun ? 1 : 0) - (has('KeyS', 'ArrowDown') ? 1 : 0), turn: (has('KeyD', 'ArrowRight') ? 1 : 0) - (has('KeyA', 'ArrowLeft') ? 1 : 0) } : {});
       Object.assign(a, { x: f.x, z: f.z, rot: f.yaw });
       if (f.bump > 1.2) controls.nudge(-Math.min(f.bump, 8) * 0.008, (Math.random() - 0.5) * 0.012 * Math.min(f.bump, 8));
       f.bump = 0;
     }
-    if (this.seat && has('Space') && !a.by) this.helm();
+    if (this.seat && has('Space')) this.helm();
     const d = this.pose(dt);
     // the view goes round with it. Look where you like; at the helm, once you stop looking about, it comes back to the way ahead
     if (!this.to) {
@@ -157,7 +177,7 @@ export class BoatHands {
       controls.yaw += turned;
       const moved = Math.abs(controls.yaw - (this.lookYaw ?? controls.yaw) - turned) + Math.abs(controls.pitch - (this.lookPitch ?? controls.pitch));
       this.still = moved > 1e-5 ? 0 : this.still + dt;
-      const aside = turnBack(controls.yaw - d.yaw), back = !this.seat && this.still > 1.5 && Math.abs(d.speed) > 2 ? 1 - Math.exp(-dt * 2) : 0;
+      const aside = turnBack(controls.yaw - d.yaw), back = !this.seat && !this.rod?.out && this.still > 1.5 && Math.abs(d.speed) > 2 ? 1 - Math.exp(-dt * 2) : 0;
       controls.yaw = d.yaw + Math.min(Math.max(aside, -2.9), 2.9) * (1 - back);
       controls.pitch += (AHEAD - controls.pitch) * back;
       this.lookYaw = controls.yaw; this.lookPitch = controls.pitch;
@@ -188,6 +208,19 @@ export class BoatHands {
     }
   }
 
+  /** At the helm with the rod out: the motor is left alone. go: the throttle's key is down; pressed afresh, it puts the rod
+   *  away to drive on, unless the line is out. True while fishing. */
+  fishing(go) {
+    if (!this.rod?.out) { this.free = false; return false; }
+    this.controls.autoRun = false;
+    if (!go) { this.free = true; return true; }
+    if (!this.free) return true;                          // still held from before
+    this.free = false;
+    if (this.rod.busy) { this.ui.no('Reel in first, then drive.', { id: 'rod' }); return true; }
+    this.rod.angler.stow();
+    return false;
+  }
+
   /** Every frame, whatever we're doing. */
   update(dt) {
     const a = this.on, me = this.vehicles.me();
@@ -206,9 +239,10 @@ export class BoatHands {
   /** What to say while in one: how to get out, once it's slow; on a bench, how to take the helm if nobody has it. */
   saying() {
     if (this.to || this.from) return null;
-    const free = this.seat && !this.on.by;
+    const free = this.spare, out = this.rod?.out;
     if (Math.abs(this.speed) > 0.6) return free ? { k: 'Space', text: 'Take the helm' } : null;
-    return { k: 'E', text: 'Get out', note: free ? 'Space: take the helm' : undefined };
+    if (out && !this.seat) return { k: 'W', text: 'Put the rod away and drive', note: 'E: get out' };
+    return { k: 'E', text: 'Get out', note: [out ? null : 'C: fish', free ? 'Space: take the helm' : null].filter(Boolean).join(' · ') || undefined };
   }
 
   /** The ones nobody is driving as things in the way, for solids.js. */

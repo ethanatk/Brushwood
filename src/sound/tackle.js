@@ -25,6 +25,9 @@ export class TackleSounds {
     else if (what === 'aground') D.at('fish', 'stick', x, y, z, { ...how, gain: 0.4, rate: 1.8 });
     else if (what === 'nip') plop(0.45, any(1.5, 1.9));
     else if (what === 'take') { plop(1.3, any(0.62, 0.72)); wet(0.3, 1.2); }
+    else if (what === 'tap') D.mine('rod', 'stick', { gain: 0.10 + 0.22 * hard, rate: any(2.2, 2.7) });                 // felt through the rod, from the bottom of the sea
+    else if (what === 'pull') { D.mine('rod', 'stick', { gain: 0.45, rate: 1.7 }); D.mine('rod', 'whirr', { gain: 0.4, rate: 0.8 }); }
+    else if (what === 'struck') D.mine('rod', 'swish', { gain: 0.9, rate: 1.4 });
     else if (what === 'hooked') { wet(0.9, 1.05); if (who === 'me') D.mine('rod', 'swish', { gain: 0.7, rate: 1.5 }); }
     else if (what === 'thrash') wet(0.35 + 0.6 * hard, any(1, 1.35));
     else if (what === 'leap') wet(0.8, 1.25);
@@ -43,7 +46,7 @@ export class TackleSounds {
   update(dt) {
     const a = this.hands.angler, fight = a.state === 'fight', goes = this.line === null || dt <= 0 ? 0 : (a.line - this.line) / dt;
     this.line = fight || a.state === 'wait' ? a.line : null;
-    this.pays = (this.pays ?? 0) + ((fight ? clamp(goes / 2.2) : 0) - (this.pays ?? 0)) * (1 - Math.exp(-dt * 8));
+    this.pays = (this.pays ?? 0) + ((fight ? clamp(goes / 2.2) : a.low === 'sinks' && !a.reeling ? 0.4 * clamp(goes / 3) : 0) - (this.pays ?? 0)) * (1 - Math.exp(-dt * 8));
     const winding = a.reeling || a.state === 'back';
     this.reel.set(winding ? MIX.reel * (fight ? 1 : 0.7) : 0, { rate: fight ? 1.05 - 0.4 * clamp(a.strain) : 1 });
     this.drag.set(this.pays > 0.08 ? MIX.drag * (0.35 + 0.65 * this.pays) : 0, { rate: 0.8 + 0.6 * this.pays });

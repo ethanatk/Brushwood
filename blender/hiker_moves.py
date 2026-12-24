@@ -386,6 +386,20 @@ class Poser:
             self.reach(out, P, s, Vector(at) * k + Vector((0, 0, 0.004 * br)), Vector((0.75 * s, -0.5, -0.7)), hand=rot(Y, 70 * s) @ rot(X, 10) if s > 0 else rot(Z, 20) @ rot(X, 60) @ rot(Y, -50), curl=80)
         return out, P - J["pelvis"]
 
+    def benchfish(self, u):
+        """The same sitting on a bench in the boat: feet braced a little apart, leaning in to it."""
+        out, shift = self.bench(u)
+        P = shift + self.J["pelvis"]
+        br = sin(u * 2)
+        k = self.J["neck"].z / 1.48
+        look = 7 * sin(u + 0.2)
+        self.torso(out, rot(X, -6 + 0.4 * br), rot(X, -4 + 1.0 * br), rot(Z, look * 0.4) @ rot(X, 1), rot(Z, look * 0.6) @ rot(X, -3 - 0.8 * br))
+        chest = P.z - self.J["pelvis"].z                          # how much lower than standing
+        for s, tag, at in ((1, "R", (0.13, 0.36, 1.05)), (-1, "L", (-0.03, 0.39, 1.01))):
+            out["clavicle" + tag] = rot(Z, s * 5)
+            self.reach(out, P, s, Vector(at) * k + Vector((0, 0, chest + 0.004 * br)), Vector((0.75 * s, -0.5, -0.7)), hand=rot(Y, 70 * s) @ rot(X, 10) if s > 0 else rot(Z, 20) @ rot(X, 60) @ rot(Y, -50), curl=80)
+        return out, shift
+
     def eat(self, u):
         """A helping of fish in the right hand, brought up to the mouth and bitten at each of BITES, and lowered to chew.
         Only the arm, the neck and the head are the game's to use of it (render/hikers.js): the rest may be doing anything."""
@@ -593,6 +607,7 @@ class Poser:
         yield "bench", 8 * FPS, self.bench
         yield "helm", 6 * FPS, lambda u: self.bench(u, helm=True)
         yield "fish", 6 * FPS, self.fish
+        yield "benchfish", 6 * FPS, self.benchfish
         yield "eat", round(EAT * FPS), self.eat
 
 

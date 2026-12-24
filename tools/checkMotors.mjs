@@ -30,12 +30,12 @@ for (const kind of ['atv', 'boat']) for (let v = 0; v < 20; v++) assert(wants(ki
 const isl = createIsland(1701);
 isl.useWater(isl.planWater());
 const DT = 1 / 60;
-function listen(kind, a, now) {
+function listen(kind, a, now, idle = () => false) {
   const said = [], loops = {}, game = { time: 0, last: {} };
   const engine = { loop: (name) => (loops[name] = { gain: 0, set(g, how) { assert([g, ...Object.values(how ?? {})].every(Number.isFinite), `${name}: broken`); this.gain = g; Object.assign(this, how); }, end() { this.gain = 0; } }) };
   const doings = { get time() { return game.time; }, at: (what, name, x, y, z, how) => { assert([x, y, z, how.gain ?? 1].every(Number.isFinite)); said.push([+game.time.toFixed(2), what, name]); return true; }, rested(w, s, t) { if (t - (game.last[w] ?? -9) < s) return false; game.last[w] = t; return true; } };
   const scape = { x: 0, y: 0, z: 0, toEar: (dx, dz, d) => ({ pan: 0, cut: 19000 / (1 + d / 75) }) };
-  const m = new Motors({ doings, engine, scape, island: isl, ground: (x, z) => isl.height(x, z), weather: { now: { wet: 0, snowCover: 0, snowLine: 470 } }, vehicles: { all: new Map([[a.id, a]]) }, rides: { atv: {}, boat: {} }, views: {} });
+  const m = new Motors({ doings, engine, scape, island: isl, ground: (x, z) => isl.height(x, z), weather: { now: { wet: 0, snowCover: 0, snowLine: 470 } }, vehicles: { all: new Map([[a.id, a]]), idle }, rides: { atv: {}, boat: {} }, views: {} });
   m.now = now;
   return { m, said, loops, scape, step() { game.time += DT; m.update(DT); return m.all.get(a.id); } };
 }
@@ -89,11 +89,16 @@ assert(start, 'no flat ground');
 {
   let at = null;
   for (let k = 0; k < 9000 && !at; k++) { const x = (isl.hash(k, 5, 9) - 0.5) * 2 * HALF, z = (isl.hash(k, 6, 9) - 0.5) * 2 * HALF; let deep = true; for (let q = 0; q < 200 && deep; q += 20) deep = isl.height(x, z - q) < -3; if (deep) at = { x, z }; }
-  const f = new Float(isl, { ...at, yaw: 0 }), a = { id: 'a2', kind: 'boat', by: 'host', ...at }, me = listen('boat', a, () => ({ d: { x: f.x, y: f.y, z: f.z, yaw: f.yaw, speed: f.speed, throttle: f.throttle, least: f.on.least, aground: f.aground }, mine: true, gas: Math.abs(f.throttle) }));
+  let fishing = false;
+  const f = new Float(isl, { ...at, yaw: 0 }), a = { id: 'a2', kind: 'boat', by: 'host', ...at }, me = listen('boat', a, () => ({ d: { x: f.x, y: f.y, z: f.z, yaw: f.yaw, speed: f.speed, throttle: f.throttle, least: f.on.least, aground: f.aground }, mine: true, gas: Math.abs(f.throttle) }), () => fishing);
   const go = (s, g) => { let q; for (let t = 0; t < s; t += DT) { f.step(DT, { go: g }); Object.assign(a, { x: f.x, z: f.z }); Object.assign(me.scape, { x: f.x, y: f.y + 1.2, z: f.z }); q = me.step(); } return [q.hz, Math.hypot(...['boat0', 'boat1', 'boat2'].map((n) => me.loops[n]?.gain ?? 0)), me.loops.wash?.gain ?? 0]; };
   const idle = go(2, 0), fast = go(9, 1), back = go(5, -1);
   console.log(`boat: ticking over ${idle[0].toFixed(0)} Hz at ${idle[1].toFixed(2)}, flat out ${fast[0].toFixed(0)} Hz at ${fast[1].toFixed(2)} with the water at ${fast[2].toFixed(2)}, astern ${back[0].toFixed(0)} Hz`);
   assert(Math.abs(idle[0] - 14) < 1 && fast[0] > 80 && fast[2] > 0.3 && fast[1] > 2 * idle[1] && !me.said.some((q) => q[1] === 'bump'));
+  // its driver takes out a rod: the motor stops, and is started again after
+  const pulls = () => me.said.filter((q) => q[2] === 'cord').length, was = pulls();
+  fishing = true; const quiet = go(6, 0); assert(quiet[1] < 0.01 && pulls() === was, `fishing beside a running motor: ${quiet[1]}`);
+  fishing = false; assert(Math.abs(go(3, 0)[1] - idle[1]) < 0.05 && pulls() === was + 1, 'the motor never started again');
 }
 assert(effort(0, 0, 0) < 0.2 && effort(10, -2.5, 0) === 0 && effort(3, 5, 0) > 0.9);
 console.log('engines are in order');
