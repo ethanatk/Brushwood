@@ -8,7 +8,7 @@ Writes
                                 crank       the reel's handle, turning about X through its origin (at CRANK on the rod)
                                 handR       a fist round the grip, and its sleeve; handL: the same, on the crank's knob
                                 float       standing in the water, the waterline at the origin
-                                cutthroat, dolly   a fish 1 m long, its nose toward +Y, its middle at the origin
+                                cutthroat, dolly, steelhead   a fish 1 m long, its nose toward +Y, its middle at the origin
   assets/models/fishing.json    where the crank and its knob are, and the top of the rod (three.js axes)
   assets/icons/<fish>.png       each fish in flat inks, for the pack
 
@@ -147,7 +147,10 @@ LOOKS = {
     # back, flank, belly; how the flank is spotted; fins; the edge of the lower fins
     "cutthroat": dict(back=(0.085, 0.095, 0.030), flank=(0.40, 0.29, 0.085), belly=(0.62, 0.52, 0.30), blush=(0.52, 0.16, 0.085), spot=(0.012, 0.012, 0.010), every=0.024, fin=(0.30, 0.17, 0.07), edge=None, slash=(0.70, 0.035, 0.02)),
     "dolly": dict(back=(0.040, 0.070, 0.070), flank=(0.20, 0.24, 0.20), belly=(0.66, 0.60, 0.50), blush=(0.30, 0.27, 0.21), spot=(0.75, 0.42, 0.33), every=0.033, fin=(0.34, 0.13, 0.07), edge=(0.85, 0.82, 0.74), slash=None),
+    # fresh from the sea: a back like blued steel, bright sides with only a breath of rose, small dark spots above
+    "steelhead": dict(back=(0.045, 0.085, 0.105), flank=(0.44, 0.48, 0.49), belly=(0.80, 0.79, 0.75), blush=(0.56, 0.33, 0.31), spot=(0.016, 0.020, 0.024), every=0.019, fin=(0.30, 0.31, 0.28), edge=None, slash=None),
 }
+SPOTTED = ("cutthroat", "steelhead")         # dark, and on the fins as well; a char's are pale
 # along it from the nose (0) to the root of the tail (1): half its height above and below its middle, half its width
 BODY = [(0.0, 0.004, 0.004, 0.004), (0.012, 0.014, 0.015, 0.013), (0.04, 0.026, 0.028, 0.024), (0.09, 0.042, 0.044, 0.036), (0.16, 0.058, 0.060, 0.046), (0.25, 0.072, 0.074, 0.053), (0.38, 0.080, 0.084, 0.056),
         (0.52, 0.076, 0.080, 0.051), (0.66, 0.062, 0.064, 0.040), (0.80, 0.044, 0.045, 0.026), (0.91, 0.034, 0.035, 0.016), (1.0, 0.037, 0.038, 0.009)]
@@ -174,8 +177,8 @@ def fish(kind, mat, rows=112, sides=44):
         band = math.exp(-((up + 0.05) / 0.20) ** 2) * smooth(0.12, 0.25, t)
         c = mix(c, L["blush"], 0.55 * band)
         if t > 0.2:
-            many = lerp(0.30, 0.95, smooth(0.25, 0.9, t)) if kind == "cutthroat" else 0.8
-            c = mix(c, L["spot"], 0.92 * spots(p, L["every"], 3 if kind == "dolly" else 9, many) * smooth(-0.50, -0.20, up))
+            many = {"cutthroat": lerp(0.30, 0.95, smooth(0.25, 0.9, t)), "steelhead": lerp(0.35, 0.75, smooth(0.25, 0.9, t))}.get(kind, 0.8)
+            c = mix(c, L["spot"], 0.92 * spots(p, L["every"], 3 if kind == "dolly" else 9, many) * (smooth(0.02, 0.34, up) if kind == "steelhead" else smooth(-0.50, -0.20, up)))
         else:                                                       # the head: smoother, the cheek a little bright, the edge of the gill dark
             c = mix(c, L["blush"], 0.45 * smooth(0.10, 0.16, t) * smooth(-0.55, -0.1, up) * (1 - smooth(0.1, 0.45, up)))
             c = mix(c, tuple(v * 0.35 for v in L["back"]), 0.8 * math.exp(-((t - 0.192 + 0.018 * up * up) / 0.006) ** 2) * smooth(0.75, 0.45, abs(up)))
@@ -239,7 +242,7 @@ def fish(kind, mat, rows=112, sides=44):
     top = lambda t: (at(t), girth(t)[0] - 0.004)  # noqa: E731
     low = lambda t: (at(t), -girth(t)[1] + 0.004)  # noqa: E731
     F, E, dark = L["fin"], L["edge"], mix(L["back"], L["flank"], 0.6)
-    fin((top(0.45), top(0.60)), ((at(0.50), 0.150), (at(0.635), 0.108)), dark, spotted=kind == "cutthroat")
+    fin((top(0.45), top(0.60)), ((at(0.50), 0.150), (at(0.635), 0.108)), dark, spotted=kind in SPOTTED)
     fin((top(0.81), top(0.835)), ((at(0.855), 0.066), (at(0.880), 0.058)), dark, n=4)                                        # the little fatty one that marks a trout's kin
     fin((low(0.75), low(0.85)), ((at(0.815), -0.118), (at(0.885), -0.074)), F, edge=E)
     for s in (1, -1):
@@ -251,8 +254,8 @@ def fish(kind, mat, rows=112, sides=44):
             x, y, z = mb.v[j]
             mb.v[j] = (x + a.x, y, z)
     tail = tuple(lerp(p, q, 0.35) for p, q in zip(dark, F))
-    fin(((at(0.985), 0.034), (at(0.985), 0.0)), ((-0.495, 0.098), (-0.462, 0.0)), tail, spotted=kind == "cutthroat", n=8)
-    fin(((at(0.985), -0.034), (at(0.985), 0.0)), ((-0.495, -0.098), (-0.462, 0.0)), tail, spotted=kind == "cutthroat", n=8)
+    fin(((at(0.985), 0.034), (at(0.985), 0.0)), ((-0.495, 0.098), (-0.462, 0.0)), tail, spotted=kind in SPOTTED, n=8)
+    fin(((at(0.985), -0.034), (at(0.985), 0.0)), ((-0.495, -0.098), (-0.462, 0.0)), tail, spotted=kind in SPOTTED, n=8)
     # the eye: gold, with a big dark pupil
     for s in (1, -1):
         t = 0.072
@@ -290,8 +293,9 @@ def preview(made, folder):
     lit(made.values())
     show = lambda *names: [setattr(o, "hide_render", k not in names) for k, o in made.items()]  # noqa: E731
     made["dolly"].location.z = -0.34
-    show("cutthroat", "dolly")
-    ortho_camera((8, 0, -0.17), (math.pi / 2, 0, math.pi / 2), 1.1, 1300, 830)
+    made["steelhead"].location.z = -0.68
+    show(*LOOKS)
+    ortho_camera((8, 0, -0.34), (math.pi / 2, 0, math.pi / 2), 1.1, 1300, 1230)
     render_to(os.path.join(folder, "fish.png"))
     show("rod", "crank", "handR", "handL")
     made["crank"].location = CRANK
@@ -304,6 +308,7 @@ def preview(made, folder):
 INKS = {
     "cutthroat": ("#2f3320", "#8a6a2c", "#d99a4e", "#f6e2ae"),
     "dolly": ("#22393a", "#4d7270", "#9fb8a6", "#f6e6cf"),
+    "steelhead": ("#1d3040", "#4f7286", "#a9bcc0", "#f3efe2"),
 }
 
 

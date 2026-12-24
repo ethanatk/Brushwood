@@ -4,7 +4,7 @@
     blender -b --factory-startup -P blender/cooking.py -- preview       pictures only, in $COOKING_PREVIEW
 
 Writes assets/models/cooking.glb
-  cutthroat, dolly   the stick, its foot going into the ground at the origin, +Y up along it (three.js axes), the fire toward -Z;
+  cutthroat, dolly, steelhead   the stick, its foot going into the ground at the origin, +Y up along it (three.js axes), the fire toward -Z;
                      on it the fish of blender/fishing.py, nose up, its middle HOLD m along
   piece              a helping, in the fist at the origin, sticking up out of it (+Y)
   handE              the hand that holds it, and its sleeve
@@ -31,11 +31,11 @@ from trees import MB, ortho_camera, render_to  # noqa: E402
 TAU = math.tau
 WOOD, SKIN, FLESH, BONE = 0, 1, 2, 3
 HOLD = 0.70                            # m up the stick that the middle of the fish is
-SIZE = {"cutthroat": 0.46, "dolly": 0.49}      # m long
+SIZE = {"cutthroat": 0.46, "dolly": 0.49, "steelhead": 0.57}      # m long
 ROWS, SIDES = 84, 36
 CUTS = (0.205, 0.37, 0.53, 0.69, 0.86)         # along it, nose to tail: the head, four helpings, the tail
 SCORES = (0.30, 0.45, 0.61)
-MEAT = {"cutthroat": (0.74, 0.36, 0.20), "dolly": (0.78, 0.47, 0.30)}
+MEAT = {"cutthroat": (0.74, 0.36, 0.20), "dolly": (0.78, 0.47, 0.30), "steelhead": (0.80, 0.33, 0.17)}
 lerp, clamp, smooth, mix = F.lerp, F.clamp, F.smooth, F.mix
 
 

@@ -24,7 +24,7 @@ Ethan agreed to this order on 22DEC2026. Steps 3 and 5 can trade places to get o
   thing to do. The campfire is the centerpiece of the game, so whatever goes over it must look the part.
   Built 22DEC2026; not yet judged by Ethan, by hand or by ear.
 - [x] **3. The river overhaul**, with fishing in mind (below). Built 22-23DEC2026 (`RIVERS.md`); not yet judged by Ethan.
-- [ ] **4. River fishing**, with steelhead as the prize.
+- [x] **4. River fishing**, with steelhead as the prize. Built 23DEC2026; not yet judged by Ethan, by hand or by ear.
 - [ ] **5. The sea, the boat and a logbook.** Rockfish and lingcod from the rocks, halibut in deep water that needs
   the boat; two fish from the benches while a third drives. The logbook keeps your best of each fish and where you
   caught it.
@@ -42,7 +42,7 @@ fishing wants:
 - somewhere open to stand and cast from: the gravel bars on the inside of bends (`water.bar`)
 
 Fishing never uses hand-placed spots. It only asks `island.sample(x, z).water` for the depth, the current (`fx`, `fz`)
-and whether it's a lake. The new rivers still answer that, and `white` says how broken the water is, so only the fish need adding.
+and whether it's a lake, and in rivers how broken the water is (`white`) and how wide the river. `holding()` in `fish.js` gathers that.
 
 ## The fish
 
@@ -50,9 +50,9 @@ They suit the island's date, March 28 at 57°N in Southeast Alaska.
 
 | Fish | Water | Step |
 |---|---|---|
-| Cutthroat trout | Lakes, later streams | 1 |
-| Dolly Varden | Lakes, deeper water; later rivers | 1 |
-| Steelhead | Rivers | 4 |
+| Cutthroat trout | Lakes, along the edges; streams and rivers, small ones in small streams | 1, 4 |
+| Dolly Varden | Lakes, deeper water; pools of the bigger rivers | 1, 4 |
+| Steelhead | Pools and steady water of the biggest rivers | 4 |
 | Rockfish | Sea, off the rocks | 5 |
 | Lingcod | Sea, off the rocks, deeper | 5 |
 | Halibut | Deep sea, from the boat | 5 |
@@ -89,6 +89,34 @@ Ethan chose all four of these on 22DEC2026: fish on sticks round the ring, slow 
 The host decides what is on the fire, when it's done and who gets the last helping. New fish cook with no more code: they need `fish: true` in
 `items.js`, a mesh of that name in `cooking.glb`, and a place in `KINDS` in `cookingView.js`.
 
+## How step 4 plays
+
+The same rod, keys and fight, in moving water:
+
+- **You fish by drifting.** Cast upstream; the float rides down with the current and takes line as it goes, up to 32 m. Then
+  it drags and swings toward your bank, and nothing bites until you reel in and cast again. The shortest cast (a quick
+  click) now drops it just off the rod's tip, for small streams.
+- **Reading the water is the skill.** Fish hold in pools, slow bends and the slack behind boulders. None hold in white water
+  or a strong current. If a drift passes no fish at all, the game says why: too rough, or too shallow.
+- **Steelhead** are only in the bigger rivers: 4 to 21 lb, usually 8. Now and then one leaps clear, on the same spots for
+  everyone, and casting there makes a steelhead likelier. They run downstream, and the river's weight is on the line. In a
+  current, leaning while it rests leads it aside, toward slacker water.
+- You can wade in and fish, as long as the river lets you stand. If it knocks you down, the rod goes away and the fish is lost.
+- A float that goes over a waterfall is lost to that cast, and comes straight back in.
+
+What `tools/checkFishing.mjs` gets on the default island's real banks:
+
+| | Any cast across | Banks with a good cast to make | Bites on a good cast | What bites there |
+|---|---|---|---|---|
+| Streams, 3-7 m | 20% | 26% | 49% | small cutthroat |
+| Small rivers, 7-17 m | 38% | 60% | 63% | cutthroat |
+| Rivers, 17-30 m | 28% | 84% | 87% | cutthroat, some Dolly Varden |
+| The main river, 30 m and up | 52% | 98% | 96% | Dolly Varden, cutthroat, about 1 in 5 steelhead |
+
+A usual steelhead takes 25 to 40 s to land and a huge one 40 to 60 s, sometimes over a minute and a half. Only holding the
+button always snaps the line. A huge one is about even odds for someone slow to ease off who never leans.
+Lake fights came out the same as before.
+
 ## Where it is
 
 | File | What |
@@ -99,13 +127,13 @@ The host decides what is on the fire, when it's done and who gets the last helpi
 | `src/render/fishingView.js` | Rod, line, float, fish, rises, for you and for friends |
 | `src/render/sleeves.js` | Your arms on something held, shared with the axe |
 | `src/sound/tackle.js` | The sounds; the reel, line and float are made in `synth.js` |
-| `blender/fishing.py` | Rod, reel, hands, float, both fish and their icons. The hikers' stance is `fish` in `hiker_moves.py` |
+| `blender/fishing.py` | Rod, reel, hands, float, the fish and their icons. The hikers' stance is `fish` in `hiker_moves.py` |
 | `tools/checkFishing.mjs` | Plays it thousands of times. Run it after changing any number |
 | `src/game/cooking.js` | The rules of cooking and sharing. The tuning numbers are at the top |
 | `src/game/cookHands.js` | What E does with a fish at a fire, prompts and messages, eating, the lift |
 | `src/render/cookingView.js` | The fish on their sticks (one shader cooks them), dripping fat, your hand, a friend's helping |
 | `src/sound/supper.js` | Frying, spitting, bites and chewing; made in `synth.js` |
-| `blender/cooking.py` | Both fish on their sticks, the bones, a helping, the hand. The hikers' `eat` is in `hiker_moves.py` |
+| `blender/cooking.py` | The fish on their sticks, the bones, a helping, the hand. The hikers' `eat` is in `hiker_moves.py` |
 | `tools/checkCooking.mjs` | The rules with a host and two guests, saving, and that the models match the numbers |
 
 ## Choices Ethan has not reviewed yet
@@ -114,7 +142,10 @@ The host decides what is on the fire, when it's done and who gets the last helpi
 - The float grows with distance and its tip glows faintly, or it couldn't be seen at 20 m in the Painted look, or at night.
 - Weights in pounds and inches. Four fish to a slot; a fish in the pack or on the ground doesn't keep its weight.
 - Friends get a message when you land one. Nothing says so if you only lose one.
-- No fishing from the boat, nor while swimming. In rivers and the sea you can cast, and are told to try a lake.
+- No fishing from the boat, nor while swimming. In the sea you can cast, and are told to try a lake or a river.
+- Rivers: you can't walk with a fish on, so you can't follow one downstream.
+- Steelhead stack two to a slot, and still make four helpings.
+- A leaping steelhead is drawn larger the further off it is, and turns its side to you, or it couldn't be seen.
 - Cooking times, four helpings, and the size and length of the lift (10%, four minutes). Nothing on screen shows the lift.
 - With wood in the pack and no fish chosen, **E** at a fire still puts wood on. With no wood, it puts on any fish you have.
 - One helping at a time. No axe or rod while eating. You can walk, run and swim, but swimming hides your hand.

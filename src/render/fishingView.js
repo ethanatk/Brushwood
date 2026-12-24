@@ -9,7 +9,7 @@ import { atmos } from './atmosphere.js';
 import { MOTION_FRAGMENT_PARS, MOTION_OUT, MOTION_WRITE, carried, motion } from './motion.js';
 import { ring } from './ripples.js';
 import { Sleeves } from './sleeves.js';
-import { RISE, lengthOf, risesNear } from '../game/fish.js';
+import { KINDS, RISE, lengthOf, risesNear } from '../game/fish.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const clamp = (x, a = 0, b = 1) => Math.min(Math.max(x, a), b);
@@ -54,7 +54,7 @@ const SWIM_GLSL = /* glsl */ `
   }`;
 
 let asked = null;
-/** The models, loaded once: { geo: { rod, crank, handR, handL, float, cutthroat, dolly }, info }. */
+/** The models, loaded once: { geo: { rod, crank, handR, handL, float, cutthroat, dolly, steelhead }, info }. */
 export function fishingModels() {
   return (asked ??= Promise.all([new GLTFLoader().loadAsync('assets/models/fishing.glb'), fetch('assets/models/fishing.json').then((r) => r.json())]).then(([glb, info]) => {
     const geo = {};
@@ -157,8 +157,8 @@ class Tackle {
     const rod = { key: 'rod', uniforms: { uBend: this.bend, uBendWas: this.bendWas, uThick: this.thick }, pars: `uniform vec3 uBend, uBendWas; uniform float uThick; ${BEND_GLSL}`, now: 'bent(position + normal * uThick, uBend)', was: 'bent(position + normal * uThick, uBendWas)' };
     const swims = { key: 'fish', uniforms: { uBeat: this.beat, uBeatWas: this.beatWas }, pars: `uniform vec2 uBeat, uBeatWas; ${SWIM_GLSL}`, now: 'swum(position, uBeat)', was: 'swum(position, uBeatWas)' };
     this.rod = make(geo.rod, rod); this.crank = make(geo.crank); this.float = make(geo.float, glows);
-    this.fish = { cutthroat: make(geo.cutthroat, swims), dolly: make(geo.dolly, swims) };
-    this.fish.cutthroat.castShadow = this.fish.dolly.castShadow = true;
+    this.fish = Object.fromEntries(KINDS.map((k) => [k, make(geo[k], swims)]));
+    for (const m of Object.values(this.fish)) m.castShadow = true;
     if (arms) {
       this.hands = {}; this.sleeves = {};
       for (const k of ['handR', 'handL']) { this.hands[k] = make(geo[k].clone()); this.sleeves[k] = new Sleeves(this.hands[k], [ARMS[k]]); }
@@ -305,6 +305,19 @@ class Tackle {
     return null;
   }
 
+  /** One leaping by itself, t: 0..1 of the way over; from, to: where it comes out, and goes in. */
+  over(dt, kind, long, from, to, t, high) {
+    const m = this.fish[kind];
+    m.userData.was.copy(m.matrixWorld); this.beatWas.value.copy(this.beat.value);
+    if (t >= 1) { m.visible = false; return; }
+    this.beat.value.set(this.beat.value.x + dt * 24, 0.07);
+    m.material.emissive.setRGB(0.30, 0.33, 0.34).multiply(atmos.uAmbient.value);      // the flash of its side, as bright as the day is
+    const p = from.clone().lerp(to, t), way = V(to.x - from.x, 4 * high * (1 - 2 * t), to.z - from.z).normalize(); p.y += 4 * t * (1 - t) * high - 0.12;
+    const z = way.negate(), x = V(0, 1, 0).cross(z).normalize();
+    m.position.copy(p); m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, z.clone().cross(x), z)).multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), 1.1 * Math.sin(t * 4))); m.scale.setScalar(long); m.updateMatrixWorld();
+    if (!m.visible) { m.userData.was.copy(m.matrixWorld); m.visible = true; }
+  }
+
   /** Let the fish that's hanging there go, into the water at `to`; done() as it goes in. */
   free(to, done) { if (this.last) this.going = { t: 0, secs: 0.75, from: this.last.p.clone(), to, fish: this.last, done }; }
 }
@@ -315,6 +328,7 @@ export class FishingView {
     Object.assign(this, { scene, camera, island, avatars, net, shadowed, spray, clock, water, ui });
     this.friends = new Map(); this.spare = [];       // player id → { tackle, was, … }
     this.rises = []; this.look = 0;
+    this.leaper = null; this.leap = null;            // a steelhead clearing the water: drawn with a tackle of its own
     this.onCatch = () => {};                          // (player, kind, kg): a friend has landed one
     this.onEvent = () => {};                          // (who, what, x, y, z, how hard): something to be heard
   }
@@ -322,6 +336,7 @@ export class FishingView {
   async load() {
     this.models = await fishingModels();
     this.mine = new Tackle(this.scene, this.models, this.shadowed, true);
+    this.leaper = new Tackle(this.scene, this.models, this.shadowed, false);
   }
 
   wear(look) { this.mine?.wear(look); }
@@ -387,8 +402,14 @@ export class FishingView {
     if (f.y > w.level - 0.55) { this.splash(f.x, w.level, f.z, v > 0.9 ? hard : 0.1); if (v > 0.9 && Math.random() < 0.6) this.onEvent(who, 'thrash', f.x, w.level, f.z, hard); }
   }
 
-  /** Fish feeding out on the lakes: rings, and once in a while one jumps clear. */
+  /** Fish feeding out on the lakes: rings, and once in a while one jumps clear. In a river, steelhead roll and leap. */
   rise(dt) {
+    const l = this.leap;
+    if (l) {
+      const t = (l.t += dt) / l.secs;
+      this.leaper.over(dt, 'steelhead', l.long, l.from, l.to, t, l.high);
+      if (t >= 1) { this.leap = null; this.splash(l.to.x, l.to.y, l.to.z, 1.2); this.spray.throw(l.to.x, l.to.y, l.to.z, 44, 3.6); this.onEvent(null, 'fell', l.to.x, l.to.y, l.to.z, 1); }
+    }
     if ((this.look -= dt) <= 0) {
       this.look = 1.5;
       const { t, hour } = this.clock(), c = this.camera.position, was = new Map(this.rises.map((r) => [r.key, r]));
@@ -396,9 +417,17 @@ export class FishingView {
     }
     for (const r of this.rises) {
       if ((r.next -= dt) > 0) continue;
-      r.next = 0.9 + 3.2 * Math.random();
+      r.next = r.leaps ? 5 + 8 * Math.random() : 0.9 + 3.2 * Math.random();
       const a = Math.random() * 6.283, d = RISE * 0.75 * Math.sqrt(Math.random()), x = r.x + Math.cos(a) * d, z = r.z + Math.sin(a) * d, jumps = Math.random() < 0.06;
-      if (this.water(x, z).depth < 0.3) continue;
+      const w = this.water(x, z);
+      if (w.depth < 0.3) continue;
+      if (r.leaps && !this.leap && Math.random() < 0.6) {                       // out and over, up the river, its side to you (and larger than life, the further off, or nobody would see it)
+        const ex = x - this.camera.position.x, ez = z - this.camera.position.z, off = Math.hypot(ex, ez) || 1, side = -w.fx * -ez + -w.fz * ex > 0 ? 1 : -1, turn = (Math.random() - 0.5) * 1.1;
+        const big = clamp(off * 0.11, 1.3, 3.6), far = (1.0 + 0.6 * Math.random()) * big, ux = (-ez / off) * side, uz = (ex / off) * side, dx = (ux * Math.cos(turn) - uz * Math.sin(turn)) * far, dz = (ux * Math.sin(turn) + uz * Math.cos(turn)) * far;
+        this.leap = { t: 0, secs: 0.72 + 0.16 * big, long: (0.68 + 0.2 * Math.random()) * big, high: (0.6 + 0.3 * Math.random()) * big, from: V(x, w.level, z), to: V(x + dx, w.level, z + dz) };
+        this.splash(x, w.level, z, 0.6); this.spray.throw(x, w.level, z, 34, 3); this.onEvent(null, 'leap', x, w.level, z, 0.8);
+        continue;
+      }
       ring(x, z, jumps ? 1.1 : 0.55 + 0.3 * Math.random());
       if (jumps) this.spray.throw(x, r.level, z, 22, 2.4);
       this.onEvent(null, jumps ? 'jump' : 'rise', x, r.level, z, jumps ? 1 : 0.4);

@@ -16,7 +16,7 @@ const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t *
 const HOLD = 0.70;              // m up the stick the middle of the fish is (blender/cooking.py)
 const FAR = 110;                // m
 const MOST = 32;                // of each fish, drawn at once
-const KINDS = ['cutthroat', 'dolly'];
+const KINDS = ['cutthroat', 'dolly', 'steelhead'];
 
 const HIDE = /* glsl */ `
   float what = floor(uv.x / 8.0 + 0.001), helping = floor(uv.x - what * 8.0 + 0.5);

@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { h, key, typing } from '../ui/ui.js';
 import { Angler } from './angler.js';
-import { FISH, KINDS, sizeWords } from './fish.js';
+import { FISH, KINDS, holding, sizeWords } from './fish.js';
 import { ITEMS, icon } from './items.js';
 import { waterAt } from './swim.js';
 import { RODS } from '../net/net.js';
@@ -13,6 +13,13 @@ import { RODS } from '../net/net.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const up = V(0, 1, 0);
 const LOST = { snapped: 'The line snapped. Ease off when it runs.', loose: 'It shook the hook. Keep reeling while it rests.', cut: 'It got away.' };
+
+/** Why nothing bites there. */
+function quiet(w) {
+  if (w.lake) return 'It’s too shallow for fish here. Try farther out.';
+  if (!w.river) return 'Nothing is biting here. Try a lake or a river.';
+  return w.white > 0.35 || w.speed > 1.5 ? 'The water’s too rough for fish here. Try a pool, or the slack behind a boulder.' : 'It’s too shallow for fish here. Try a deeper pool.';
+}
 
 export class FishingHands {
   /** view: the FishingView; day(): what feeding() asks for (fish.js); axe, fire, tent, ride: the hands' other work; waiting(): as Interact has it. */
@@ -79,13 +86,15 @@ export class FishingHands {
     if (what === 'out') { this.teach('cast', 'Hold the left mouse button to swing the rod back, and let go to cast. C puts the rod away.'); hear('out', this.camera.position); }
     else if (what === 'stowed') hear('out', this.camera.position);
     else if (what === 'cast') hear('cast', this.camera.position, more.power);
-    else if (what === 'splash') { view.splash(f.x, f.y, f.z, 0.22); hear('splash', f, 0.4); this.teach('wait', 'Now wait. When the float goes under, click. Hold the button to reel it back in.'); }
+    else if (what === 'splash') { view.splash(f.x, f.y, f.z, 0.22); hear('splash', f, 0.4); if (more.river) this.teach('river', 'Let it ride down with the current. Fish hold in pools and behind boulders. When the float goes under, click.', 8000); else this.teach('wait', 'Now wait. When the float goes under, click. Hold the button to reel it back in.'); }
     else if (what === 'aground') hear('aground', f);
     else if (what === 'nip') { view.splash(f.x, f.y, f.z, 0.03); hear('nip', f, 0.4); }
     else if (what === 'take') { view.splash(f.x, f.y, f.z, 0.2); hear('take', f, 0.8); }
     else if (what === 'missed') this.teach('missed', 'It took the bait and went. Click as soon as the float goes under. Another may come.');
     else if (what === 'early') this.ui.toast('Too soon. Wait for it to go right under.', { id: 'fishing' });
-    else if (what === 'quiet') this.ui.toast(more.lake ? 'It’s too shallow for fish here. Try farther out.' : 'Nothing is biting here. Try a lake.', { id: 'fishing', time: 5000 });
+    else if (what === 'quiet') this.ui.toast(quiet(more), { id: 'fishing', time: 5000 });
+    else if (what === 'end') { if (more.any) this.teach('end', 'That’s all the line there is for a drift. Hold the button to reel in, and cast upstream again.'); }
+    else if (what === 'over') this.ui.toast('Your float went over the falls.', { id: 'fishing' });
     else if (what === 'hooked') { this.stir.next = 0; this.controls.nudge(0.02); view.splash(f.x, f.y + 0.3, f.z, 0.6); hear('hooked', f, 0.8); this.teach('fight', 'Fish on! Hold to reel while it rests. When it runs, ease off, and lean the rod the other way with A or D.', 8000); }
     else if (what === 'leap') { view.splash(more.x, this.level(more), more.z, 0.8); hear('leap', more, 0.8); }
     else if (what === 'fell') { view.splash(more.x, this.level(more), more.z, 1); hear('fell', more, 1); }
@@ -145,7 +154,7 @@ export class FishingHands {
   }
 }
 
-/** The water at (x, z) as fishing has it: waterAt() (swim.js), and whether it's a lake. */
+/** The water at (x, z) as fishing has it: waterAt() (swim.js), and what fish see in it (holding(), fish.js). */
 export function fishingWater(island, ground) {
-  return (x, z) => { const w = waterAt(island, x, z, {}, ground); w.lake = w.depth > 0 && !Number.isNaN(island.sample(x, z).water.lake); return w; };
+  return (x, z) => { const w = waterAt(island, x, z, {}, ground); const { depth, ...more } = holding(island.sample(x, z).water); return Object.assign(w, more); };
 }

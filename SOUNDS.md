@@ -247,7 +247,7 @@ priorities count only within this group. Wildlife should go quiet in heavy rain 
   A friend's throttle isn't sent, so it's worked out from how their speed changes. `node tools/checkMotors.mjs` drives
   both and checks this. [strangers.js](src/sound/strangers.js) has Bigfoot and the saucer.
 - **Fishing:** [tackle.js](src/sound/tackle.js). The reel, the line under strain, the float and the line snapping are made in
-  code; the splashes are the swimming recordings, played faster. AMB-12 uses those too, where fish rise (`fish.js`).
+  code; the splashes are the swimming recordings, played faster. AMB-12 uses those too, where fish rise in lakes and steelhead leap in rivers (`fish.js`).
 - **Cooking:** [supper.js](src/sound/supper.js). Frying, spitting, biting and chewing are made in code; the stick going in is a
   footstep and a knocked stick. How hard a fish fries says how far along it is: faint while raw, loudest as it turns golden,
   drier as it chars. Not yet judged by ear.

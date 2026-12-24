@@ -10,8 +10,9 @@ export const ITEMS = {
   stick: { name: 'Stick', plural: 'Sticks', stack: 12, fuel: 0.5, kindling: true, looks: 2, about: 'Dry and easy to light. A handful will start a fire.' },
   log: { name: 'Log', plural: 'Logs', stack: 3, fuel: 4, looks: 2, about: 'Heavy, and slow to catch, but it burns for hours.' },
   driftwood: { name: 'Driftwood', plural: 'Driftwood', stack: 8, fuel: 1, kindling: true, looks: 2, about: 'Bleached by salt and sun. Burns fast and bright.' },
-  cutthroat: { name: 'Cutthroat trout', plural: 'Cutthroat trout', stack: 4, fish: true, looks: 1, about: 'Named for the red slash under its jaw. Keeps to the edges of the lakes.' },
+  cutthroat: { name: 'Cutthroat trout', plural: 'Cutthroat trout', stack: 4, fish: true, looks: 1, about: 'Named for the red slash under its jaw. Keeps to the edges of the lakes, and to small streams.' },
   dolly: { name: 'Dolly Varden', plural: 'Dolly Varden', proper: true, stack: 4, fish: true, looks: 1, about: 'A char with pale spots, from the deeper water. Some grow very big.' },
+  steelhead: { name: 'Steelhead', plural: 'Steelhead', stack: 2, fish: true, looks: 1, about: 'A rainbow trout that went to sea and came home. Only in the bigger rivers.' },
 };
 
 export const isItem = (id) => typeof id === 'string' && Object.hasOwn(ITEMS, id);
