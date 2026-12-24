@@ -4,6 +4,8 @@ import { createIsland, HALF } from './island.js';
 import { smooth } from './noise.js';
 import { ROCK } from './rapids.js';
 import { FALL } from './rivers.js';
+import { Ground } from './ground.js';
+import { caveWorld, inMouth, planCaves } from './caveSites.js';
 import { WOOD_CELL, woodAt } from './wood.js';
 import { NO_SNOW, WOODED } from './chart.js';
 import { BRUSH_CELL, DEAD, ROCK_CELL, TREE_CELL, brushAt, rockAt, slopeAt as slope, treeAt } from './trees.js';
@@ -20,6 +22,8 @@ onmessage = ({ data }) => {
     postMessage({ type: 'ready', plan: data.wantPlan ? plan : null });
     return;
   }
+  if (data.type === 'mouths') { isl.mouths = data.mouths; return; }         // where caves open: nothing grows there
+  if (data.type === 'caves') { postMessage({ type: 'caves', id: data.id, plan: planCaves(caveWorld(isl, new Ground(isl, FALL)), data.kit) }); return; }
   const fn = { tile, scatter, grass, brush, tallgrass, wood, map, chart }[data.type];
   if (fn) fn(data);
 };
@@ -220,6 +224,7 @@ function grass({ id, x0, z0, size, spacing }) {
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const I = gi + i, J = gj + j;
     const x = (I + hash(I, J, 221)) * spacing, z = (J + hash(I, J, 222)) * spacing;
+    if (isl.mouths && inMouth(isl.mouths, x, z)) continue;
     const s = isl.sample(x, z);
     if (s.turf < 0.28 || s.h > 430 || s.water.depth > -0.12) continue;
     const { h, forest, dry, turf } = s;
@@ -263,6 +268,7 @@ function tallgrass({ id, x0, z0, size }) {
   const j0 = Math.ceil(z0 / TALL_CELL), j1 = Math.ceil((z0 + size) / TALL_CELL);
   for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) {
     const x = (i + 0.05 + 0.9 * hash(i, j, 251)) * TALL_CELL, z = (j + 0.05 + 0.9 * hash(i, j, 252)) * TALL_CELL;
+    if (isl.mouths && inMouth(isl.mouths, x, z)) continue;
     const s = isl.sample(x, z);
     if (s.water.depth > -0.2) continue;
     if (s.turf > 0.1 && s.turf < 0.95) {

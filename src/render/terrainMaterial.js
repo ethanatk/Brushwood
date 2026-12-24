@@ -4,6 +4,8 @@
 import * as THREE from 'three';
 import { atmos } from './atmosphere.js';
 import { SHORE_GLSL, shoreUniforms } from './shore.js';
+import { FACE, NONE, OPEN_ABOVE, SILL } from '../world/caves.js';
+import { caveUniforms } from './caveDark.js';
 
 export const LAYERS = ['rock', 'grass', 'forest', 'sand', 'shingle', 'snow'];
 
@@ -53,6 +55,41 @@ export const terrainUniforms = {
   uFloors: { value: 0 },                                                            // whose groundsheets lie in place of the ground
   uCanopy: { value: new THREE.Vector2(2200, 2700) },   // distance where far forest turns to canopy colour
 };
+
+export const MOUTHS = 4;        // caves' mouths the land is left open for, at most: the nearest (caveView.js)
+export const mouthUniforms = {
+  uMouths: { value: 0 },
+  uMouthAt: { value: Array.from({ length: MOUTHS }, () => new THREE.Vector4()) },      // ox, oy, oz; w: which of the kit's mouths
+  uMouthDir: { value: Array.from({ length: MOUTHS }, () => new THREE.Vector2()) },     // cos, sin
+  uMouthGrid: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) },         // their walk grids: x0, z0, nx, nz
+  tMouth: { value: null },                                                             // and what's in them: floor, roof, floor, roof
+};
+/** cutAt() of world/caves.js, word for word: is the land left out here, for a mouth? */
+const CUT_GLSL = /* glsl */ `
+uniform int uMouths; uniform vec4 uMouthAt[${MOUTHS}]; uniform vec2 uMouthDir[${MOUTHS}]; uniform vec4 uMouthGrid[6]; uniform highp isampler2DArray tMouth;
+bool caveCut(vec3 p) {
+  for (int m = 0; m < ${MOUTHS}; m++) {
+    if (m >= uMouths) break;
+    vec3 d = p - uMouthAt[m].xyz;
+    if (dot(d.xz, d.xz) > 200.0) continue;
+    float u = d.x * uMouthDir[m].x - d.z * uMouthDir[m].y, v = d.x * uMouthDir[m].y + d.z * uMouthDir[m].x, h = d.y * 100.0;
+    if (abs(v) >= 4.2 || u < ${FACE.toFixed(2)}) return false;
+    int k = int(uMouthAt[m].w + 0.5); vec4 g = uMouthGrid[k]; float low = u < ${SILL.toFixed(2)} ? 3.0 : -35.0;
+    ivec2 at = ivec2(floor((vec2(u, v) - g.xy) / 0.5 + 0.5));
+    for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) {
+      ivec2 q = at + ivec2(a, b);
+      if (q.x < 0 || q.y < 0 || q.x >= int(g.z) || q.y >= int(g.w)) continue;
+      ivec4 w = texelFetch(tMouth, ivec3(q.y, q.x, k), 0);
+      for (int r = 0; r < 4; r += 2) {
+        int f = w[r], t = w[r + 1];
+        if (f == ${NONE} || abs(f) >= 80 || h <= float(f) + low) continue;
+        if (t == ${OPEN_ABOVE} ? a == 0 && b == 0 : h < float(t) + 10.0) return true;
+      }
+    }
+    return false;
+  }
+  return false;
+}`;
 
 /** GLSL: the six layers sampled and blended for one spot. Shared by the ground and the boulders. */
 export const GROUND_GLSL = /* glsl */ `
@@ -300,10 +337,10 @@ export function makeTerrainMaterial() {
 
 /** Turns a MeshStandardMaterial's shader into the ground's. `terrain`: vertices carry surface hints. */
 export function patchGround(shader, terrain) {
-  Object.assign(shader.uniforms, terrainUniforms, shoreUniforms, { uTime: atmos.uTime });
+  Object.assign(shader.uniforms, terrainUniforms, shoreUniforms, { uTime: atmos.uTime }, terrain ? { ...mouthUniforms, ...caveUniforms } : {});
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', `#include <common>
-      ${terrain ? 'attribute vec4 aSurf; attribute vec4 aWet; attribute float aTurf;' : ''}
+      ${terrain ? 'attribute vec4 aSurf; attribute vec4 aWet; attribute float aTurf, aSkirt; varying float vSkirt;' : ''}
       varying vec4 vSurf; varying vec4 vWet; varying vec3 vWPos; varying vec3 vWNorm; varying float vTurf;`)
     .replace('#include <fog_vertex>', `#include <fog_vertex>
       vec4 wp4 = vec4(transformed, 1.0);
@@ -318,17 +355,23 @@ export function patchGround(shader, terrain) {
       vWNorm = normalize(mat3(modelMatrix) * wn);
       vSurf = ${terrain ? 'aSurf' : 'vec4(0.0, 0.0, 0.5, 0.0)'};
       vWet = ${terrain ? 'aWet' : 'vec4(0.0, -10.0, 0.0, 0.0)'};
+      ${terrain ? 'vSkirt = aSkirt;' : ''}
       vTurf = ${terrain ? 'aTurf' : 'clamp(0.5 + 0.34 * (vWPos.y - 3.1), 0.0, 1.0)'};`);
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', `#include <common>
       varying vec4 vSurf; varying vec4 vWet; varying vec3 vWPos; varying vec3 vWNorm; varying float vTurf;
-      ${terrain ? `uniform mat4 uFloor[${FLOORS}]; uniform int uFloors;` : ''}
+      ${terrain ? `uniform mat4 uFloor[${FLOORS}]; uniform int uFloors; varying float vSkirt; ${CUT_GLSL}` : ''}
       ${GROUND_GLSL}`)
     .replace('#include <map_fragment>', `
       ${terrain ? `for (int i = 0; i < ${FLOORS}; i++) {
         if (i >= uFloors) break;
         vec3 q = abs((uFloor[i] * vec4(vWPos, 1.0)).xyz);
         if (q.x < ${FLOOR.x.toFixed(2)} && q.z < ${FLOOR.y.toFixed(2)} && q.y < 0.5) discard;
+      }
+      if (uMouths > 0) {
+        if (caveCut(vWPos)) discard;
+        // the skirts that hide the cracks between tiles hang down some meters: by a cave, into its passages
+        if (vSkirt > 0.004 && uCave.w > 0.5 && distance(vWPos.xz, uCave.xz) < uCaveR && distance(vWPos.xz, uCave.xz) < 160.0) discard;
       }` : ''}
       Ground gr = ground(vWPos, normalize(vWNorm), vSurf, vWet, vTurf, length(vWPos - cameraPosition), ${terrain ? '0.0' : '0.25'});
       diffuseColor.rgb = gr.albedo;`)

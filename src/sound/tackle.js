@@ -22,7 +22,7 @@ export class TackleSounds {
     else if (what === 'cast') {
       if (who === 'me') { D.mine('rod', 'swish', { gain: 0.8 + 0.5 * hard, rate: 1.25 + 0.2 * hard }); D.mine('rod', 'whirr', { gain: 0.5 + 0.3 * hard, wait: 0.1, rate: 1.1 - 0.15 * hard }); } else D.at('rod', 'swish', x, y, z, { far: FAR, rate: 1.3 });
     } else if (what === 'splash') { plop(1, any(0.9, 1.1)); wet(0.25, 1.6); }
-    else if (what === 'aground') D.at('fish', 'stick', x, y, z, { ...how, gain: 0.4, rate: 1.8 });
+    else if (what === 'aground' || what === 'knocked') D.at('fish', 'stick', x, y, z, { ...how, gain: 0.4, rate: 1.8 });
     else if (what === 'nip') plop(0.45, any(1.5, 1.9));
     else if (what === 'take') { plop(1.3, any(0.62, 0.72)); wet(0.3, 1.2); }
     else if (what === 'tap') D.mine('rod', 'stick', { gain: 0.10 + 0.22 * hard, rate: any(2.2, 2.7) });                 // felt through the rod, from the bottom of the sea

@@ -54,7 +54,9 @@ function noiseVolume(n = 48) {
 const COMMON = /* glsl */ `
   #define FIRES ${FIRES}
   uniform mat4 uVP; uniform vec4 uFire[FIRES], uMore[FIRES];   // where it stands, its size | seed, s since fed, burst, smoke
-  uniform vec3 uWind; uniform float uTime, uGain, uLogFar; uniform vec2 uSize;
+  uniform vec4 uAir_[FIRES];                                   // the wind there (x, z), how high its roof is (0: the open sky), the sky's light there
+  #define WIND(i) uAir_[i].xy
+  uniform float uTime, uGain, uLogFar; uniform vec2 uSize;
   float rnd(float n) { return fract(sin(n * 12.9898 + 4.1414) * 43758.5453); }
 `;
 const DEPTH = /* glsl */ `
@@ -71,7 +73,7 @@ const FLAME_VERT = /* glsl */ `
     vec4 f = uFire[vI];
     float H = 0.75 + 1.45 * f.w, wide = 0.62 + 0.3 * f.w;
     vec3 p = vec3(position.x * wide, (position.y + 0.5) * H * 0.5 * 2.0, position.z * wide);
-    p.xz += uWind.xz * p.y * 0.55;
+    p.xz += WIND(vI) * p.y * 0.55;
     vAt = f.xyz + p;
     gl_Position = f.w > 0.0 ? uVP * vec4(vAt, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
   }`;
@@ -86,7 +88,7 @@ const FLAME_FRAG = /* glsl */ `
   vec2 flame(vec3 p, float size, float t) {
     float H = 0.45 + 1.0 * size, h = p.y / H;
     if (h < -0.05 || h > 1.25) return vec2(-1.0, 0.0);
-    p.xz -= uWind.xz * p.y * (0.35 + 0.45 * h);
+    p.xz -= WIND(vI) * p.y * (0.35 + 0.45 * h);
     // the whole body sways, more toward the top
     vec2 sway = texture(tNoise, vec3(p.x * 0.35, p.y * 0.42 - t * 0.85, p.z * 0.35)).rg - 0.5;
     p.xz += sway * (0.12 + 0.75 * h) * (0.35 + 0.3 * size);
@@ -114,7 +116,7 @@ const FLAME_FRAG = /* glsl */ `
     float t = uTime + uMore[vI].x;
     vec3 dir = normalize(vAt - cameraPosition), o = cameraPosition - f.xyz;
     // the box the flame can be in, with room to lean
-    float H = 0.75 + 1.45 * f.w, wide = 0.31 + 0.15 * f.w + length(uWind.xz) * H * 0.6;
+    float H = 0.75 + 1.45 * f.w, wide = 0.31 + 0.15 * f.w + length(WIND(vI)) * H * 0.6;
     vec3 lo = vec3(-wide, 0.0, -wide), hi = vec3(wide, H, wide), inv = 1.0 / dir;
     vec3 A = (lo - o) * inv, B = (hi - o) * inv, mn = min(A, B), mx = max(A, B);
     float t0 = max(max(mn.x, max(mn.y, mn.z)), 0.0), t1 = min(mx.x, min(mx.y, mx.z));
@@ -142,13 +144,13 @@ const FLAME_FRAG = /* glsl */ `
 const SPARK_VERT = /* glsl */ `
   ${COMMON}
   varying vec2 vQ; varying vec3 vC; varying float vZ;
-  vec3 path(vec3 from, float s, float age, float up) {
+  vec3 path(vec3 from, float s, float age, float up, vec2 wind) {
     vec3 p = from;
     p.y += up * age - 0.16 * up * age * age * 0.6;
     float w = 0.1 + 0.22 * age;
     p.x += w * (sin(age * (2.1 + 3.0 * rnd(s + 0.1)) + s) + 0.5 * sin(age * 7.3 + s * 3.0)) * 0.6;
     p.z += w * (cos(age * (2.4 + 3.0 * rnd(s + 0.2)) + s * 2.0) + 0.5 * cos(age * 6.1 + s)) * 0.6;
-    p.xz += uWind.xz * (0.5 * age + 0.5 * age * age);
+    p.xz += wind * (0.5 * age + 0.5 * age * age);
     return p;
   }
   void main() {
@@ -167,7 +169,7 @@ const SPARK_VERT = /* glsl */ `
     float ang = 6.2832 * rnd(s + 0.31), far = 0.26 * sqrt(rnd(s + 0.43));
     vec3 from = f.xyz + vec3(cos(ang) * far, 0.22 + 0.3 * rnd(s + 0.9), sin(ang) * far);
     float up = 1.0 + 1.7 * rnd(s + 0.17);
-    vec3 a = path(from, s, age, up), b = path(from, s, age + 0.028, up);
+    vec3 a = path(from, s, age, up, WIND(fi)), b = path(from, s, age + 0.028, up, WIND(fi));
     vec4 pa = uVP * vec4(a, 1.0), pb = uVP * vec4(b, 1.0);
     vec2 line = (pb.xy / pb.w - pa.xy / pa.w) * uSize * 0.5;
     float len = max(length(line), 0.001); vec2 along = line / len, side = vec2(-along.y, along.x);
@@ -189,7 +191,7 @@ const SPARK_FRAG = /* glsl */ `
 
 const PUFF_VERT = /* glsl */ `
   ${COMMON}
-  varying vec2 vQ; varying float vA, vZ, vLow, vS;
+  varying vec2 vQ; varying float vA, vZ, vLow, vS, vSky;
   void main() {
     int fi = gl_InstanceID / ${PUFFS}, k = gl_InstanceID % ${PUFFS};
     vec4 f = uFire[fi], m = uMore[fi];
@@ -197,8 +199,14 @@ const PUFF_VERT = /* glsl */ `
     float top = 0.35 + 0.95 * f.w, age = x * life;
     vec3 p = f.xyz + vec3(0.0, top + 0.85 * age - 0.035 * age * age, 0.0);
     p.x += 0.16 * age * (rnd(s) - 0.5) + 0.1 * sin(age * 1.1 + s); p.z += 0.16 * age * (rnd(s + 0.5) - 0.5) + 0.1 * cos(age * 0.9 + s);
-    p.xz += uWind.xz * (0.25 * top + 0.75 * age + 0.06 * age * age);
-    float r = 0.16 + 0.17 * age, turn = s + age * 0.35 * (rnd(s + 0.2) - 0.5);
+    p.xz += WIND(fi) * (0.25 * top + 0.75 * age + 0.06 * age * age);
+    float r = 0.16 + 0.17 * age, roof = uAir_[fi].z;
+    vSky = uAir_[fi].w;
+    if (roof > 0.0) {                          // it gathers under the roof, and spreads
+      float room = max(roof - 0.45, top), over = max(p.y - f.y - room, 0.0), way = 6.2832 * rnd(s + 0.77);
+      p.y -= over; p.xz += vec2(cos(way), sin(way)) * over * 0.8; r += 0.12 * over;
+    }
+    float turn = s + age * 0.35 * (rnd(s + 0.2) - 0.5);
     vec2 q = mat2(cos(turn), -sin(turn), sin(turn), cos(turn)) * position.xy;
     p += (vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]) * position.x + vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]) * position.y) * r;
     vec4 c = uVP * vec4(p, 1.0);
@@ -210,13 +218,13 @@ const PUFF_FRAG = /* glsl */ `
   ${COMMON} ${DEPTH}
   precision highp sampler3D;
   uniform sampler3D tNoise; uniform vec3 uSky, uSun;
-  varying vec2 vQ; varying float vA, vZ, vLow, vS;
+  varying vec2 vQ; varying float vA, vZ, vLow, vS, vSky;
   void main() {
     float soft = clamp((sceneZ(gl_FragCoord.xy / uSize) - vZ) / 0.4, 0.0, 1.0) * smoothstep(0.4, 1.6, vZ);
     float n = texture(tNoise, vec3(vQ * 0.22 + vS * 0.37, uTime * 0.045 + vS * 0.11)).r, r = length(vQ);
     float a = smoothstep(1.0, 0.15, r + (n - 0.5) * 1.1) * soft * vA * 0.3;
     if (a < 0.002) discard;
-    vec3 c = (uSky * 0.34 + uSun * 0.05) * (0.75 + 0.5 * n) + vec3(1.0, 0.3, 0.06) * vLow * 0.5 * uGain;
+    vec3 c = ((uSky * 0.34 + uSun * 0.05) * vSky + vec3(0.10, 0.05, 0.022) * (1.0 - vSky)) * (0.75 + 0.5 * n) + vec3(1.0, 0.3, 0.06) * vLow * 0.5 * uGain;
     gl_FragColor = vec4(c * a, a);
   }`;
 
@@ -261,7 +269,7 @@ const MIX_FRAG = /* glsl */ `
         float s = dot(to.xz, dir.xz) / max(dot(dir.xz, dir.xz), 1e-4);   // where this line of sight passes the fire's middle
         if (s < 0.3 || s > 40.0) continue;
         vec3 p = cameraPosition + dir * s - uFire[i].xyz;
-        p.xz -= uWind.xz * p.y * 0.8;
+        p.xz -= WIND(i) * p.y * 0.8;
         float top = 0.9 + 1.5 * uFire[i].w;
         float k = exp(-dot(p.xz, p.xz) / (0.09 + 0.05 * p.y * p.y)) * smoothstep(0.1, 0.5, p.y) * (1.0 - smoothstep(top, top * 2.0, p.y));
         k *= smoothstep(0.2, 0.9, uFire[i].w) * smoothstep(0.0, 1.5, z - s);
@@ -286,7 +294,7 @@ export class FirePass extends Pass {
     const u = (this.uniforms = {
       uVP: { value: new THREE.Matrix4() }, uInvVP: { value: new THREE.Matrix4() },
       uFire: { value: Array.from({ length: FIRES }, () => new THREE.Vector4()) }, uMore: { value: Array.from({ length: FIRES }, () => new THREE.Vector4()) },
-      uWind: { value: new THREE.Vector3() }, uTime: atmos.uTime, uGain: { value: 1 }, uLogFar: { value: 1 }, uSize: { value: new THREE.Vector2(1, 1) },
+      uAir_: { value: Array.from({ length: FIRES }, () => new THREE.Vector4()) }, uTime: atmos.uTime, uGain: { value: 1 }, uLogFar: { value: 1 }, uSize: { value: new THREE.Vector2(1, 1) },
       tDepth: { value: null }, tNoise: { value: noiseVolume() }, uSky: atmos.uAmbient, uSun: atmos.uSunColor, uAir: { value: 0 }, uDark: { value: 0 },
       tColor: { value: null }, tFire: { value: this.target.texture }, uHot: { value: 0 },
     });
@@ -313,17 +321,18 @@ export class FirePass extends Pass {
   /** Once a frame, before drawing: which fires, and how they burn. */
   update(wind, exposure, night) {
     const u = this.uniforms, lit = this.view?.lit ?? [], c = this.camera.position;
-    const full = lit.slice(0, FIRES);
+    const full = lit.slice(0, FIRES), gust = 0.16 * Math.min(wind, 2.4) * (1 + 0.35 * Math.sin(atmos.uTime.value * 0.7) + 0.2 * Math.sin(atmos.uTime.value * 1.9 + 1)), way = atmos.uWindDir.value;
     u.uFire.value.forEach((v, i) => {
       const l = full[i], m = u.uMore.value[i];
       if (!l) { v.set(0, -1e5, 0, 0); m.set(0, 99, 0, 0); return; }
+      if (l.cave) u.uAir_.value[i].set(l.draft.x, l.draft.z, l.roof, 0); else u.uAir_.value[i].set(way.x * gust, way.y * gust, 0, 1);
       v.set(l.base.x, l.base.y + 0.06, l.base.z, l.size);
       m.set(l.seed, atmos.uTime.value - l.fed, l.burst, l.smoke);
     });
     let n = 0;
     for (const f of this.view?.fires.all.values() ?? []) {
       const l = this.view.looks.get(f.id);
-      if (!l || n >= GLOWS || !(l.size > 0.02)) continue;
+      if (!l?.seen || n >= GLOWS || !(l.size > 0.02)) continue;
       if (Math.hypot(f.x - c.x, f.z - c.z) > 6000) continue;
       this.glowAt.setXYZW(n++, l.base.x, l.base.y + 0.45 + 0.4 * l.size, l.base.z, l.size * Math.min(l.flick ?? 1, 1.3));
     }
@@ -334,8 +343,6 @@ export class FirePass extends Pass {
     this.flames.geometry.instanceCount = full.length ? FIRES : 0;
     this.any = full.length > 0 || n > 0;
     this.enabled = this.any;
-    const gust = 1 + 0.35 * Math.sin(atmos.uTime.value * 0.7) + 0.2 * Math.sin(atmos.uTime.value * 1.9 + 1);
-    u.uWind.value.set(atmos.uWindDir.value.x, 0, atmos.uWindDir.value.y).multiplyScalar(0.16 * Math.min(wind, 2.4) * gust);
     u.uGain.value = (0.8 + 0.4 * night) / exposure;                  // a flame looks as bright by night as by day: the eye opens, it doesn't
     u.uDark.value = 0.25 + 0.75 * night;
     u.uAir.value = atmos.uFogDensity.value * 0.8 + 0.0002;

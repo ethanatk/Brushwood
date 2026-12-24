@@ -33,8 +33,15 @@ const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 /** The water at (x, z): { ground, level: its surface (-Infinity: none), depth (0: none), fx, fz: the current }. Fills and returns `out`.
- *  ground(x, z): how high the ground is, if not the island's own (world/ground.js: as it's drawn). */
+ *  ground(x, z): how high the ground is, if not the island's own (world/ground.js: as it's drawn). ground.water(x, z), if it has
+ *  that: how high the water of the cave they're in stands there, null for none, undefined if they aren't in one (caving.js). */
 export function waterAt(island, x, z, out = {}, ground = null) {
+  const pool = ground?.water?.(x, z);
+  if (pool !== undefined) {
+    out.fx = out.fz = 0; out.ground = ground(x, z); out.depth = pool === null ? 0 : Math.max(pool - out.ground, 0);
+    out.level = out.depth > 0 ? pool : -Infinity;
+    return out;
+  }
   const g = ground ? ground(x, z) : NaN;              // (first: it may sample the island itself)
   const s = island.sample(x, z), own = s.water.depth > 0;
   let level = own ? s.h + Math.max(s.water.depth + rapidWave(s.water, x, z, sea.time()), 0.02) : -Infinity;

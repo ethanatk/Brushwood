@@ -5,14 +5,16 @@
 // back if the answer is no. Everyone burns the fuel down for themselves at the same rate; only the
 // host says when a fire has gone out.
 //
-//   asks     { t: 'build', x, z, rot, wood }     wood: [{ item, n }]
+//   asks     { t: 'build', x, z, rot, wood, y }  wood: [{ item, n }]; y: only in a cave, how high its floor is there
 //            { t: 'feed', id, wood }             also lights a cold fire again, given enough kindling
 //   events   { t: 'fire', fire }                 a new one
 //            { t: 'fed', id, fuel, item }        how much it has now (item: what went on last)
 //            { t: 'out', id }  { t: 'cleared', id }  burnt out; the ring itself gone
 //            { t: 'back', wood, why }            to the one who asked: no, and here's your wood
+import { caveFloor, caveSpot } from './caving.js';
 import { ITEMS, isItem } from './items.js';
 import { nextAfter, nums, sound } from './save.js';
+import { inMouth } from '../world/caveSites.js';
 
 // Sticks and driftwood lie about everywhere, so they are for lighting a fire and logs are for keeping it going.
 export const STICKS = 5, STICKS_AGAIN = 3;          // to build and light a fire, and to light a cold one; or other kindling worth as much
@@ -22,6 +24,9 @@ export const HOURS_EACH = 1.5;          // in-game hours 1 of fuel burns: a log 
 export const RING = 0.95;               // m: the ring of stones, to its outside
 const APART = 5;                        // m between fires
 const LEVEL = 0.5;                      // m the ground may rise across the ring
+const SNUG = 0.8, WADE = 0.12;          // m: in a cave there's less room, so its stones may touch the rock, and stand in this much water
+const ROOF = 2.3;                       // m of air a fire wants over it, in a cave
+const STOREY = 3;                       // m: further up or down than this is another place altogether (the hill over a cave)
 const MAX_FIRES = 40;
 const CLEAR_DAYS = 2, CLEAR_FROM = 60;  // a cold ring is gone after this long, once nobody is this near (m)
 
@@ -40,10 +45,11 @@ export function kindling(pack, need) {
 
 export class Fires {
   /** net: as for Loose (loose.js). people(): where everyone is (asked of the host only).
-   *  spill(item, n): put down wood that has no room in the pack. nearTent(x, z): would sparks reach one? */
-  constructor({ island, pack, net, people, spill, nearTent = () => false }) {
-    Object.assign(this, { island, pack, net, people, spill, nearTent });
-    this.all = new Map();       // 'f3' → { id, x, y, z, rot, fuel, lit, cold (days since it went out), flare }
+   *  spill(item, n): put down wood that has no room in the pack. nearTent(x, z): would sparks reach one?
+   *  caves(): world/caves.js, once there are any. */
+  constructor({ island, pack, net, people, spill, nearTent = () => false, caves = () => null }) {
+    Object.assign(this, { island, pack, net, people, spill, nearTent, caves });
+    this.all = new Map();       // 'f3' → { id, x, y, z, rot, fuel, lit, cold (days since it went out), cave (true: it's in one, on its floor at y) }
     this.next = 1;
     this.checkIn = 0;
     this.own = null;            // your own island's fires, while you're in someone else's game
@@ -53,9 +59,34 @@ export class Fires {
     this.keep = () => false;    // (id): is something cooking at it, so that it mustn't be cleared away? (cooking.js)
   }
 
-  /** Why a fire can't go here, or null if it can. */
-  refuse(x, z) {
+  /** What a fire stands on, or would: { height(x, z) }. */
+  bed(f) { return f.cave ? caveFloor(this.caves(), f.y) : this.island; }
+
+  /** Is there a fire too close to (x, y, z)? cave: is that in one? */
+  crowded(x, y, z, cave = false) { for (const f of this.all.values()) if (Math.hypot(f.x - x, f.z - z) < APART && (!(cave || f.cave) || Math.abs(f.y - y) < STOREY)) return true; return false; }
+
+  /** Why a fire can't go here in a cave, or null if it can: y, about how high the floor is. */
+  refuseIn(x, z, y) {
+    const caves = this.caves(), at = caveSpot(caves, x, y, z);
+    if (!at) return 'wall';
+    let lo = at.y, hi = at.y, wet = at.wet;
+    for (let k = 0; k < 17; k++) {
+      const r = k ? SNUG : 0, a = k * 0.3927, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r, s = caveSpot(caves, px, at.y, pz);
+      if (s?.mouth) return 'cave';
+      if (!s || caves.solid(px, s.y + 0.6, pz)) return 'wall';
+      wet ||= s.wet && s.deep > WADE; lo = Math.min(lo, s.y); hi = Math.max(hi, s.y);
+    }
+    if (wet) return 'wet';
+    if (hi - lo > LEVEL) return 'steep';
+    if (caves.roof(x, at.y + 0.3, z) - at.y < ROOF) return 'low';
+    return this.crowded(x, at.y, z, true) ? 'near' : null;
+  }
+
+  /** Why a fire can't go here, or null if it can. y: only in a cave. */
+  refuse(x, z, y) {
+    if (y !== undefined) return this.refuseIn(x, z, y);
     const isl = this.island;
+    if (isl.mouths && inMouth(isl.mouths, x, z)) return 'cave';
     let lo = 1e9, hi = -1e9;
     for (let k = 0; k < 9; k++) {
       const r = k ? RING : 0, a = k * 0.7854, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
@@ -64,16 +95,16 @@ export class Fires {
       lo = Math.min(lo, s.h); hi = Math.max(hi, s.h);
     }
     if (hi - lo > LEVEL) return 'steep';
-    for (const f of this.all.values()) if (Math.hypot(f.x - x, f.z - z) < APART) return 'near';
+    if (this.crowded(x, isl.height(x, z), z)) return 'near';
     if (this.nearTent(x, z)) return 'tent';
     return null;
   }
 
   // ------------------------------------------------------------ the player asks
   /** False if there isn't the kindling for it. */
-  build(x, z, rot) {
+  build(x, z, rot, y) {
     const wood = this.take(kindling(this.pack, BUILD));
-    if (wood) this.net.request({ t: 'build', x, z, rot, wood });
+    if (wood) this.net.request({ t: 'build', x, z, rot, wood, ...(y !== undefined && { y }) });
     return !!wood;
   }
 
@@ -102,16 +133,17 @@ export class Fires {
     const no = (why) => this.net.event({ t: 'back', wood, why }, from);
     const lights = wood.every((w) => ITEMS[w.item].kindling);
     if (m.t === 'build') {
-      if (![m.x, m.z, m.rot].every(Number.isFinite)) return;
+      const cave = m.y !== undefined;
+      if (![m.x, m.z, m.rot, ...(cave ? [m.y] : [])].every(Number.isFinite)) return;
       if (!lights || worth(wood) < BUILD) return no('kindling');
-      const why = this.refuse(m.x, m.z);
+      const why = this.refuse(m.x, m.z, m.y);
       if (why) return no(why);
       if (this.all.size >= MAX_FIRES) {
         const all = [...this.all.values()], old = all.find((f) => !f.lit && !this.keep(f.id)) ?? all.find((f) => !this.keep(f.id)) ?? all[0];
         this.net.event({ t: 'cleared', id: old.id });
       }
-      const round = (v) => Math.round(v * 1000) / 1000;
-      this.net.event({ t: 'fire', fire: { id: `f${this.next++}`, x: round(m.x), y: round(this.island.height(m.x, m.z)), z: round(m.z), rot: round(m.rot), fuel: worth(wood), lit: true } });
+      const round = (v) => Math.round(v * 1000) / 1000, y = cave ? caveSpot(this.caves(), m.x, m.y, m.z).y : this.island.height(m.x, m.z);
+      this.net.event({ t: 'fire', fire: { id: `f${this.next++}`, x: round(m.x), y: round(y), z: round(m.z), rot: round(m.rot), fuel: worth(wood), lit: true, ...(cave && { cave }) } });
     } else if (m.t === 'feed') {
       const f = this.all.get(m.id);
       if (!f) return no('gone');
@@ -160,17 +192,17 @@ export class Fires {
   }
 
   // ------------------------------------------------------------ keeping it (save.js)
-  save() { return [...this.all.values()].map(({ id, x, z, rot, fuel, lit, cold = 0 }) => ({ id, x, z, rot, fuel: Math.round(fuel * 1000) / 1000, lit, cold: Math.round(cold * 1000) / 1000 })); }
+  save() { return [...this.all.values()].map(({ id, x, y, z, rot, fuel, lit, cold = 0, cave }) => ({ id, x, z, rot, fuel: Math.round(fuel * 1000) / 1000, lit, cold: Math.round(cold * 1000) / 1000, ...(cave && { y, cave }) })); }
 
   load(s) {
-    const all = sound(s, (f) => /^f\d+$/.test(f.id) && nums(f.x, f.z, f.rot, f.fuel, f.cold));
-    this.all = new Map(all.map(({ id, x, z, rot, fuel, lit, cold }) => [id, { id, x, y: this.island.height(x, z), z, rot, fuel: Math.min(Math.max(fuel, 0), MAX_FUEL), lit: !!lit, cold }]));
+    const all = sound(s, (f) => /^f\d+$/.test(f.id) && nums(f.x, f.z, f.rot, f.fuel, f.cold) && (!f.cave || nums(f.y)));
+    this.all = new Map(all.map(({ id, x, y, z, rot, fuel, lit, cold, cave }) => [id, { id, x, y: cave ? y : this.island.height(x, z), z, rot, fuel: Math.min(Math.max(fuel, 0), MAX_FUEL), lit: !!lit, cold, ...(cave && { cave: true }) }]));
     this.next = nextAfter(this.all.keys());
     this.onChange();
   }
 
   // ------------------------------------------------------------ joining and leaving
-  snapshot() { return [...this.all.values()].map(({ id, x, y, z, rot, fuel, lit }) => ({ id, x, y, z, rot, fuel, lit })); }
+  snapshot() { return [...this.all.values()].map(({ id, x, y, z, rot, fuel, lit, cave }) => ({ id, x, y, z, rot, fuel, lit, ...(cave && { cave }) })); }
 
   /** Take on the host's fires when joining; with null, go back to your own. */
   restore(s) {

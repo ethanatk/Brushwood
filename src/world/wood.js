@@ -2,6 +2,7 @@
 // the top of the beach. The island is cut into small squares and each may hold one piece, worked out
 // from the seed alone. So every player sees the same wood, a piece's square is its name ("i,j"), and
 // the host can look up any piece it's asked about (src/game/loose.js).
+import { inMouth } from './caveSites.js';
 import { TREELINE } from './island.js';
 import { smooth } from './noise.js';
 
@@ -21,6 +22,7 @@ export function woodAt(isl, i, j) {
   const r = isl.hash(i, j, 401);
   if (r > 0.5) return null;                                // nothing is ever likelier than this
   const x = (i + 0.1 + 0.8 * isl.hash(i, j, 402)) * WOOD_CELL, z = (j + 0.1 + 0.8 * isl.hash(i, j, 403)) * WOOD_CELL;
+  if (isl.mouths && inMouth(isl.mouths, x, z)) return null;
   const s = isl.sample(x, z);                              // reused by the next call: read it now
   const { h, e, forest, turf } = s;
   if (h < 0.9 || h > TREELINE || s.water.depth > -0.35) return null;

@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { atmos } from './atmosphere.js';
+import { caveUniforms } from './caveDark.js';
 import { MOTION_FRAGMENT_PARS, MOTION_OUT, MOTION_WRITE, carried, motion } from './motion.js';
 import { ring } from './ripples.js';
 import { Sleeves } from './sleeves.js';
@@ -74,7 +75,7 @@ class Line {
     // (worked out about the camera, in numbers fine enough: see carried() in motion.js)
     this.u = { uNow: { value: new THREE.Matrix4() }, uWas: { value: new THREE.Matrix4() } };
     const m = new THREE.ShaderMaterial({
-      uniforms: { ...this.u, uAmbient: atmos.uAmbient, uSunColor: atmos.uSunColor }, side: THREE.DoubleSide,
+      uniforms: { ...this.u, uAmbient: atmos.uAmbient, uSunColor: atmos.uSunColor, uEyeDay: caveUniforms.uEyeDay }, side: THREE.DoubleSide,
       vertexShader: /* glsl */ `
         #include <common>
         #include <logdepthbuf_pars_vertex>
@@ -89,10 +90,10 @@ class Line {
         #include <logdepthbuf_pars_fragment>
         ${MOTION_OUT}
         ${MOTION_FRAGMENT_PARS}
-        uniform vec3 uAmbient, uSunColor;
+        uniform vec3 uAmbient, uSunColor; uniform float uEyeDay;
         void main() {
           #include <logdepthbuf_fragment>
-          gl_FragColor = vec4((uAmbient * 0.6 + uSunColor * 0.30) * vec3(0.92, 0.94, 0.86), 1.0);
+          gl_FragColor = vec4(max((uAmbient * 0.6 + uSunColor * 0.30) * uEyeDay, vec3(0.05 * (1.0 - uEyeDay))) * vec3(0.92, 0.94, 0.86), 1.0);
           ${MOTION_WRITE}
         }`,
     });

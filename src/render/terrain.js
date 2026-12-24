@@ -60,7 +60,7 @@ export class Terrain {
     this.scene = scene; this.pool = pool; this.material = material;
     this.tiles = new Map();
     this.group = new THREE.Group();
-    this.group.name = 'terrain';
+    this.group.name = 'terrain'; this.group.userData.outdoors = true;
     scene.add(this.group);
     this.frame = 0;
     this.cam = new THREE.Vector3();
@@ -105,6 +105,7 @@ export class Terrain {
     const count = V * V + 4 * V;
     const pos = new Float32Array(count * 3), nrm = new Float32Array(count * 3), surf = new Float32Array(count * 4);   // forest, shingle, dry, meadow
     const wet = new Float32Array(count * 4);       // wet gravel at the water's edge; depth of water here; a fall's spray; cliff
+    const skirt = new Uint8Array(count);           // 1 along the foot of the skirts that hang from the tile's edges
     const turf = new Float32Array(count);          // 0 bare sand .. 1 turf
     for (let j = 0; j < V; j++) for (let i = 0; i < V; i++) {
       const k = j * V + i;
@@ -121,7 +122,7 @@ export class Terrain {
       nrm[s * 3] = nrm[k * 3]; nrm[s * 3 + 1] = nrm[k * 3 + 1]; nrm[s * 3 + 2] = nrm[k * 3 + 2];
       surf.copyWithin(s * 4, k * 4, k * 4 + 4);
       wet.copyWithin(s * 4, k * 4, k * 4 + 4);
-      turf[s] = turf[k];
+      turf[s] = turf[k]; skirt[s] = 1;
     }));
     const g = new THREE.BufferGeometry();
     g.setIndex(index);
@@ -130,6 +131,7 @@ export class Terrain {
     g.setAttribute('aSurf', new THREE.BufferAttribute(surf, 4));
     g.setAttribute('aWet', new THREE.BufferAttribute(wet, 4));
     g.setAttribute('aTurf', new THREE.BufferAttribute(turf, 1));
+    g.setAttribute('aSkirt', new THREE.BufferAttribute(skirt, 1));
     g.boundingBox = new THREE.Box3(new THREE.Vector3(0, r.lo - drop, 0), new THREE.Vector3(t.size, r.hi, t.size));
     g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
     const m = new THREE.Mesh(g, this.material);

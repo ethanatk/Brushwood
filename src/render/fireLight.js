@@ -6,6 +6,7 @@
 // about. The shadows come from a small scene of their own: the ring's stones, the trunks and boulders
 // close by, and the other players. The light flickers and shifts a little, so the shadows dance.
 import * as THREE from 'three';
+import { CAVE_GLSL, caveUniforms } from './caveDark.js';
 
 export const LIT = 4;                   // fires that light the ground, at most
 export const LAMPS = 6;                 // headlights and flashlights seen on the ground, at most
@@ -17,6 +18,8 @@ const SHADOW_FROM = 45;                 // m: the camera any further off, and no
 export const fireUniforms = {
   uFireCount: { value: 0 },
   uFireAt: { value: Array.from({ length: LIT }, () => new THREE.Vector4()) },      // in view space; w: how bright
+  uFireIn: { value: new Float32Array(LIT) },                                        // 1: it burns in a cave, and lights nothing outside; 0: the other way round
+  uSoot: { value: Array.from({ length: LIT }, () => new THREE.Vector4(0, -1e5, 0, 0)) },      // those in caves, in the world; w: how sooty the rock is round them
   uFireColor: { value: new THREE.Color(1.0, 0.42, 0.115) },
   uFireShade: { value: null },                                                      // distance to what blocks fire 0's light
   uFireShadeOn: { value: 0 },
@@ -38,8 +41,9 @@ const PARS = /* glsl */ `
   #endif
   uniform vec4 uShipAt; uniform vec3 uShipDown, uShipColor; uniform float uShipBeam, uShipLong;
   uniform int uLampCount; uniform vec4 uLampAt[${LAMPS}]; uniform vec4 uLampDir[${LAMPS}];
-  uniform int uFireCount; uniform vec4 uFireAt[${LIT}]; uniform vec3 uFireColor;
+  uniform int uFireCount; uniform vec4 uFireAt[${LIT}]; uniform float uFireIn[${LIT}]; uniform vec3 uFireColor;
   uniform highp samplerCube uFireShade; uniform float uFireShadeOn, uFireTurn; uniform mat3 uFireToWorld;
+  ${CAVE_GLSL}
   // how much of fire 0's light gets here. The flames are wide, so shadows soften as they lengthen.
   float fireShade(vec3 toLight, float d) {
     vec3 dir = -(uFireToWorld * toLight) / d, u = normalize(abs(dir.y) < 0.9 ? cross(dir, vec3(0.0, 1.0, 0.0)) : vec3(1.0, 0.0, 0.0)), v = cross(dir, u);
@@ -56,13 +60,27 @@ const LIGHT = /* glsl */ `
   #ifdef AFTER_SUN              // a material's own say about the sun's light, before the fires add theirs
     AFTER_SUN
   #endif
+  // in a cave neither the sun nor the sky's light comes far
+  #ifdef CAVE_ROCK
+    float dayHere = CAVE_ROCK;
+  #else
+    float dayHere = uCave.w < 0.5 ? 1.0 : caveDay(cameraPosition + geometryPosition * mat3(viewMatrix));
+  #endif
+  if (dayHere < 1.0) {
+    reflectedLight.directDiffuse *= dayHere; reflectedLight.directSpecular *= dayHere;
+    #ifdef RE_IndirectDiffuse
+      irradiance = irradiance * dayHere + uCaveDim * (1.0 - dayHere);
+    #endif
+  }
   for (int i = 0; i < ${LIT}; i++) {
     if (i >= uFireCount) break;
     vec3 toFire = uFireAt[i].xyz - geometryPosition;
     float d2 = dot(toFire, toFire);
     if (d2 > ${(REACH * REACH).toFixed(1)} || uFireAt[i].w <= 0.0) continue;
     float d = sqrt(d2), edge = 1.0 - d2 / ${(REACH * REACH).toFixed(1)};
-    vec3 glow = uFireColor * (uFireAt[i].w * edge * edge / (0.5 * d2 + 2.0));
+    float lets = uFireIn[i] > 0.5 ? 1.0 - smoothstep(0.35, 1.0, dayHere) : smoothstep(0.0, 0.12, dayHere);      // (through a cave's mouth, but not its rock)
+    if (lets <= 0.0) continue;
+    vec3 glow = uFireColor * (lets * uFireAt[i].w * edge * edge / (0.5 * d2 + 2.0));
     float shade = i == 0 && uFireShadeOn > 0.5 ? fireShade(toFire, d) : 1.0;
     directLight.direction = toFire / d;
     directLight.color = glow * shade;
@@ -70,6 +88,7 @@ const LIGHT = /* glsl */ `
     vec3 fireN = normalize(geometryNormal + 0.5 * directLight.direction);       // the flames are wide: their light wraps round small bumps
     RE_Direct(directLight, geometryPosition, fireN, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
     reflectedLight.indirectDiffuse += glow * 0.1 * BRDF_Lambert(material.diffuseColor);     // what the ground and the air send back
+    if (uFireIn[i] > 0.5) reflectedLight.indirectDiffuse += vec3(1.0, 0.52, 0.22) * (lets * uFireAt[i].w * edge * edge * 0.045 / (1.0 + d2 / 40.0)) * BRDF_Lambert(material.diffuseColor);      // …and the rock all round
   }
   for (int i = 0; i < ${LAMPS}; i++) {
     if (i >= uLampCount) break;
@@ -80,6 +99,9 @@ const LIGHT = /* glsl */ `
     bool hand = uLampDir[i].w > 0.5;
     float beam = hand ? 0.10 * smoothstep(0.76, 0.90, along) + 0.90 * smoothstep(0.945, 0.984, along)      // a round spot, with a faint ring of spill
       : 0.22 * smoothstep(0.55, 0.9, along) + 0.78 * smoothstep(0.90, 0.985, along);       // a wide spill round a tight beam
+    #ifdef CAVE_ROCK            // rock all round throws some of it back
+      reflectedLight.indirectDiffuse += vec3(1.0, 0.88, 0.70) * (uLampAt[i].w * (1.0 - dayHere) * (hand ? 0.007 : 0.02) / (1.0 + d2 / 45.0)) * BRDF_Lambert(material.diffuseColor);
+    #endif
     if (beam <= 0.0) continue;
     directLight.direction = toLamp / d;
     directLight.color = vec3(1.0, 0.9, 0.74) * (uLampAt[i].w * beam * smoothstep(8100.0, 2500.0, d2) / (hand ? 0.35 * d2 + 30.0 : 0.3 * d2 + 100.0));
@@ -101,13 +123,24 @@ const LIGHT = /* glsl */ `
     }
   }`;
 
+const SKY = /* glsl */ `
+  if (dayHere < 1.0) {
+    #if defined( USE_ENVMAP ) && defined( RE_IndirectDiffuse )
+      iblIrradiance *= dayHere;
+    #endif
+    #if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
+      radiance *= dayHere;
+    #endif
+  }`;
+
 /** Let campfires light a material. Call with its shader, after anything else that changes it. */
 export function takeFirelight(shader) {
   if (shader.uniforms.uFireCount || !shader.fragmentShader.includes('#include <lights_fragment_begin>')) return;   // done already (trees share materials), or nothing to light
-  Object.assign(shader.uniforms, fireUniforms);
+  Object.assign(shader.uniforms, fireUniforms, caveUniforms);
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>\n${PARS}`)
-    .replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>\n${LIGHT}`);
+    .replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>\n${LIGHT}`)
+    .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${SKY}`);
 }
 
 /** The lamps shining this frame: { far (m from the camera), at, dir (in the world), power, hand: a flashlight }. The nearest are seen. */
@@ -122,6 +155,7 @@ export function aimLamps(lamps, camera) {
 
 /** What stands in the way of the nearest fire's light, drawn all round it into a cube. */
 export class FireShadows {
+  caves = null;                         // the CaveView, once there are caves
   /** stones: the ring's geometry; flora, snags, people(): trunks and boulders, dead trees, and whatever moves (the other
    *  players' figures, the canvas of tents) */
   constructor(renderer, stones, flora, people, snags) {
@@ -131,11 +165,12 @@ export class FireShadows {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(1000, 1000, 1000);
     this.material = new THREE.ShaderMaterial({
-      uniforms: { uFrom: { value: new THREE.Vector3() } }, side: THREE.DoubleSide,
+      uniforms: { uFrom: { value: new THREE.Vector3() } }, side: THREE.DoubleSide, defaultAttributeValues: { aCave: [0, 0] },
       vertexShader: `#include <common>
         #include <skinning_pars_vertex>
-        varying vec3 vAt;
+        attribute vec2 aCave; varying vec3 vAt; varying float vRock;
         void main() {
+          vRock = aCave.x + aCave.y;             // only a cave's rock has it
           vec3 transformed = position;
           #include <skinbase_vertex>
           #include <skinning_vertex>
@@ -145,7 +180,8 @@ export class FireShadows {
           #endif
           p = modelMatrix * p; vAt = p.xyz; gl_Position = projectionMatrix * viewMatrix * p;
         }`,
-      fragmentShader: 'uniform vec3 uFrom; varying vec3 vAt; void main() { gl_FragColor = vec4(distance(vAt, uFrom), 0.0, 0.0, 1.0); }',
+      // a cave's rock is a skin round its air: it's the far side of that, seen from the next passage, that stands in the way
+      fragmentShader: 'uniform vec3 uFrom; varying vec3 vAt; varying float vRock; void main() { if (vRock > 0.0 && gl_FrontFacing) discard; gl_FragColor = vec4(distance(vAt, uFrom), 0.0, 0.0, 1.0); }',
     });
     this.scene.overrideMaterial = this.material;
     this.ring = new THREE.Mesh(stones, this.material);
@@ -158,9 +194,11 @@ export class FireShadows {
     fireUniforms.uFireShade.value = this.target.texture;
   }
 
-  gather(x, z) {
-    for (const m of this.near) { this.scene.remove(m); m.dispose(); }
+  /** cave: the one the fire is in, or null. */
+  gather(x, z, cave) {
+    for (const m of this.near) { this.scene.remove(m); m.dispose?.(); }
     this.near = [];
+    if (cave) { this.near = this.caves.rockAbout(cave, x, z, REACH, this.material); if (this.near.length) this.scene.add(...this.near); return; }
     const within = (set, geometry, stride, far, most, kind) => {
       const found = [];
       if (set === 'snags') this.snags.around(x, z, far).forEach((t) => { if (t.look === kind.look && this.snags.felling.down.has(t.id) <= kind.stump) found.push([Math.hypot(t.x - x, t.z - z), t.x, t.y, t.z, t.scale, t.rot]); });
@@ -193,7 +231,7 @@ export class FireShadows {
     fireUniforms.uFireShadeOn.value = on ? 1 : 0;
     if (!on) return;
     const key = `${fire.x},${fire.z}`;
-    if (this.at !== key || time > this.again) { this.at = key; this.again = time + 4; this.gather(fire.x, fire.z); }
+    if (this.at !== key || time > this.again) { this.at = key; this.again = time + 4; this.gather(fire.x, fire.z, fire.cave); }
     fireUniforms.uFireTurn.value = (fireUniforms.uFireTurn.value + 0.618034) % 1;     // a new pattern each frame, for TAA to average
     this.ring.matrix.copy(fire.matrix); this.ring.matrixWorld.copy(fire.matrix);
     this.players.children = this.people();

@@ -29,7 +29,8 @@ Ethan agreed to this order on 22DEC2026. Steps 3 and 5 can trade places to get o
   the boat; anyone aboard can fish, and the driver can stop driving to do it (Ethan asked for that). The logbook keeps your
   best of each fish and where you caught it. Built 23DEC2026; not yet judged by Ethan, by hand or by ear.
 
-That was the last step agreed. Nothing further is planned yet.
+That was the last step agreed. On 24DEC2026 the caves came (`CAVES.md`), and Ethan asked that some of their water could be
+fished: it can, all of it, for cave char. Nothing further is planned yet.
 
 The fight is the riskiest part, because only playing it shows whether it feels right. If it breaks the calm, shorten
 it or drop it and keep the rest.
@@ -58,6 +59,7 @@ They suit the island's date, March 28 at 57°N in Southeast Alaska.
 | Copper rockfish | Sea, from rocks and cliffs | 5 |
 | Lingcod | The same, deeper | 5 |
 | Halibut | Deep sea, from the boat | 5 |
+| Cave char | Pools and lakes in caves, and nowhere else | caves |
 
 ## How step 1 plays
 
@@ -169,6 +171,8 @@ the button lands rockfish, but always loses the other two.
 | `src/render/sleeves.js` | Your arms on something held, shared with the axe |
 | `src/sound/tackle.js` | The sounds; the reel, line and float are made in `synth.js` |
 | `blender/fishing.py` | Rod, reel, hands, float, the fish and their icons. The hikers' stances are `fish` and `benchfish` in `hiker_moves.py` |
+| `src/game/fishingWater.js` | What water a cast lands in, caves included |
+| `tools/checkCaveFishing.mjs` | Fishes every cave pool and lake from its banks |
 | `tools/checkFishing.mjs` | Plays it thousands of times. Run it after changing any number |
 | `src/game/cooking.js` | The rules of cooking and sharing. The tuning numbers are at the top |
 | `src/game/cookHands.js` | What E does with a fish at a fire, prompts and messages, eating, the lift |

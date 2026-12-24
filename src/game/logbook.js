@@ -8,6 +8,7 @@ const num = (...v) => v.every(Number.isFinite);
 /** What to call that water, for a line in the logbook. w: as fishingWater() has it; boat: were you in one? */
 export function whereabouts(w, boat) {
   if (w.sea) return boat ? 'At sea, from the boat' : w.rocky > 0.35 ? 'Off the rocks' : 'Off the beach';
+  if (w.cave) return 'In a cave';
   const from = boat ? ', from the boat' : '';
   if (w.lake) return `In a lake${from}`;
   return `${w.width < 7 ? 'In a small stream' : w.width < 17 ? 'In a small river' : w.width < 30 ? 'In a river' : 'In a big river'}${from}`;

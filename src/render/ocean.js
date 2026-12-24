@@ -256,7 +256,7 @@ export class Ocean {
     this.mesh = new THREE.Mesh(ringsGeometry(), this.material);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 1;
-    this.mesh.name = 'ocean';
+    this.mesh.name = 'ocean'; this.mesh.userData.outdoors = true;
     scene.add(this.mesh);
   }
 

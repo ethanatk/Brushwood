@@ -7,6 +7,9 @@
 // white water or a strong current, and a small stream has only small ones. (The speeds are the surface's: they lie near the
 // bed, where it runs about half as fast.)
 //
+// In a cave's pools and lakes lives a char found nowhere else, pale from never seeing the sun (there are such, cut off in the
+// caves of Iceland since the ice went), and now and then a Dolly Varden that has found its way in.
+//
 // The sea's fish keep near the bottom, so the line is let down to it. Rockfish and lingcod want rock, where the coast drops
 // off steeply, and so can be had from the shore; halibut want deep water over open ground, out where only a boat goes.
 //
@@ -15,7 +18,7 @@
 //   round   how heavy for its length (Fulton's condition factor: 100 g / cm³)
 //   tough   the most it can pull (1 if not said) · flat: a flatfish, which swims lying down
 //   hint    where to look for one, for the logbook
-//   likes   (water): how common it is there, 0 none .. about 1. water: as holding() has it
+//   likes   (water): how common it is there, 0 none .. about 1. water: as holding() has it, or STILL in a cave
 const clamp = (x, a = 0, b = 1) => Math.min(Math.max(x, a), b);
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 
@@ -27,6 +30,8 @@ export function holding(s) {
   const lake = w.depth > 0 && !Number.isNaN(w.lake) && !(w.pool > 0);
   return { depth: w.depth, lake, speed: Math.hypot(w.fx || 0, w.fz || 0), white: w.white || 0, width: lake || Number.isNaN(w.river) && !(w.pool > 0) ? 0 : w.width || 0, sea: false, rocky: 0 };
 }
+/** The water of a cave, all but its depth. (Not `lake`: what lives in the lakes outside goes by that.) */
+export const STILL = { cave: true, lake: false, speed: 0, white: 0, width: 0, sea: false, rocky: 0 };
 const calm = (w) => 1 - smooth(0.25, 0.55, w.white);
 
 export const FISH = {
@@ -39,7 +44,7 @@ export const FISH = {
   dolly: {
     name: 'Dolly Varden', a: 'a Dolly Varden', kg: [0.25, 0.85, 4.2], power: 1.12, leap: 0.1, round: 0.95,
     hint: 'In the deeper water of the lakes, and the pools of the bigger rivers.',
-    likes: (w) => (w.lake ? 0.12 * smooth(0.8, 1.5, w.depth) + 0.75 * smooth(2.5, 9, w.depth)   // and further down
+    likes: (w) => (w.cave ? 0.16 * smooth(1.4, 2.4, w.depth) : w.lake ? 0.12 * smooth(0.8, 1.5, w.depth) + 0.75 * smooth(2.5, 9, w.depth)   // and further down
       : w.width > 0 ? 0.7 * smooth(0.6, 1.4, w.depth) * (1 - smooth(1.2, 2.1, w.speed)) * calm(w) * smooth(4, 9, w.width) : 0),
   },
   steelhead: {
@@ -62,6 +67,12 @@ export const FISH = {
     name: 'Halibut', a: 'a halibut', kg: [4, 12, 70], power: 0.58, tough: 1.3, leap: 0, round: 1.2, flat: true,
     hint: 'On the bottom of the deep sea. Take a boat out to the darkest water on your map.',
     likes: (w) => (w.sea ? 0.55 * smooth(20, 32, w.depth) * (1 - 0.8 * smooth(0.3, 0.7, w.rocky)) : 0),
+  },
+  // (new kinds go at the end: which one is on the line is sent as its place in this list)
+  char: {
+    name: 'Cave char', a: 'a cave char', kg: [0.12, 0.45, 3.0], power: 0.95, leap: 0.03, round: 0.95,
+    hint: 'In the black water of caves, far from any daylight. Bring a flashlight.',
+    likes: (w) => (w.cave ? 0.62 * smooth(0.45, 1.1, w.depth) : 0),
   },
 };
 export const KINDS = Object.keys(FISH);

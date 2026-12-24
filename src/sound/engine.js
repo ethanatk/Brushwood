@@ -61,6 +61,12 @@ export class Engine {
       this.out.connect(this.limit).connect(ctx.destination);
       this.bus = {};
       for (const k of ['ambience', 'places', 'close']) { this.bus[k] = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 20000, Q: 0.3 }); this.bus[k].connect(this.out); }
+      // the ring of rock all round, in a cave: silent till echo() says so
+      const n = Math.round(ctx.sampleRate * 2.6), ring = ctx.createBuffer(2, n, ctx.sampleRate);
+      for (let ch = 0; ch < 2; ch++) { const o = ring.getChannelData(ch); let y = 0; for (let i = 0; i < n; i++) { const t = i / ctx.sampleRate; y += (Math.random() * 2 - 1 - y) * (0.12 + 0.5 * Math.exp(-t * 4)); o[i] = t < 0.012 ? 0 : y * Math.exp(-t * 2.4); } }
+      this.rings = new GainNode(ctx, { gain: 0 });
+      this.hollow = new ConvolverNode(ctx, { buffer: ring });
+      this.hollow.connect(this.rings).connect(this.out);
     }
     this.settle();
   }
@@ -83,6 +89,14 @@ export class Engine {
 
   /** How dulled a bus is: Hz above which it fades. */
   dull(bus, hz) { if (this.ctx) this.bus[bus].frequency.setTargetAtTime(hz, this.ctx.currentTime, 0.12); }
+
+  /** How much what's near rings on (0..1). The ringing is only worked out while there is any. */
+  echo(k) {
+    if (!this.ctx || (k < 0.01 && !this.hollows)) return;
+    if (k >= 0.01 && !this.hollows) { this.hollows = true; this.bus.places.connect(this.hollow); this.bus.close.connect(this.hollow); }
+    this.rings.gain.setTargetAtTime(0.5 * k, this.ctx.currentTime, 0.15);
+    if (k < 0.01 && this.rings.gain.value < 0.003) { this.hollows = false; this.bus.places.disconnect(this.hollow); this.bus.close.disconnect(this.hollow); }
+  }
 
   /** A loop to be told how loud it is, as often as you like: set(gain, { pan, cut, rate }). It only runs while it can be heard. */
   loop(name, bus = 'places') { const l = new Loop(this, name, bus); this.loops.add(l); return l; }

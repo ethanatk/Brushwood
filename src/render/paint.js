@@ -19,6 +19,7 @@
 // tagged painted-v1 in git.
 //
 // Switch: `enabled`. Settings: `settings` (read every frame).
+import { CAVE_GLSL, caveUniforms } from './caveDark.js';
 import * as THREE from 'three';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { atmos, haze, lighting } from './atmosphere.js';
@@ -28,6 +29,7 @@ const INKS = 20;                  // the look's 18, and two for grey weather (GR
 const FIRE_INKS = ['#8e1f10', '#d9481c', '#f5862a', '#ffc04a', '#fff0bd'];   // flames, whatever the hour
 const EMBER_INKS = ['#20130f', '#472313', '#7c3d1b', '#b5642c', '#dd9a52', '#f4cf93', '#a3200e', '#ee4a16'];   // and what they light, as far as the light goes
 const TORCH_INKS = ['#141a1a', '#26321f', '#465628', '#74803c', '#a9a45c', '#ddcb92', '#f8ecc8', '#4a3524', '#80603e', '#b8946a', '#8a8674', '#c4bda6'];     // what a flashlight shows at night: the land's own greens and earths, warm
+const CAVE_INKS = ['#0a0c11', '#14161c', '#221f22', '#352e2b', '#4d4238', '#6a5844', '#8a7354', '#ab9270', '#cfb992', '#eee2c6', '#1b2931', '#30444f', '#567079', '#8c5a30', '#bb8344', '#a8402c'];     // in a cave, by whatever light is brought there: stone and umber, slate for its water
 /** '#rrggbb' → [r, g, b], sRGB 0..1 as written (THREE.Color would turn it linear). */
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
 // Inks and haze for four lights. Haze: [colour, how much] at the mid, far and horizon distances.
@@ -76,6 +78,7 @@ export class PaintPass extends Pass {
     this.camera = camera; this.depth = depth; this.fire = fire;
     this.settings = { brush: 1.15, haze: 0.9, tones: 0.15, inks: 1.25, lines: 0.15, paper: 0.95 };
     this.fireGain = 1;                  // how much to turn the flames' own light up by, to see them as shown
+    this.under = 0;                     // how used the eyes are to the dark of a cave, 0..1
     this.material = new THREE.ShaderMaterial({
       uniforms: {
         tColor: { value: null }, tDepth: { value: null },
@@ -86,7 +89,7 @@ export class PaintPass extends Pass {
         uGain: { value: new THREE.Vector2(1, 1) },
         tFire: { value: null }, uFireOn: { value: 0 }, uDark: { value: 0 }, uFireInk: { value: FIRE_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) },
         uEmberInk: { value: EMBER_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uFireCount: fireUniforms.uFireCount, uFireAt: fireUniforms.uFireAt, uLens: { value: new THREE.Vector2(1, 1) },
-        uTorchInk: { value: TORCH_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uTorch: { value: 0 }, uLampCount: fireUniforms.uLampCount, uLampAt: fireUniforms.uLampAt, uLampDir: fireUniforms.uLampDir,
+        uTorchInk: { value: TORCH_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uTorch: { value: 0 }, uCaveInk: { value: CAVE_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uCamWorld: { value: new THREE.Matrix4() }, ...caveUniforms, uLampCount: fireUniforms.uLampCount, uLampAt: fireUniforms.uLampAt, uLampDir: fireUniforms.uLampDir,
       },
       vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
       fragmentShader: /* glsl */ `
@@ -107,6 +110,8 @@ export class PaintPass extends Pass {
           vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
           return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
         }
+        uniform vec3 uCaveInk[${CAVE_INKS.length}]; uniform mat4 uCamWorld;
+        ${CAVE_GLSL}
         // Oklab (Björn Ottosson): equal steps look equal, so lightness steps and "nearest ink" behave
         // as the eye expects
         vec3 toLinear(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
@@ -240,6 +245,13 @@ export class PaintPass extends Pass {
               best = mix(best / bw, tb / tw, torch) * bw;
             }
             best /= bw;
+            float caved = sky || uCave.w < 0.5 ? 0.0 : 1.0 - caveDay((uCamWorld * vec4((vUv * 2.0 - 1.0) * uLens * zc, -zc, 1.0)).xyz);
+            if (caved > 0.0) {
+              vec3 cb = vec3(0.0); float cw = 0.0, cd = 1e9, cn[${CAVE_INKS.length}];
+              for (int k = 0; k < ${CAVE_INKS.length}; k++) { vec3 d = uCaveInk[k] - lab; cn[k] = d.x * d.x * 0.8 + dot(d.yz, d.yz) * 2.0; cd = min(cd, cn[k]); }
+              for (int k = 0; k < ${CAVE_INKS.length}; k++) { float w = exp((cd - cn[k]) / 0.005); cb += uCaveInk[k] * w; cw += w; }
+              best = mix(best, cb / cw, caved);
+            }
             float k = uInkMix * (sky ? 0.35 : 0.6 * (1.0 - 0.75 * hz.w));   // eased off in the haze, or it breaks into stripes
             k *= 1.0 - 0.75 * turn;
             lab.yz = mix(lab.yz, best.yz, k);
@@ -313,8 +325,9 @@ export class PaintPass extends Pass {
     const day = (1 - haze.uFarK.value) / 0.42;
     u.uHaze.value = s.haze * lighting.layers * (1 - 0.6 * atmos.uCloudCover.value ** 3) * (1 - 0.5 * day);
     const fire = this.fire();
-    u.uDark.value = Math.min(1, 0.1 + atmos.uNight.value + 0.5 * (1 - Math.min(Math.max(atmos.uSunDir.value.y * 4, 0), 1)));   // by day the sun drowns a fire's light
+    u.uDark.value = Math.min(1, 0.1 + this.under + atmos.uNight.value + 0.5 * (1 - Math.min(Math.max(atmos.uSunDir.value.y * 4, 0), 1)));   // by day the sun drowns a fire's light
     u.uTorch.value = this.fireGain * u.uDark.value;
+    u.uCamWorld.value.copy(this.camera.matrixWorld);
     u.uLens.value.set(this.camera.aspect, 1).multiplyScalar(Math.tan((this.camera.fov * Math.PI) / 360));
     u.tFire.value = fire; u.uFireOn.value = fire ? this.fireGain : 0;
     u.uLines.value = s.lines; u.uPaper.value = s.paper;

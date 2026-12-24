@@ -538,6 +538,7 @@ export class Bigfoot {
   freeWay(yaw, d) {
     const dx = -Math.sin(yaw), dz = -Math.cos(yaw), p = this.at;
     for (const o of this.solids.near) {
+      if (o.cave) continue;                                            // (a campfire in a cave, under his feet)
       const ox = o.x - p.x, oz = o.z - p.z, ahead = ox * dx + oz * dz, r = o.r + GIRTH + 0.1;
       if (ahead > 0 && ahead < d + r && Math.abs(ox * dz - oz * dx) < r) return false;
     }

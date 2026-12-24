@@ -1,10 +1,11 @@
 // Places worth starting from, found on the generated island (so they suit any seed).
 import * as THREE from 'three';
 import { FALL, SEG } from './world/rivers.js';
+import { CELL, turn } from './world/caveSites.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
-export function findViewpoints(isl) {
+export function findViewpoints(isl, caves = null) {
   const S = (x, z) => isl.sample(x, z);
   const rays = [];
   for (let a = 0; a < 360; a += 3) {
@@ -217,6 +218,37 @@ export function findViewpoints(isl) {
     views['Lake'] = { pos: V(lake.x, lake.h + 1.7, lake.z), look: V(lake.x + Math.cos(a) * 200, lake.h - 4, lake.z + Math.sin(a) * 200), mode: 'walk' };
   }
 
+  if (caves) underground(caves, views);
+
   views['Aerial'] = { pos: V(-2600, 950, 4800), look: V(top.x * 0.5, 120, top.z * 0.5), mode: 'fly' };
   return views;
+}
+
+/** A cave's mouth, a great hall, and by a cave's lake. */
+function underground(caves, views) {
+  const at = (L, u, y, v) => V(L.ox + u * L.cos + v * L.sin, L.oy + y, L.oz - u * L.sin + v * L.cos);
+  const holds = (c, name) => c.pieces.some((e) => e.kit.name === name), first = (...names) => caves.all.find((c) => names.some((n) => holds(c, n)));
+  const c = first('lake1') ?? first('great0') ?? caves.all[0];
+  if (!c) return;
+  const out = at(c.lay, -13, 0, 1.5);
+  out.y = caves.ground.height(out.x, out.z) + 1.7;
+  views['Cave mouth'] = { pos: out, look: at(c.lay, 0, 1.6, 0), mode: 'walk' };
+  /** Somewhere dry to stand in a piece, as far from its middle as can be. */
+  const stand = (c, e) => {
+    const L = c.lay, m = [0, 0], { cells } = e.kit;
+    for (const [i, , k] of cells) { const [a, b] = turn(e.rot, i, k); m[0] += (a * CELL) / cells.length; m[1] += (b * CELL) / cells.length; }
+    const mid = at(L, e.x + m[0], e.y, e.z + m[1]), R = (Math.max(...cells.map((q) => q[0])) + 1) * CELL * 0.6;
+    let best = null;
+    for (let r = R; r > 0 && !best; r -= 0.5) for (let k = 0; k < 24; k++) {
+      const a = (k / 24) * Math.PI * 2, x = mid.x + Math.cos(a) * r, z = mid.z + Math.sin(a) * r, f = caves.floor(x, z, mid.y + 1);
+      if (f === null || Math.abs(f - mid.y) > 0.6 || !caves.inside(x, f + 1, z) || caves.nearest(x, f + 1.6, z, 1).d < 1) continue;
+      const w = caves.water(x, z);
+      if (w === null || f > w + 0.05) { best = V(x, f + 1.7, z); break; }
+    }
+    return best && { pos: best, look: V(mid.x, mid.y + 1, mid.z), mode: 'walk' };
+  };
+  for (const [label, ...names] of [['Cave hall', 'great0', 'hall0', 'hall1'], ['Cave lake', 'lake1', 'lake0', 'deep0']]) {
+    const n = names.find((q) => first(q)), k = n && first(n), v = k && stand(k, k.pieces.find((e) => e.kit.name === n));
+    if (v) views[label] = v;
+  }
 }

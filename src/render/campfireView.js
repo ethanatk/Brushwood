@@ -15,7 +15,7 @@ const CHAR_HOURS = 5;                   // in-game hours until a piece is burnt 
 const smooth = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
 const toward = (v, to, dt, secs) => v + (to - v) * (1 - Math.exp(-dt / secs));
 
-/** Where a fire stands: tipped to the ground a little, so the stones sit on a slope. */
+/** Where a fire stands: tipped to the ground a little, so the stones sit on a slope. island: what's under it (Fires.bed). */
 export function seat(island, x, z, rot, out = new THREE.Matrix4()) {
   const r = 0.7, dx = (island.height(x + r, z) - island.height(x - r, z)) / (2 * r), dz = (island.height(x, z + r) - island.height(x, z - r)) / (2 * r);
   const y = (island.height(x + r, z) + island.height(x - r, z) + island.height(x, z + r) + island.height(x, z - r)) / 4;
@@ -73,7 +73,7 @@ function campfireMaterial(state, maps, ghost = null) {
           ember = heat * smoothstep(0.08, 0.75, prone) * (crack * 1.15 + 0.1) * breath;
           diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.3 * heat), mix(diffuseColor.rgb, vec3(0.36, 0.34, 0.32), 0.45) * 1.15, (1.0 - smoothstep(0.0, 0.5, heat)) * vFire.y);   // cold ash is pale
         } else diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.2, 0.17, 0.15), smoothstep(0.1, 1.0, prone) * (0.25 + 0.6 * vFire.y));
-        diffuseColor.rgb *= 1.0 - 0.3 * uWet * (1.0 - heat);
+        diffuseColor.rgb *= 1.0 - 0.3 * uWet * (1.0 - heat) * (1.0 - vFire.w);          // w: under a roof
         if (uGhost.w > 0.0) { diffuseColor = vec4(diffuseColor.rgb * uGhost.rgb * 1.6, 0.8); }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         ember = clamp(ember, 0.0, 1.5);
@@ -93,6 +93,7 @@ export class CampfireView {
     this.lit = [];                      // the nearest that burn or glow, nearest first
     this.onMoved = () => {};            // fires came or went: the grass has to part for them
     this.time = 0; this.dim = 1;
+    this.caves = null;                  // the CaveView, once there are caves
     fires.onChange = () => { this.changed = true; };
     fires.onFed = (f, item) => { this.look(f).fed = this.time; this.look(f).burst = item === 'log' ? 1 : 0.6; };
   }
@@ -138,16 +139,24 @@ export class CampfireView {
   propose(at, ok) {
     this.ghost.visible = !!at;
     if (!at) return;
-    seat(this.island, at.x, at.z, at.rot, this.ghost.matrix);
+    seat(this.fires.bed(at), at.x, at.z, at.rot, this.ghost.matrix);
     this.ghost.matrixWorldNeedsUpdate = true;
     if (ok) this.tint.value.set(1.0, 0.9, 0.66, this.dim); else this.tint.value.set(1.0, 0.16, 0.08, this.dim);
   }
 
+  /** For a fire in a cave: which, how high the roof is over it, and the way its smoke draws off, toward the mouth. */
+  within(f) {
+    const C = this.caves?.caves, c = f.cave ? C?.under(f.x, f.y + 0.3, f.z)?.c : null;
+    if (!c) return { cave: null, roof: 0 };
+    const roof = Math.min(C.roof(f.x, f.y + 0.3, f.z) - f.y, 30), L = c.lay, d = Math.hypot(L.ox - f.x, L.oz - f.z) || 1;
+    return { cave: c, roof, draft: { x: ((L.ox - f.x) / d) * 0.03, z: ((L.oz - f.z) / d) * 0.03 } };
+  }
+
   look(f) {
     let l = this.looks.get(f.id);
-    if (!l) {
+    if (!l || l.x !== f.x || l.z !== f.z) {                  // (or another by that name, in someone else's game)
       l = {
-        x: f.x, z: f.z, seed: (Math.abs(f.x * 12.9898 + f.z * 78.233) % 1) * 100, matrix: seat(this.island, f.x, f.z, f.rot), light: new THREE.Vector3(), base: new THREE.Vector3(),
+        x: f.x, z: f.z, seed: (Math.abs(f.x * 12.9898 + f.z * 78.233) % 1) * 100, matrix: seat(this.fires.bed(f), f.x, f.z, f.rot), ...this.within(f), light: new THREE.Vector3(), base: new THREE.Vector3(),
         size: 0, heat: 0, soot: 0, fed: -100, burst: 0, smoke: 0, bright: 0, charring: 0,        // charring: how black the fish at it is (cookingView.js)
         wood: FROM.map((from) => { const there = from <= 0 || f.fuel > from; return { there, v: there ? 1 : 0, burnt: from <= 0 ? 1 : f.lit ? 0.5 : 1, up: 0, fall: 0 }; }),
       };
@@ -167,17 +176,23 @@ export class CampfireView {
     const hours = (dt * 24) / (dayMinutes * 60), all = this.fires.all;
     for (const id of this.looks.keys()) if (!all.has(id)) { this.looks.delete(id); this.changed = true; }
     if (this.material.userData.time) this.material.userData.time.value = time;
-    const c = camera.position, shown = [];
+    const c = camera.position, shown = [], here = this.caves?.under?.c ?? null, blind = !!this.caves?.sealed;
     for (const f of all.values()) {
       const l = this.look(f), since = time - l.fed;
-      l.fire = f; l.d = Math.hypot(f.x - c.x, f.z - c.z);
+      l.fire = f; l.d = Math.hypot(f.x - c.x, f.z - c.z); l.path = null;
+      // one in a cave is out of sight of the hill over it, and the other way round; it's heard by way of the mouth
+      const elsewhere = l.cave !== here, L = (l.cave ?? here)?.lay;
+      if (elsewhere) l.path = { x: L.ox, y: L.oy + 1.5, z: L.oz, d: Math.hypot(L.ox - c.x, L.oy + 1.5 - c.y, L.oz - c.z) + Math.hypot(L.ox - f.x, L.oy + 1.5 - f.y, L.oz - f.z) };
+      l.seen = !elsewhere || (l.cave ? !here && this.caves.looksInto(l.cave, c) : !blind);
+      l.order = l.d + (elsewhere ? 1000 : 0);
+      const wet = l.cave ? 0 : Math.min(rain, 1);
       const flare = since < 6 ? l.burst * smooth(0.1, 0.6, since) * (1 - smooth(1.2, 5, since)) : 0;
       l.flare = flare;
-      l.size = toward(l.size, this.sizeFor(f) * (1 - 0.35 * Math.min(rain, 1)) + (f.lit ? 0.22 * flare : 0), dt, f.lit ? (l.size < 0.3 ? 1.6 : 0.7) : 1.2);
+      l.size = toward(l.size, this.sizeFor(f) * (1 - 0.35 * wet) + (f.lit ? 0.22 * flare : 0), dt, f.lit ? (l.size < 0.3 ? 1.6 : 0.7) : 1.2);
       if (!f.lit && l.size < 0.01) l.size = 0;
       l.heat = f.lit ? toward(l.heat, 0.5 + 0.5 * smooth(1, 12, f.fuel), dt, 5) : Math.max(0, l.heat - hours / 5);    // coals glow on for some hours
       l.soot = f.lit ? Math.min(1, l.soot + hours / 4 + dt / 60) : 1;
-      l.smoke = toward(l.smoke, f.lit ? 0.3 + 0.5 * flare + 0.4 * Math.min(rain, 1) + 0.25 * (1 - smooth(0, 4, f.fuel)) + 0.55 * (l.charring ?? 0) : 0.35 * l.heat, dt, 1.5);
+      l.smoke = toward(l.smoke, f.lit ? 0.3 + 0.5 * flare + 0.4 * wet + 0.25 * (1 - smooth(0, 4, f.fuel)) + 0.55 * (l.charring ?? 0) : 0.35 * l.heat, dt, 1.5);
       l.wood.forEach((w, k) => {
         const want = FROM[k] <= 0 || f.fuel > FROM[k];
         if (want && !w.there) { Object.assign(w, { there: true, v: 1, burnt: 0, up: 0.45 + 0.12 * (k % 3), fall: 0 }); }
@@ -187,19 +202,19 @@ export class CampfireView {
           if (f.lit) w.burnt = Math.min(1, w.burnt + (hours / CHAR_HOURS) * (k < 6 ? 2.2 : 1) * (1.6 - w.burnt));
         } else w.v = Math.max(0, w.v - dt / 9);
       });
-      if (l.d < FAR) shown.push(l);
+      if (l.seen && l.d < FAR) shown.push(l);
     }
 
     // fires flicker: slow swells with quick flutters over them
     const flick = (t, s) => 1 + 0.1 * Math.sin(t * 7.3 + s) * Math.sin(t * 3.1 + s * 2) + 0.07 * Math.sin(t * 13.7 + s * 3) + 0.05 * Math.sin(t * 23.9 + s * 5) * Math.sin(t * 5.3);
-    shown.sort((a, b) => a.d - b.d);
+    shown.sort((a, b) => a.order - b.order);
     shown.length = Math.min(shown.length, MAX);
     const T = this.table.image.data;
     const dim = (this.dim = 1.6 / exposure);                                       // the eye opens at night; glowing things shouldn't wash out
     shown.forEach((l, i) => {
       this.mesh.setMatrixAt(i, l.matrix);
       const at = i * (PIECES + 1) * 4;
-      T.set([l.heat, l.soot, dim * (0.4 + 0.6 * night), 0], at);
+      T.set([l.heat, l.soot, dim * (0.4 + 0.6 * night), l.cave ? 1 : 0], at);
       l.wood.forEach((w, k) => T.set([w.v, w.burnt, w.up, 0], at + (k + 1) * 4));
       l.flick = flick(time, l.seed) * (1 + 0.25 * l.flare);
       l.bright = (6.4 * l.size * l.flick + 0.5 * l.heat) * (0.4 + 0.6 * night);          // at dusk the eye hasn't opened up yet
@@ -212,9 +227,11 @@ export class CampfireView {
     this.lit = shown.filter((l) => l.size > 0 || l.heat > 0.02);
     const U = fireUniforms, lights = [...this.lit, ...shown.filter((l) => !this.lit.includes(l))].slice(0, LIT);     // cold ones too, for the paint's inks; their light is 0
     U.uFireCount.value = lights.length;
-    lights.forEach((l, i) => { const p = _v.copy(l.light).applyMatrix4(camera.matrixWorldInverse); U.uFireAt.value[i].set(p.x, p.y, p.z, l.heat > 0.02 || l.size > 0 ? l.bright : 0); });
+    lights.forEach((l, i) => { const p = _v.copy(l.light).applyMatrix4(camera.matrixWorldInverse); U.uFireAt.value[i].set(p.x, p.y, p.z, l.heat > 0.02 || l.size > 0 ? l.bright : 0); U.uFireIn.value[i] = l.cave ? 1 : 0; });
     U.uFireToWorld.value.setFromMatrix4(camera.matrixWorld);
-    terrainUniforms.uScorch.value.forEach((v, i) => { const l = shown[i]; if (l) v.set(l.x, l.z, l.soot, l.heat); else v.set(0, 0, 0, 0); });
+    const out = shown.filter((l) => !l.cave), under = shown.filter((l) => l.cave);
+    terrainUniforms.uScorch.value.forEach((v, i) => { const l = out[i]; if (l) v.set(l.x, l.z, l.soot, l.heat); else v.set(0, 0, 0, 0); });
+    U.uSoot.value.forEach((v, i) => { const l = under[i]; if (l) v.set(l.base.x, l.base.y, l.base.z, l.soot); else v.set(0, -1e5, 0, 0); });
     if (this.changed) { this.changed = false; this.onMoved([...all.values()]); }
   }
 }

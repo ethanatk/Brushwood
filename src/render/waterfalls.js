@@ -263,7 +263,7 @@ export class Waterfalls {
     NOISE ??= noiseTexture();
     this.material = curtainMaterial();
     this.group = new THREE.Group();
-    this.group.name = 'waterfalls';
+    this.group.name = 'waterfalls'; this.group.userData.outdoors = true;
     scene.add(this.group);
     this.list = [];
     const plan = island.waterPlan;
@@ -464,7 +464,7 @@ export class Waterfalls {
     this.spray = new THREE.Mesh(g, sprayMaterial(tex));
     this.spray.frustumCulled = false;
     this.spray.renderOrder = 3;
-    this.spray.name = 'spray';
+    this.spray.name = 'spray'; this.spray.userData.outdoors = true;
     scene.add(this.spray);
   }
 
@@ -496,7 +496,7 @@ export class Waterfalls {
     this.mist = new THREE.Mesh(g, mistMaterial());
     this.mist.frustumCulled = false;
     this.mist.renderOrder = 3;
-    this.mist.name = 'mist';
+    this.mist.name = 'mist'; this.mist.userData.outdoors = true;
     scene.add(this.mist);
   }
 }

@@ -110,7 +110,7 @@ export class Doings {
     const c = this.controls, b = c.base, here = new Set(['me']);
     this.walker('me', b.x, b.y, b.z, c.mode === 'walk' && !c.held ? (c.climbing ? 'climb' : c.swimming ? 'swim' : 'walk') : null, dt, { air: c.airborne, vy: c.jump.vy, reach: this.swimView?.fig?.reach });
     // sliding down rock too steep to stand on
-    const down = c.airborne && c.feet !== null && c.jump.y < this.ground(b.x, b.z) + 0.03 ? clamp((-c.jump.vy - 0.6) / 5) : 0;
+    const down = c.airborne && c.feet !== null && c.jump.y < this.ground(b.x, b.z, b.y) + 0.03 ? clamp((-c.jump.vy - 0.6) / 5) : 0;
     this.slid = down > 0 ? 0.12 : Math.max((this.slid ?? 0) - dt, 0);
     if (down > 0) this.slidAt = down;
     this.sliding.set(this.slid > 0 ? MIX.slide * (0.35 + 0.65 * this.slidAt) : 0, { rate: 0.85 + 0.3 * (this.slidAt ?? 0) });
@@ -120,7 +120,7 @@ export class Doings {
       const q = f.root.position, mode = this.avatars.riding(p.id) ? null : modeName(p.track.at(-1)?.mode);
       if (Math.hypot(q.x - this.scape.x, q.z - this.scape.z) > FAR.step + 10) continue;
       here.add(p.id);
-      this.walker(p.id, q.x, f.last?.y ?? q.y, q.z, ['walk', 'swim', 'climb'].includes(mode) ? mode : null, dt, { air: mode === 'walk' && (f.last?.y ?? q.y) - this.ground(q.x, q.z) > 0.2, vy: f.vy, reach: f.fig?.reach });
+      this.walker(p.id, q.x, f.last?.y ?? q.y, q.z, ['walk', 'swim', 'climb'].includes(mode) ? mode : null, dt, { air: mode === 'walk' && (f.last?.y ?? q.y) - this.ground(q.x, q.z, f.last?.y ?? q.y) > 0.2, vy: f.vy, reach: f.fig?.reach });
     }
     for (const id of this.feet.keys()) if (!here.has(id)) this.feet.delete(id);
   }
@@ -149,7 +149,7 @@ export class Doings {
 
   /** A foot comes down. */
   step(id, q, hard = 1) {
-    const u = underfoot(this.island, q.x, q.z, this.weather.now, this.ground), me = id === 'me', { x, y, z } = q, far = FAR.step;
+    const u = underfoot(this.island, q.x, q.z, this.weather.now, this.ground, q.y), me = id === 'me', { x, y, z } = q, far = FAR.step;
     const run = clamp((q.speed - 1) / 5), g = hard * (0.4 + 0.6 * run) * any(0.8, 1.1), [name, loud, rate, cut] = GROUND[u.on];
     this.on = u.on;
     if (u.on === 'water' && u.depth > 0.45) { this.at('wade', 'slosh', x, y + u.depth, z, { gain: clamp(u.depth, 0.5, 1.1) * (0.5 + 0.5 * run), rate: 1.05 - 0.2 * clamp(u.depth), cut: 4500, far }); return; }
@@ -162,7 +162,7 @@ export class Doings {
   }
 
   leap(id, q) {
-    const u = underfoot(this.island, q.x, q.z, this.weather.now, this.ground), [name, loud, rate, cut] = GROUND[u.on];
+    const u = underfoot(this.island, q.x, q.z, this.weather.now, this.ground, q.y), [name, loud, rate, cut] = GROUND[u.on];
     this.at('jump', name, q.x, q.y, q.z, { gain: 1.3 * loud, rate: rate * 1.1, cut, far: FAR.step });
     if (id === 'me') this.mine('jump', 'cloth', { gain: 0.6, rate: 1.15 });
   }
@@ -170,7 +170,7 @@ export class Doings {
   land(id, q) {
     const v = clamp(-q.vy / 9, 0, 1.3);
     if (v < 0.08) return;                                                       // off a kerb: just the next step
-    const u = underfoot(this.island, q.x, q.z, this.weather.now, this.ground), [name, loud, rate, cut] = GROUND[u.on], { x, y, z } = q, far = FAR.step * 1.4;
+    const u = underfoot(this.island, q.x, q.z, this.weather.now, this.ground, q.y), [name, loud, rate, cut] = GROUND[u.on], { x, y, z } = q, far = FAR.step * 1.4;
     q.gone = 0;
     if (u.on === 'water') { if (id !== 'me' || u.depth < 0.4) this.at('land', 'plunge', x, y, z, { gain: 0.4 + 0.5 * v, rate: 1.25, far }); return; }            // (your own into deeper water: water(), below)
     this.at('land', 'thud', x, y, z, { gain: 0.3 + 0.8 * v, rate: 1.25 - 0.4 * v, far });

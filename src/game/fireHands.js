@@ -1,6 +1,7 @@
 // The player's side of campfires: choosing where one goes, and what E does when looking at one.
 //   B choose a spot (E build it there, B again to stop) · E at a fire: put wood on, or light it again; or a fish (cookHands.js)
 import { ITEMS, icon, label } from './items.js';
+import { caveSpot } from './caving.js';
 import { BUILD, HOURS_EACH, MAX_FUEL, RELIGHT, STICKS, STICKS_AGAIN, kindling } from './fires.js';
 import { meter } from '../ui/ui.js';
 
@@ -9,6 +10,7 @@ const REACH = 3.3;                      // m from your feet to the middle of a f
 const WIDE = 0.3;                       // radians: how wide of it you may look
 const TRUNK = 1.5, BOULDER = 2.4;       // m to keep from the middle of these
 export const WHY = {
+  cave: 'Not in a cave’s mouth', wall: 'Too close to the rock', low: 'The roof is too low here',
   steep: 'Too steep here', wet: 'Too wet here', near: 'Too close to another fire', tent: 'Too close to a tent', tree: 'Too close to a tree', stump: 'Too close to a stump', rock: 'Too close to a boulder', high: 'Too high up',
 };
 const BACK = {                          // what the host says when it's no after all
@@ -18,7 +20,7 @@ const BACK = {                          // what the host says when it's no after
 export class FireHands {
   constructor({ camera, controls, fires, view, pack, ui, island, flora, snags, cook }) {
     Object.assign(this, { camera, controls, fires, view, pack, ui, island, flora, snags, cook });
-    this.placing = null;                // { x, z, rot, no } while choosing a spot
+    this.placing = null;                // { x, z, rot, no; in a cave: y, cave } while choosing a spot
     this.target = null;                 // the fire being looked at
     fires.onBack = (why) => ui.no(`${BACK[why] ?? 'That didn’t work'}. You have your wood back.`);
   }
@@ -42,6 +44,7 @@ export class FireHands {
   /** Where the player is looking on the ground, within reach; and what's wrong with it. */
   aim(look) {
     const c = this.camera.position, feet = c.y - this.controls.eye;
+    if (this.controls.cave?.inside) return this.aimIn(look, c, feet);
     let d = FAR;
     for (let t = 0.5; t < 12; t += 0.1) {
       if (c.y + look.y * t < this.island.height(c.x + look.x * t, c.z + look.z * t)) { d = Math.hypot(look.x, look.z) * t; break; }
@@ -50,6 +53,18 @@ export class FireHands {
     const yaw = this.controls.yaw, x = c.x - Math.sin(yaw) * d, z = c.z - Math.cos(yaw) * d;
     const no = Math.abs(feet - this.island.height(x, z)) > 3 ? 'high' : (this.fires.refuse(x, z) ?? this.inTheWay(x, z));
     return { x, z, rot: yaw, no };
+  }
+
+  /** The same in a cave: on its floor, and drawn back from a wall or the water. */
+  aimIn(look, c, feet) {
+    const { caves } = this.controls.cave, yaw = this.controls.yaw;
+    let d = FAR;
+    for (let t = 0.5; t < 12; t += 0.1) if (caves.solid(c.x + look.x * t, c.y + look.y * t, c.z + look.z * t)) { d = Math.hypot(look.x, look.z) * t; break; }
+    d = Math.min(Math.max(d, NEAR), FAR);
+    const at = (r) => { const x = c.x - Math.sin(yaw) * r, z = c.z - Math.cos(yaw) * r, y = caveSpot(caves, x, feet, z)?.y ?? feet; return { x, y, z, rot: yaw, cave: true, no: this.fires.refuse(x, z, y) }; };
+    const first = at(d);
+    for (let r = d; ['wall', 'wet'].includes(first.no) && r > NEAR; r -= 0.2) { const p = at(r); if (!p.no) return p; }
+    return first;
   }
 
   inTheWay(x, z) {
@@ -67,7 +82,7 @@ export class FireHands {
     const p = this.placing;
     if (p) {
       if (p.no) this.ui.no(`${WHY[p.no]}.`, { id: 'place' });
-      else if (p.x !== undefined) { this.fires.build(p.x, p.z, p.rot); this.stop(); }
+      else if (p.x !== undefined) { this.fires.build(p.x, p.z, p.rot, p.y); this.stop(); }
       return true;
     }
     const f = this.target;

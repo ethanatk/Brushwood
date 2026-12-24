@@ -33,6 +33,9 @@ export class WorkerPool {
     });
   }
 
+  /** Tell every worker something, before any job still in the queue. */
+  tell(msg) { for (const w of this.workers) w.postMessage(msg); }
+
   /** Change what waits in the queue (e.g. drop jobs no longer wanted, re-rank by distance).
    *  fn(msg, priority) → the new priority, the same one to leave it be, or null to drop it. */
   reprioritise(fn) {

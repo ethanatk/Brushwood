@@ -3,6 +3,7 @@
 // and the host can look up any tree it's asked about (src/game/felling.js).
 //
 // A few are dead: bare silver snags among the living, the only ones that can be cut down.
+import { inMouth } from './caveSites.js';
 import { TREELINE } from './island.js';
 import { smooth } from './noise.js';
 
@@ -36,6 +37,7 @@ export function treeAt(isl, i, j) {
   const r = hash(i, j, 201);
   if (r > 0.92) return null;
   const x = (i + 0.1 + 0.8 * hash(i, j, 202)) * TREE_CELL, z = (j + 0.1 + 0.8 * hash(i, j, 203)) * TREE_CELL;
+  if (isl.mouths && inMouth(isl.mouths, x, z)) return null;
   const s = isl.sample(x, z);                              // reused by the next call: read it now
   if (s.h < 2.5 || s.h > TREELINE + 40 || s.water.depth > -1 || s.water.near < 2 || s.water.spray > 0.1) return null;   // not in the water nor on its brink
   const { h, forest, m, dry, e } = s;
@@ -58,6 +60,7 @@ export function treeAt(isl, i, j) {
 export function rockAt(isl, i, j) {
   const { hash } = isl;
   const x = (i + hash(i, j, 211)) * ROCK_CELL, z = (j + hash(i, j, 212)) * ROCK_CELL;
+  if (isl.mouths && inMouth(isl.mouths, x, z)) return null;
   const s = isl.sample(x, z), h = s.h, bank = s.water.bank;
   if (h < -1.5) return null;
   const slope = slopeAt(isl, x, z, h);
@@ -74,6 +77,7 @@ export const BRUSH_CELL = 1.25;
 export function brushAt(isl, i, j) {
   const { hash, noise } = isl;
   const x = (i + 0.1 + 0.8 * hash(i, j, 241)) * BRUSH_CELL, z = (j + 0.1 + 0.8 * hash(i, j, 242)) * BRUSH_CELL;
+  if (isl.mouths && inMouth(isl.mouths, x, z)) return null;
   const s = isl.sample(x, z);
   if (s.h < 4 || s.h > TREELINE + 40 || s.water.depth > -0.3) return null;
   const { h, forest, dry, e } = s;

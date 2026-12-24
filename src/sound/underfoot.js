@@ -6,8 +6,11 @@ const E = 0.35;                         // m either side the slope is taken over
 const w = {};
 
 /** At (x, z): { on: 'grass' | 'forest' | 'sand' | 'wetSand' | 'shingle' | 'rock' | 'snow' | 'water', depth of water (m), meadow, wet (0..1) }.
- *  weather: as Weather.now. ground(x, z): how high the ground is, if not the island's own. */
-export function underfoot(island, x, z, weather, ground = null) {
+ *  weather: as Weather.now. ground(x, z): how high the ground is, if not the island's own. y: about how high the feet are, for
+ *  ground.by(y) to say whether that's in a cave (main.js). */
+export function underfoot(island, x, z, weather, ground = null, y = null) {
+  const cave = y === null ? null : ground?.by?.(y);
+  if (cave && cave.water(x, z) !== undefined) { const { depth } = waterAt(island, x, z, w, cave); return { on: depth > 0.05 ? 'water' : 'rock', depth, meadow: 0, wet: 0.6 }; }
   const s = island.sample(x, z), { h, forest, shingle, turf, meadow } = s, bank = s.water.depth > -0.5 ? 1 : 0;     // (one object, used again: read it now)
   const at = (px, pz) => island.height(px, pz);
   const grade = Math.hypot(at(x + E, z) - at(x - E, z), at(x, z + E) - at(x, z - E)) / (2 * E), slope = 1 - 1 / Math.sqrt(1 + grade * grade);

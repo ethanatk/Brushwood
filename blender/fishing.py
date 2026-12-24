@@ -8,7 +8,7 @@ Writes
                                 crank       the reel's handle, turning about X through its origin (at CRANK on the rod)
                                 handR       a fist round the grip, and its sleeve; handL: the same, on the crank's knob
                                 float       standing in the water, the waterline at the origin
-                                cutthroat, dolly, steelhead, rockfish, lingcod, halibut
+                                cutthroat, dolly, steelhead, rockfish, lingcod, halibut, char
                                             a fish 1 m long, its nose toward +Y, its middle at the origin (the halibut
                                             on edge, its dark side toward +X: the game lays it flat to swim)
   assets/models/fishing.json    where the crank and its knob are, and the top of the rod (three.js axes)
@@ -157,6 +157,8 @@ LOOKS = {
     "lingcod": dict(back=(0.060, 0.062, 0.042), flank=(0.215, 0.200, 0.130), belly=(0.58, 0.55, 0.44), blush=(0.36, 0.27, 0.14), fin=(0.18, 0.150, 0.085), edge=None, slash=None),
     # a halibut: dark olive marbled like the sea bed above, white beneath
     "halibut": dict(back=(0.075, 0.068, 0.040), flank=(0.165, 0.145, 0.085), belly=(0.82, 0.80, 0.74), blush=(0.30, 0.27, 0.17), fin=(0.135, 0.115, 0.068), edge=None, slash=None),
+    # a cave char: a char whose people have not seen the sun for ten thousand years, and have all but lost their color
+    "char": dict(back=(0.40, 0.33, 0.31), flank=(0.62, 0.50, 0.45), belly=(0.82, 0.73, 0.67), blush=(0.74, 0.42, 0.36), spot=(0.88, 0.80, 0.73), every=0.030, fin=(0.68, 0.38, 0.31), edge=(0.90, 0.85, 0.79), slash=None),
 }
 SPOTTED = ("cutthroat", "steelhead")         # dark, and on the fins as well; a char's are pale
 # along it from the nose (0) to the root of the tail (1): half its height above and below its middle, half its width
@@ -235,7 +237,7 @@ def fish(kind, mat, rows=112, sides=44):
         c = mix(c, L["blush"], 0.55 * band)
         if t > 0.2:
             many = {"cutthroat": lerp(0.30, 0.95, smooth(0.25, 0.9, t)), "steelhead": lerp(0.35, 0.75, smooth(0.25, 0.9, t))}.get(kind, 0.8)
-            c = mix(c, L["spot"], 0.92 * spots(p, L["every"], 3 if kind == "dolly" else 9, many) * (smooth(0.02, 0.34, up) if kind == "steelhead" else smooth(-0.50, -0.20, up)))
+            c = mix(c, L["spot"], 0.92 * spots(p, L["every"], 3 if kind in ("dolly", "char") else 9, many) * (smooth(0.02, 0.34, up) if kind == "steelhead" else smooth(-0.50, -0.20, up)))
         else:                                                       # the head: smoother, the cheek a little bright, the edge of the gill dark
             c = mix(c, L["blush"], 0.45 * smooth(0.10, 0.16, t) * smooth(-0.55, -0.1, up) * (1 - smooth(0.1, 0.45, up)))
             c = mix(c, tuple(v * 0.35 for v in L["back"]), 0.8 * math.exp(-((t - 0.192 + 0.018 * up * up) / 0.006) ** 2) * smooth(0.75, 0.45, abs(up)))
@@ -420,8 +422,9 @@ def preview(made, folder):
     show = lambda *names: [setattr(o, "hide_render", k not in names) for k, o in made.items()]  # noqa: E731
     made["dolly"].location.z = -0.34
     made["steelhead"].location.z = -0.68
-    show("cutthroat", "dolly", "steelhead")
-    ortho_camera((8, 0, -0.34), (math.pi / 2, 0, math.pi / 2), 1.1, 1300, 1230)
+    made["char"].location.z = 0.34
+    show("char", "cutthroat", "dolly", "steelhead")
+    ortho_camera((8, 0, -0.17), (math.pi / 2, 0, math.pi / 2), 1.4, 1300, 1400)
     render_to(os.path.join(folder, "fish.png"))
     made["lingcod"].location.z = -0.36
     made["halibut"].location.z = -0.78
@@ -445,6 +448,7 @@ INKS = {
     "rockfish": ("#3a2015", "#94481d", "#d98a48", "#f6dfb4"),
     "lingcod": ("#262a1f", "#5c6243", "#a19a6c", "#ece2c0"),
     "halibut": ("#2b281b", "#5d553a", "#938763", "#e9dfc2"),
+    "char": ("#5b3f3c", "#a9786b", "#dbb3a0", "#f8e8da"),
 }
 
 

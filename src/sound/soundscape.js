@@ -26,9 +26,9 @@ const AROUND = ['breeze', 'gale', 'firs', 'howl', 'grass', 'rain', 'leaves', 'do
 const PLACES = ['surf', 'stream', 'river', 'rapids', 'falls', 'cataract'];
 
 export class Soundscape {
-  /** fires: the CampfireView. wind: () → the way it blows (x, y). indoors: () → are you in a tent? */
-  constructor({ engine, island, camera, weather, fires, wind, indoors }) {
-    Object.assign(this, { engine, island, camera, weather, fires, wind, indoors });
+  /** fires: the CampfireView. wind: () → the way it blows (x, y). indoors: () → are you in a tent? deep(): how far into a cave, 0..1. */
+  constructor({ engine, island, camera, weather, fires, wind, indoors, deep = () => 0 }) {
+    Object.assign(this, { engine, island, camera, weather, fires, wind, indoors, deep });
     this.waters = new Waters(island);
     this.loops = Object.fromEntries([...AROUND.map((n) => [n, engine.loop(n, 'ambience')]), ...PLACES.map((n) => [n, engine.loop(n)])]);
     this.burning = new Map();           // fire id → what's playing for it
@@ -52,12 +52,22 @@ export class Soundscape {
     this.slow -= step;
     if (this.slow <= 0) { this.slow = 0.25; this.lookRound(); }
     const inside = this.indoors();
-    this.engine.dull('ambience', inside ? 1500 : 20000);     // canvas takes the edge off everything
+    const deep = (this.under = this.deep());
+    this.engine.echo(deep);
+    this.engine.dull('ambience', deep > 0.02 ? 16000 * 0.02 ** deep : inside ? 1500 : 20000);     // canvas takes the edge off everything
     this.engine.dull('places', inside ? 3600 : 20000);
     this.air(inside);
     this.water();
     this.shore();
     this.campfires(step);
+    if (deep > 0.5) this.drips(step);
+  }
+
+  /** Water dripping somewhere in the dark. */
+  drips(step) {
+    if ((this.drip = (this.drip ?? 1) - step) > 0) return;
+    this.drip = 0.6 + 5 * Math.random() ** 2;
+    this.engine.hit('plop', { gain: 0.03 + 0.10 * Math.random(), pan: Math.random() * 1.6 - 0.8, rate: 1.5 + 1.3 * Math.random(), cut: 5200 });
   }
 
   /** How something at (dx, dz) from you, d away in all, comes to your ears: from which side, and how dulled by the air.
@@ -80,7 +90,9 @@ export class Soundscape {
     this.spots = this.waters.shoreNear(this.x, this.z, SHORE_FAR, SHORE_SPOTS);
   }
 
-  play(name, g, how) { this.level[name] = g; this.loops[name].set(g * MIX[name], how); }
+  play(name, g, how) {
+    g *= (1 - (this.under ?? 0)) ** 1.5;                     // none of it gets far into a cave
+    this.level[name] = g; this.loops[name].set(g * MIX[name], how); }
 
   /** Wind and rain, all round you. */
   air(inside) {
@@ -131,7 +143,7 @@ export class Soundscape {
   }
 
   campfires(dt) {
-    const near = this.fires.lit.filter((l) => l.d < FIRE_FAR).slice(0, FIRES), rain = clamp(this.weather.now.rain), E = this.engine;
+    const near = [...this.fires.looks.values()].filter((l) => (l.size > 0 || l.heat > 0.02) && (l.path?.d ?? l.d) < FIRE_FAR).sort((a, b) => (a.path?.d ?? a.d) - (b.path?.d ?? b.d)).slice(0, FIRES), wet = clamp(this.weather.now.rain), E = this.engine;
     const gone = new Set(this.burning.keys());
     for (const l of near) {
       const id = l.fire.id;
@@ -139,7 +151,7 @@ export class Soundscape {
       // (one that was burning when we came upon it, or that the game was joined with, has nothing new to say)
       if (!f) this.burning.set(id, (f = { fed: this.fires.time - l.fed < 1.5 ? -1 : l.fed, lit: l.fire.lit, loops: Object.fromEntries(['flames', 'roar', 'coals', 'sizzle'].map((n) => [n, E.loop(n)])) }));
       gone.delete(id);
-      const dx = l.x - this.x, dz = l.z - this.z, d = Math.hypot(dx, dz, l.base.y - this.y);
+      const at = l.path ?? l.base, dx = at.x - this.x, dz = at.z - this.z, d = l.path?.d ?? Math.hypot(dx, dz, at.y - this.y);      // (path: into a cave or out of one, by its mouth)
       const g = (2.2 / Math.sqrt(d * d + 2)) * (1 - smooth(FIRE_FAR * 0.55, FIRE_FAR, d)), how = this.toEar(dx, dz, d, 0.8), s = l.size;
       const play = (n, v) => { this.level[n] = v * g; f.loops[n].set(v * g * MIX[n], how); };
       // (not by its flicker: a loudness that flutters sounds like wind on a microphone)
@@ -147,7 +159,7 @@ export class Soundscape {
       play('flames', smooth(0, 0.4, s) * (1 - 0.25 * smooth(0.7, 1.1, s)) * up);
       play('roar', smooth(0.5, 1.15, s) * up);
       play('coals', l.fire.lit ? 0 : smooth(0.03, 0.5, l.heat));
-      play('sizzle', rain * Math.min(0.5 * l.heat + 0.5 * s, 1));
+      play('sizzle', (l.cave ? 0 : wet) * Math.min(0.5 * l.heat + 0.5 * s, 1));
 
       const fresh = l.fed !== f.fed && this.fires.time - l.fed < 2;            // (not wood put on while the sound was off)
       f.fed = l.fed;

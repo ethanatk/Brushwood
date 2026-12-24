@@ -9,6 +9,7 @@ import { atmos } from './atmosphere.js';
 import { MOTION_NONE, MOTION_OUT, carried } from './motion.js';
 import { ring, updateRings } from './ripples.js';
 import { SINK, waterAt } from '../game/swim.js';
+import { caveUniforms } from './caveDark.js';
 import { WALL, facing, hang } from '../game/climb.js';
 import { clean } from '../look.js';
 import { modeName, Net } from '../net/net.js';
@@ -27,7 +28,7 @@ class Spray {
     const g = (this.g = new THREE.BufferGeometry());
     g.setAttribute('position', new THREE.BufferAttribute(this.p, 3)); g.setAttribute('aA', new THREE.BufferAttribute(this.a, 1));
     const m = new THREE.ShaderMaterial({
-      uniforms: { uAmbient: atmos.uAmbient, uSunColor: atmos.uSunColor, uTall: { value: 800 } }, transparent: true, depthWrite: false,
+      uniforms: { uAmbient: atmos.uAmbient, uSunColor: atmos.uSunColor, uTall: { value: 800 }, uEyeDay: caveUniforms.uEyeDay }, transparent: true, depthWrite: false,
       vertexShader: /* glsl */ `
         #include <common>
         #include <logdepthbuf_pars_vertex>
@@ -43,12 +44,12 @@ class Spray {
         #include <common>
         #include <logdepthbuf_pars_fragment>
         ${MOTION_OUT}
-        uniform vec3 uAmbient, uSunColor; varying float vA;
+        uniform vec3 uAmbient, uSunColor; uniform float uEyeDay; varying float vA;
         void main() {
           #include <logdepthbuf_fragment>
           vec2 c = gl_PointCoord - 0.5;
           if (vA <= 0.0 || dot(c, c) > 0.25) discard;
-          gl_FragColor = vec4((uAmbient * 0.6 + uSunColor * 0.32) * vec3(0.86, 0.93, 0.96), 0.75 * vA);
+          gl_FragColor = vec4((uAmbient * 0.6 + uSunColor * 0.32) * max(uEyeDay, 0.05) * vec3(0.86, 0.93, 0.96), 0.75 * vA);
           ${MOTION_NONE}
         }`,
     });
@@ -179,7 +180,7 @@ export class SwimView {
       if (!f) continue;
       const at = f.root.position, mode = modeName(o.track.at(-1)?.mode);
       if ((mode !== 'walk' && mode !== 'swim') || Math.hypot(at.x - p.x, at.z - p.z) > NEAR) { this.stirs.delete(o.id); continue; }
-      this.stir(o.id, dt, f.fig, at.x, at.z, f.root.rotation.y, mode === 'swim', f.speed, waterAt(this.island, at.x, at.z, this.w));
+      this.stir(o.id, dt, f.fig, at.x, at.z, f.root.rotation.y, mode === 'swim', f.speed, waterAt(this.island, at.x, at.z, this.w, this.ground?.by?.(at.y) ?? null));
     }
     updateRings();
     this.spray.update(dt, innerHeight / Math.tan((camera.fov * Math.PI) / 360) / 2);
@@ -214,9 +215,9 @@ export class SwimView {
     root.position.x += p.x + fx * far - n.x; root.position.z += p.z + fz * far - n.z;
     root.updateMatrixWorld(true);
     this.uniforms.uTop.value = top;
-    const sun = atmos.uSunColor.value, sky = atmos.uAmbient.value, up = Math.max(atmos.uLightDir.value.y, 0) * 0.6, salt = s.at.ground < 0 && s.at.level < 1.2;
+    const day = Math.max(caveUniforms.uEyeDay.value, 0.03), sun = atmos.uSunColor.value, sky = atmos.uAmbient.value, up = Math.max(atmos.uLightDir.value.y, 0) * 0.6, salt = s.at.ground < 0 && s.at.level < 1.2;
     const [r, g, b] = salt ? [0.02, 0.15, 0.16] : [0.035, 0.075, 0.06];
-    this.uniforms.uTint.value.setRGB(r * (sun.r * up + sky.r * 0.8), g * (sun.g * up + sky.g * 0.8), b * (sun.b * up + sky.b * 0.8), THREE.LinearSRGBColorSpace);
+    this.uniforms.uTint.value.setRGB(day * r * (sun.r * up + sky.r * 0.8), day * g * (sun.g * up + sky.g * 0.8), day * b * (sun.b * up + sky.b * 0.8), THREE.LinearSRGBColorSpace);
   }
 
   /** What one of them does to the water about them: hands going in, feet kicking, legs wading. */

@@ -207,6 +207,8 @@ priorities count only within this group. Wildlife should go quiet in heavy rain 
 | [ ] | AMB-10 | Hawk or eagle | High ground by day, rarely | Hit ×3 | Place | 3 |
 | [ ] | AMB-11 | Insects buzzing | Meadows on warm, clear days | Loop | Around | 3 |
 | [x] | AMB-12 | Fish jumping | Lakes, mostly at dusk | Hit ×3 | Place | 3 |
+| [x] | AMB-13 | Water dripping | In a cave | Hit | Place | 2 |
+| [x] | AMB-14 | Echo of everything you do off the rock | In a cave | Effect | Around | 2 |
 
 ## Silent on purpose
 

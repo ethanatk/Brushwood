@@ -31,11 +31,11 @@ from trees import MB, ortho_camera, render_to  # noqa: E402
 TAU = math.tau
 WOOD, SKIN, FLESH, BONE = 0, 1, 2, 3
 HOLD = 0.70                            # m up the stick that the middle of the fish is
-SIZE = {"cutthroat": 0.46, "dolly": 0.49, "steelhead": 0.57, "rockfish": 0.42, "lingcod": 0.57, "halibut": 0.52}      # m long
+SIZE = {"cutthroat": 0.46, "dolly": 0.49, "steelhead": 0.57, "rockfish": 0.42, "lingcod": 0.57, "halibut": 0.52, "char": 0.43}      # m long
 ROWS, SIDES = 84, 36
 CUTS = (0.205, 0.37, 0.53, 0.69, 0.86)         # along it, nose to tail: the head, four helpings, the tail
 SCORES = (0.30, 0.45, 0.61)
-MEAT = {"cutthroat": (0.74, 0.36, 0.20), "dolly": (0.78, 0.47, 0.30), "steelhead": (0.80, 0.33, 0.17), "rockfish": (0.82, 0.74, 0.60), "lingcod": (0.74, 0.76, 0.66), "halibut": (0.84, 0.79, 0.68)}      # (the sea's are white fish)
+MEAT = {"cutthroat": (0.74, 0.36, 0.20), "dolly": (0.78, 0.47, 0.30), "steelhead": (0.80, 0.33, 0.17), "rockfish": (0.82, 0.74, 0.60), "lingcod": (0.74, 0.76, 0.66), "halibut": (0.84, 0.79, 0.68), "char": (0.84, 0.60, 0.47)}      # (the sea's are white fish)
 lerp, clamp, smooth, mix = F.lerp, F.clamp, F.smooth, F.mix
 
 

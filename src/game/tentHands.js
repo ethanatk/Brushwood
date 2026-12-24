@@ -14,6 +14,7 @@ export const DYES = [
   ['#2f7393', 'Lake blue'], ['#5a6b78', 'Slate'], ['#33634b', 'Spruce'], ['#767a3e', 'Olive'], ['#45484c', 'Charcoal'],
 ].map(([id, name]) => ({ id, name }));
 export const TENT_WHY = {
+  cave: 'Not in a cave’s mouth',
   steep: 'Too steep here', rough: 'The ground is too uneven here', wet: 'Too wet here', tent: 'Too close to another tent', fire: 'Too close to a fire', tree: 'Too close to a tree', rock: 'Too close to a boulder', high: 'Too high up', have: 'You already have a tent',
 };
 const DO = { corner: 'Peg down the corner', side: 'Peg down the side', guy: 'Peg out the guy line', pole: 'Raise the pole' };
@@ -37,7 +38,11 @@ export class TentHands {
 
   // ------------------------------------------------------------ choosing where
   /** T with no tent of your own. */
-  toggle() { if (this.placing) this.stop(); else this.placing = {}; }
+  toggle() {
+    if (this.placing) this.stop();
+    else if (this.controls.cave?.inside) this.ui.no('The pegs won’t go into rock. Pitch it outside.', { id: 'cave' });
+    else this.placing = {};
+  }
 
   stop() { this.placing = null; this.view.propose(null); }
 

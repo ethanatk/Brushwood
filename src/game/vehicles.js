@@ -18,6 +18,7 @@
 // by is whoever is driving it, or null; crew, those sitting in it (a boat's benches), each an id or null.
 // rot: it faces (-sin rot, -cos rot), as players do.
 import { nextAfter, nums, sound } from './save.js';
+import { inMouth } from '../world/caveSites.js';
 import { ROCK_CELL, TREE_CELL, rockAt, treeAt, trunk } from '../world/trees.js';
 import { lie } from './drive.js';
 import { unfit } from './boat.js';
@@ -62,6 +63,7 @@ export class Vehicles {
   /** Why one can't be put here, or null if it can. */
   refuse(kind, x, z, rot, id = null) {
     const isl = this.island;
+    if (isl.mouths && inMouth(isl.mouths, x, z)) return 'cave';
     if (kind === 'boat') {
       const why = unfit(isl, x, z, rot);
       if (why) return why;

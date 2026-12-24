@@ -7,9 +7,8 @@
 import * as THREE from 'three';
 import { h, key, typing } from '../ui/ui.js';
 import { Angler } from './angler.js';
-import { FISH, KINDS, holding, sizeWords } from './fish.js';
+import { FISH, KINDS, sizeWords } from './fish.js';
 import { ITEMS, icon } from './items.js';
-import { waterAt } from './swim.js';
 import { RODS } from '../net/net.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -23,7 +22,7 @@ function quiet(w) {
     if (w.short) return 'It’s deeper here than your line will reach. Try nearer the shore.';
     return w.rocky > 0.35 ? 'It’s too shallow for fish here. Try where the rocks drop away.' : 'Only bare sand down there. Try from rocks or a cliff, or take a boat out to the darkest water on your map.';
   }
-  if (w.lake) return 'It’s too shallow for fish here. Try farther out.';
+  if (w.cave || w.lake) return 'It’s too shallow for fish here. Try farther out.';
   if (!w.river) return 'Nothing is biting here. Try a lake, a river or the sea.';
   return w.white > 0.35 || w.speed > 1.5 ? 'The water’s too rough for fish here. Try a pool, or the slack behind a boulder.' : 'It’s too shallow for fish here. Try a deeper pool.';
 }
@@ -37,7 +36,7 @@ export class FishingHands {
     Object.assign(this, { camera, controls, view, water, pack, ui, axe, fire, cook, tent, ride, waiting, log });
     ride.boat.rod = this;
     this.taught = new Set();
-    const rod = (this.angler = new Angler({ water, day, rising: (x, z) => view.rising(x, z) }));
+    const rod = (this.angler = new Angler({ water, day, rising: (x, z) => view.rising(x, z), wall: (x, y, z) => !!controls.cave?.inside && controls.cave.caves.solid(x, y, z) }));
     rod.on = (what, more) => this.heard(what, more);
     this.q = new THREE.Quaternion();                // which way the body faces: with the eyes, till the line is out; then toward the float
     this.stir = { next: 0 };
@@ -104,7 +103,7 @@ export class FishingHands {
     else if (what === 'stowed') hear('out', this.camera.position);
     else if (what === 'cast') hear('cast', this.camera.position, more.power);
     else if (what === 'splash') { view.splash(f.x, f.y, f.z, 0.22); hear('splash', f, 0.4); if (more.sea) this.teach('sea', 'Let it sink to the bottom. There’s no float to watch out here: when the tip of the rod is pulled down, click.', 8000); else if (more.river) this.teach('river', 'Let it ride down with the current. Fish hold in pools and behind boulders. When the float goes under, click.', 8000); else this.teach('wait', 'Now wait. When the float goes under, click. Hold the button to reel it back in.'); }
-    else if (what === 'aground') hear('aground', f);
+    else if (what === 'aground' || what === 'knocked') hear('aground', f);
     else if (what === 'bottom') { if (!more.short) this.ui.toast(`On the bottom, ${feet(more.depth)} down.`, { id: 'depth', time: 3000 }); hear('tap', this.camera.position, 0.3); }
     else if (what === 'towed') this.teach('towed', 'Nothing will take it while the boat is moving.');
     else if (what === 'nip' && low) hear('tap', this.camera.position, 0.6);
@@ -183,9 +182,4 @@ export class FishingHands {
       off: a.float.off && !a.fish && a.state !== 'show' && a.state !== 'ready', float: a.float, low: a.fish ? a.fish.down > 0.8 : a.state === 'wait' && !!a.low, fish: a.fish, kind: f?.kind ?? null, kg: f?.kg ?? null, level: a.state === 'wait' && !a.low ? a.float.y : -Infinity,
     });
   }
-}
-
-/** The water at (x, z) as fishing has it: waterAt() (swim.js), and what fish see in it (holding(), fish.js). */
-export function fishingWater(island, ground) {
-  return (x, z) => { const w = waterAt(island, x, z, {}, ground); const { depth, ...more } = holding(island.sample(x, z)); return Object.assign(w, more); };
 }

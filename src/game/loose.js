@@ -5,12 +5,15 @@
 // which pieces are gone, and what lies dropped. A player *asks* to take or drop something, and the
 // host answers with events everyone applies. So two people can't both get the same log.
 //
-//   asks     { t: 'take', id, n }        up to n of it       { t: 'drop', item, n, x, z, rot }
+//   asks     { t: 'take', id, n }        up to n of it       { t: 'drop', item, n, x, z, rot, y }  y: only in a cave, about how high its floor is
 //   events   { t: 'gone', id, left }     left: what still lies there (a dropped stack)
 //            { t: 'got', item, n }       to the one who asked   { t: 'missed' }  someone was quicker
 //            { t: 'lies', drop }         a new dropped stack    { t: 'grown', ids }  wood grown back
+import { nearest } from './ashore.js';
+import { caveFloor, caveSpot } from './caving.js';
 import { ITEMS, isItem } from './items.js';
 import { nextAfter, nums, sound } from './save.js';
+import { inMouth } from '../world/caveSites.js';
 import { WOOD, WOOD_CELL, woodAt, lie } from '../world/wood.js';
 
 const REGROW_DAYS = 2;          // in-game days until a piece grows back...
@@ -21,11 +24,11 @@ const ANSWER_TIME = 4;          // s to wait for the host before asking again is
 export class Loose {
   /** net: { request(m), event(m, to) }. event() must apply on the host at once, before its next answer,
    *  or two people asking together could both be given the same thing.
-   * people(): where everyone is, [{ x, z }] (asked of the host only) */
-  constructor({ island, pack, net, people }) {
-    Object.assign(this, { island, pack, net, people });
+   * people(): where everyone is, [{ x, z }] (asked of the host only). caves(): world/caves.js, once there are any */
+  constructor({ island, pack, net, people, caves = () => null }) {
+    Object.assign(this, { island, pack, net, people, caves });
     this.gone = new Map();      // 'i,j' → the day it was taken
-    this.drops = new Map();     // 'd3' → { id, item, n, x, y, z, rot, pitch }
+    this.drops = new Map();     // 'd3' → { id, item, n, x, y, z, rot, pitch, cave (true: it's in one) }
     this.days = 0;              // in-game days passed, whether or not the sky is moving
     this.nextDrop = 1;
     this.asking = 0;            // s left to wait for an answer
@@ -56,16 +59,38 @@ export class Loose {
     this.net.request({ t: 'take', id, n });
   }
 
-  /** Drop n from a slot of the pack at (x, z). False if the ground there is under water. */
-  drop(slot, n, x, z, rot) {
-    if (!this.dry(x, z)) return false;
+  /** Why nothing can be put down here, or null: 'cave' (in a mouth), 'wet', or 'wall'. y: only in a cave. */
+  refuse(x, z, y) {
+    if (y === undefined) return this.island.mouths && inMouth(this.island.mouths, x, z) ? 'cave' : this.dry(x, z) ? null : 'wet';
+    const s = caveSpot(this.caves(), x, y, z);
+    return !s ? 'wall' : s.mouth ? 'cave' : s.wet ? 'wet' : null;
+  }
+
+  /** Drop n from a slot of the pack at (x, z). False if nothing can be put down there. */
+  drop(slot, n, x, z, rot, y) {
+    if (this.refuse(x, z, y)) return false;
     const out = this.pack.takeFrom(slot, n);
-    if (out) this.net.request({ t: 'drop', ...out, x, z, rot });
+    if (out) this.net.request({ t: 'drop', ...out, x, z, rot, ...(y !== undefined && { y }) });
     return true;
   }
 
   /** Lay one down as the ground is where it's been put. */
-  settle(d) { Object.assign(d, lie(this.island, d.x, d.z, d.rot)); }
+  settle(d) { Object.assign(d, lie(d.cave ? caveFloor(this.caves(), d.y) : this.island, d.x, d.z, d.rot)); }
+
+  /** Where something put down at (x, z) comes to lie: { x, z, y, cave }. It isn't always for the player to choose (a pack too full, wood that
+   *  comes back), and it's never lost: if it can't be there, it's as near as can be. */
+  rest(x, z, y) {
+    const caves = this.caves(), under = y !== undefined && !!caves?.inside(x, y + 0.05, z);
+    if (under) {
+      const w = caves.water(x, z), from = w === null ? y : Math.max(y, w);                      // (a swimmer's feet are well below the bank)
+      const to = nearest(x, z, (a, b) => !this.refuse(a, b, from), 0, 25);
+      if (to) return { ...to, y: caveSpot(caves, to.x, from, to.z).y, cave: true };
+    }
+    if (!under && this.refuse(x, z) !== 'cave') return { x, z };
+    // out before a mouth: on the level there, and not up on the hill over it
+    const level = y ?? this.island.height(x, z), ok = (a, b) => !this.refuse(a, b);
+    return nearest(x, z, (a, b) => ok(a, b) && Math.abs(this.island.height(a, b) - level) < 2, 0, 40) ?? nearest(x, z, ok) ?? { x, z };
+  }
 
   dry(x, z) { const s = this.island.sample(x, z); return s.h > 0.15 && s.water.depth < 0.05; }
 
@@ -79,11 +104,11 @@ export class Loose {
       this.net.event({ t: 'got', item: it.item, n }, from);
     } else if (m?.t === 'drop') {
       if (!isItem(m.item) || !Number.isInteger(m.n) || m.n < 1 || m.n > ITEMS[m.item].stack) return;
-      if (![m.x, m.z, m.rot].every(Number.isFinite)) return;
-      const round = (v) => Math.round(v * 1000) / 1000;
-      const { y, pitch } = lie(this.island, m.x, m.z, m.rot);
+      if (![m.x, m.z, m.rot, m.y ?? 0].every(Number.isFinite)) return;
+      const round = (v) => Math.round(v * 1000) / 1000, at = { ...this.rest(m.x, m.z, m.y ?? undefined), rot: m.rot };
+      this.settle(at);
       if (this.drops.size >= MAX_DROPS) this.net.event({ t: 'gone', id: this.drops.keys().next().value, left: 0 });
-      const drop = { id: `d${this.nextDrop++}`, item: m.item, n: m.n, x: round(m.x), y: round(y), z: round(m.z), rot: round(m.rot), pitch: round(pitch) };
+      const drop = { id: `d${this.nextDrop++}`, item: m.item, n: m.n, x: round(at.x), y: round(at.y), z: round(at.z), rot: round(m.rot), pitch: round(at.pitch), ...(at.cave && { cave: true }) };
       this.net.event({ t: 'lies', drop });
     }
   }
@@ -123,19 +148,20 @@ export class Loose {
     this.onChange();
   }
 
-  /** Where to put something down when nobody chose: at the player's feet. Set by the game. */
+  /** Where to put something down when nobody chose: at the player's feet, with a y in a cave. Set by the game. */
   spot() { return { x: 0, z: 0, rot: 0 }; }
 
   // ------------------------------------------------------------ keeping it (save.js)
   save() {
     const age = (day) => Math.round((this.days - day) * 1000) / 1000;
-    return { gone: [...this.gone].map(([id, day]) => [id, age(day)]), drops: [...this.drops.values()].map(({ id, item, n, x, z, rot }) => ({ id, item, n, x, z, rot })) };
+    return { gone: [...this.gone].map(([id, day]) => [id, age(day)]), drops: [...this.drops.values()].map(({ id, item, n, x, y, z, rot, cave }) => ({ id, item, n, x, z, rot, ...(cave && { y, cave }) })) };
   }
 
   load(s) {
     this.gone = new Map(sound(s.gone, ([id, age]) => /^-?\d{1,5},-?\d{1,5}$/.test(id) && nums(age)).map(([id, age]) => [id, this.days - age]));
-    const drops = sound(s.drops, (d) => /^d\d+$/.test(d.id) && isItem(d.item) && Number.isInteger(d.n) && d.n > 0 && nums(d.x, d.z, d.rot));
-    this.drops = new Map(drops.map(({ id, item, n, x, z, rot }) => [id, { id, item, n: Math.min(n, ITEMS[item].stack), x, z, rot, ...lie(this.island, x, z, rot) }]));      // on the ground as it lies now
+    const drops = sound(s.drops, (d) => /^d\d+$/.test(d.id) && isItem(d.item) && Number.isInteger(d.n) && d.n > 0 && nums(d.x, d.z, d.rot) && (!d.cave || nums(d.y)));
+    this.drops = new Map(drops.map(({ id, item, n, x, y, z, rot, cave }) => [id, { id, item, n: Math.min(n, ITEMS[item].stack), x, z, rot, ...(cave && { y, cave: true }) }]));
+    for (const d of this.drops.values()) this.settle(d);      // on the ground as it lies now
     this.nextDrop = nextAfter(this.drops.keys());
     this.onChange();
   }

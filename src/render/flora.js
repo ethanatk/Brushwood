@@ -281,8 +281,8 @@ function impostorGeometry(w, h) {
 
 /** An InstancedMesh that grows when it has to. */
 export class Instances {
-  constructor(geometry, material, cap, scene, { shadow = true } = {}) {
-    this.geometry = geometry; this.material = material; this.scene = scene; this.shadow = shadow;
+  constructor(geometry, material, cap, scene, { shadow = true, outdoors = true } = {}) {
+    this.geometry = geometry; this.material = material; this.scene = scene; this.shadow = shadow; this.outdoors = outdoors;
     this.make(cap);
   }
   make(cap) {
@@ -295,6 +295,7 @@ export class Instances {
     this.mesh.receiveShadow = true;
     if (this.material.shadowMaterial) this.mesh.customDepthMaterial = this.material.shadowMaterial;
     this.mesh.count = 0;
+    this.mesh.userData.outdoors = this.outdoors;                  // (not drawn from deep in a cave: caveView.js)
     this.scene.add(this.mesh);
     this.n = 0;
   }

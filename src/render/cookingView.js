@@ -16,7 +16,7 @@ const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t *
 const HOLD = 0.70;              // m up the stick the middle of the fish is (blender/cooking.py)
 const FAR = 110;                // m
 const MOST = 32;                // of each fish, drawn at once
-const KINDS = ['cutthroat', 'dolly', 'steelhead', 'rockfish', 'lingcod', 'halibut'], WHITE = ['rockfish', 'lingcod', 'halibut'];      // (white: their flesh)
+const KINDS = ['cutthroat', 'dolly', 'steelhead', 'rockfish', 'lingcod', 'halibut', 'char'], WHITE = ['rockfish', 'lingcod', 'halibut'];      // (white: their flesh)
 
 const HIDE = /* glsl */ `
   float what = floor(uv.x / 8.0 + 0.001), helping = floor(uv.x - what * 8.0 + 0.5);
@@ -153,7 +153,7 @@ export class CookingView {
     const f = this.cooking.fires.all.get(c.fire);
     if (!f) return null;
     const { a, x, z } = spotAt(f, c.spot), s = Math.sin(LEAN), up = V(-Math.cos(a) * s, Math.cos(LEAN), -Math.sin(a) * s);
-    return { a, x, z, y: this.ground(x, z), up };
+    return { a, x, z, y: this.ground(x, z, f.cave ? f.y : undefined), up };
   }
 
   /** The middle of a fish, in the world, or null. */

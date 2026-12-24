@@ -68,7 +68,7 @@ function fishMaterial(target, far) {
   return m;
 }
 /** One lying on its side along x, as wood does, the size most of them are. */
-const LIES = { cutthroat: 0.38, dolly: 0.42, steelhead: 0.62, rockfish: 0.38, lingcod: 0.70, halibut: 0.85 };          // m long, about as they usually are
+const LIES = { cutthroat: 0.38, dolly: 0.42, steelhead: 0.62, rockfish: 0.38, lingcod: 0.70, halibut: 0.85, char: 0.35 };          // m long, about as they usually are
 const lyingFish = (g, long) => g.clone().rotateZ(Math.PI / 2).rotateY(Math.PI / 2).scale(long, long, long).translate(0, 0.057 * long, 0);
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YZX'), _p = new THREE.Vector3(), _s = new THREE.Vector3();
@@ -97,12 +97,12 @@ export class LooseView {
     const geo = {};
     glb.scene.traverse((o) => { if (o.isMesh) geo[o.name] = o.geometry; });
     for (const id of Object.keys(ITEMS)) {
-      this.models[id] = ITEMS[id].fish ? [new Instances(lyingFish(fish[id], LIES[id]), this.fishes, 8, this.scene)]
-        : Array.from({ length: ITEMS[id].looks }, (_, k) => new Instances(geo[`${id}_${k}`], this.material, 256, this.scene));
+      this.models[id] = ITEMS[id].fish ? [new Instances(lyingFish(fish[id], LIES[id]), this.fishes, 8, this.scene, { outdoors: false })]
+        : Array.from({ length: ITEMS[id].looks }, (_, k) => new Instances(geo[`${id}_${k}`], this.material, 256, this.scene, { outdoors: false }));
     }
   }
 
-  /** Show nothing lying on these spots, [{ x, z }]: where campfires stand. */
+  /** Show nothing lying on these spots, [{ x, z, cave }]: where campfires and tents stand. (cave: it's in one, and hides nothing on the hill over it, nor the other way round.) */
   clear(spots) { this.spots = spots; this.dirty = true; }
 
   light(piece, k = 1) {
@@ -136,7 +136,7 @@ export class LooseView {
     this.near = [];
     const see = (p) => {
       const d2 = (p.x - c.x) ** 2 + (p.z - c.z) ** 2;
-      if (d2 > FAR * FAR || this.spots?.some((s) => (s.x - p.x) ** 2 + (s.z - p.z) ** 2 < 1)) return;
+      if (d2 > FAR * FAR || this.spots?.some((s) => (s.x - p.x) ** 2 + (s.z - p.z) ** 2 < 1 && !!s.cave === !!p.cave)) return;
       if (d2 < NEAR * NEAR) this.near.push(p);
       shown.push(p);
     };

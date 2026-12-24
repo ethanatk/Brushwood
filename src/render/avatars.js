@@ -23,7 +23,7 @@ export class Avatars {
     this.tags = document.getElementById('tags');
     this.riding = () => null;   // (id): on an ATV or in a boat, which carries their figure (atvView.js, boatView.js): how they sit ('atv', 'helm' or 'bench'), or null
     this.afloat = null;         // (x, z): how high someone's feet are, swimming there: the waves are each player's own
-    this.ground = null;         // (x, z): how high the ground is there
+    this.ground = null;         // (x, z, y): how high the ground is there, for someone with their feet about y
     this.axe = null;            // the axe they chop with (main.js)
     this.flashlight = null;     // and the flashlight they wear (flashlights.js)
   }
@@ -86,7 +86,7 @@ export class Avatars {
 
   /** Someone climbing, their feet at s: facing the rock, leaning in to it, a little way out from it. */
   onRock(f, s, dt) {
-    const g = rock(this.ground, s.x, s.z, 0.3, (this.g ??= {}));
+    const g = rock((x, z) => this.ground(x, z, s.y), s.x, s.z, 0.3, (this.g ??= {}));
     if (!f.face) f.face = { x: g.x, z: g.z, s: Math.max(g.s, 1) };
     const q = f.face, k = 1 - Math.exp(-dt * 8), x = q.x + (g.x - q.x) * k, z = q.z + (g.z - q.z) * k, n = Math.hypot(x, z) || 1;
     q.x = x / n; q.z = z / n; q.s += (Math.max(g.s, 1) - q.s) * k;
@@ -110,7 +110,7 @@ export class Avatars {
       const mode = modeName(s.mode), tent = mode === 'tent';
       f.light = s.light ?? null;
       f.rod = mode === 'walk' || (riding && riding !== 'atv') ? s.rod ?? null : null;
-      f.root.position.set(s.x, mode === 'swim' && this.afloat ? this.afloat(s.x, s.z) : s.y, s.z);
+      f.root.position.set(s.x, mode === 'swim' && this.afloat ? this.afloat(s.x, s.z, s.y) : s.y, s.z);
       f.root.rotation.set(0, s.yaw, 0);
       if (mode === 'climb' && this.ground && !riding) this.onRock(f, s, dt); else f.face = null;
       // how fast they're going, smoothed
@@ -120,7 +120,7 @@ export class Avatars {
         f.vy += (Math.min(Math.max((s.y - f.last.y) / dt, -30), 30) - f.vy) * (1 - Math.exp(-dt * 20));     // and how fast up
       }
       f.last = { x: s.x, y: s.y, z: s.z };
-      const air = mode === 'walk' && !riding && this.ground && s.y - this.ground(s.x, s.z) > OFF ? leapPose(f.vy) : null;
+      const air = mode === 'walk' && !riding && this.ground && s.y - this.ground(s.x, s.z, s.y) > OFF ? leapPose(f.vy) : null;
       f.root.scale.setScalar(tent ? Math.min(TENT, TENT_TALL / (f.fig?.info.height ?? 1.8)) : 1);
       const bare = tent && f.look?.hat === WIDE;
       if (f.fig && bare !== f.bare) { f.bare = bare; f.fig.setLook(bare ? { ...f.look, hat: 'none' } : f.look); }

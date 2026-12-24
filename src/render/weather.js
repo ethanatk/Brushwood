@@ -14,6 +14,7 @@ import { atmos } from './atmosphere.js';
 import { updateTendrils } from './fogTendrils.js';
 import { MOTION_OUT, MOTION_NONE } from './motion.js';
 import { SHELTER, SHELTER_PARS, shelter } from './tentView.js';
+import { CAVE_GLSL, caveUniforms } from './caveDark.js';
 import { WeatherModel, CLOUD_BASE, dayHour } from '../world/weatherModel.js';
 
 export const NATURAL = 'Natural';
@@ -334,13 +335,13 @@ function makePrecip(scene, count, flakes) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('aSeed', new THREE.BufferAttribute(seed, 4));
-  const u = { uCam: { value: new THREE.Vector3() }, uT: { value: 0 }, uWindK: { value: 1 }, uBox: { value: BOX }, uDrift: { value: new THREE.Vector2() }, uAmbient: atmos.uAmbient, uSunColor: atmos.uSunColor, uFlash: atmos.uFlash, uWindDir: atmos.uWindDir, ...shelter };
+  const u = { uCam: { value: new THREE.Vector3() }, uT: { value: 0 }, uWindK: { value: 1 }, uBox: { value: BOX }, uDrift: { value: new THREE.Vector2() }, uAmbient: atmos.uAmbient, uSunColor: atmos.uSunColor, uFlash: atmos.uFlash, uWindDir: atmos.uWindDir, ...shelter, ...caveUniforms };
   const mat = new THREE.ShaderMaterial({
     uniforms: u, transparent: true, depthWrite: false,
     vertexShader: /* glsl */ `
       #include <common>
       #include <logdepthbuf_pars_vertex>
-      attribute vec4 aSeed; uniform vec3 uCam; uniform float uT, uWindK, uBox; uniform vec2 uWindDir, uDrift; varying float vA; ${SHELTER_PARS}
+      attribute vec4 aSeed; uniform vec3 uCam; uniform float uT, uWindK, uBox; uniform vec2 uWindDir, uDrift; varying float vA; ${SHELTER_PARS} ${CAVE_GLSL}
       void main() {
         float speed = ${flakes ? '1.3 + aSeed.w * 0.8' : '9.0 + aSeed.w * 3.0'};
         vec3 wind = vec3(uWindDir.x, 0.0, uWindDir.y) * ${WIND_K};   // in a gale, nearly sideways
@@ -356,6 +357,7 @@ function makePrecip(scene, count, flakes) {
         ${flakes ? 'gl_PointSize = clamp(38.0 / -mv.z, 1.0, 4.5);' : ''}
         vA = smoothstep(uBox * 0.5, uBox * 0.2, length(p - uCam));
         ${SHELTER}
+        if (uCave.w > 0.5) vA *= smoothstep(0.5, 0.75, caveDay(p));
         #include <logdepthbuf_vertex>
       }`,
     fragmentShader: /* glsl */ `

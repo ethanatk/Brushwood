@@ -19,6 +19,7 @@
 // door at +z. frame() gives that frame. rot turns about the vertical as three.js does: the door
 // looks toward (sin rot, cos rot).
 import { nextAfter, nums, sound } from './save.js';
+import { inMouth } from '../world/caveSites.js';
 import { ROCK_CELL, TREE_CELL, rockAt, treeAt, trunk } from '../world/trees.js';
 
 export const HALF_W = 0.75, HALF_L = 1.1, TOP = 1.25;       // m, as blender/tent.py cuts it
@@ -121,6 +122,7 @@ export class Tents {
   /** Why a tent can't go here, or null if it can. id: the one being moved, so not in its own way. */
   refuse(x, z, rot, id = null) {
     const isl = this.island, at = { x, z, rot }, s = Math.sin(rot), c = Math.cos(rot);
+    if (isl.mouths && inMouth(isl.mouths, x, z)) return 'cave';
     for (const [lx, lz] of [[0, 0], [-HALF_W, HALF_L], [HALF_W, HALF_L], [-HALF_W, -HALF_L], [HALF_W, -HALF_L], [0, GUY], [0, -GUY]]) {
       const p = isl.sample(x + lx * c + lz * s, z - lx * s + lz * c);
       if (p.h < 0.6 || p.water.depth > -0.12) return 'wet';

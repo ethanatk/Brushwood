@@ -8,6 +8,7 @@
 //   SkyEnvironment    a small scene of the sky, turned into an environment map for image-based light
 //   lighting          how dramatic the light is (0 natural, 1 painterly): see "Painterly light" below
 import * as THREE from 'three';
+import { CAVE_GLSL, caveUniforms } from './caveDark.js';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { tendrils, TENDRIL_GLSL, TendrilLayer } from './fogTendrils.js';
 
@@ -483,7 +484,7 @@ export class AtmospherePass extends Pass {
     this.camera = camera; this.source = source;
     this.material = new THREE.ShaderMaterial({
       uniforms: {
-        ...atmos, ...haze, ...tendrils, ...ground.uniforms,
+        ...atmos, ...haze, ...tendrils, ...ground.uniforms, ...caveUniforms,
         tColor: { value: null }, tDepth: { value: null },
         uInvProj: { value: new THREE.Matrix4() }, uCamWorld: { value: new THREE.Matrix4() },
         uCamPos: { value: new THREE.Vector3() }, uLogFar: { value: 1 },
@@ -497,6 +498,7 @@ export class AtmospherePass extends Pass {
         uniform mat4 uInvProj, uCamWorld; uniform vec3 uCamPos; uniform float uLogFar, uRaysView;
         uniform float uLayers, uFarK, uMist; uniform sampler2D tValley;
         ${ground.glsl}
+        ${CAVE_GLSL}
         float viewZ(vec2 uv) { float d = texture2D(tDepth, uv).x; return d < 1.0 ? exp2(d * uLogFar) - 1.0 : 1e5; }
         ${TENDRIL_GLSL}
         float valleyAt(vec2 p) { return texture2D(tValley, p / (2.0 * uMapHalf) + 0.5).r; }
@@ -553,6 +555,7 @@ export class AtmospherePass extends Pass {
             col = layTendrils(col, vUv, px, exp2(d * uLogFar) - 1.0);
             float muS = max(dot(rd, uSunDir), 0.0);
             col += uSunGlow * uDrama * (1.0 - uCloudCover * 0.7) * (0.02 + 0.12 * pow(muS, 3.0)) * (1.0 - exp(-t / 60.0)) * exp(-t / 600.0);   // near air only: far off, the fog glows instead
+            if (uCave.w > 0.5) col = mix(texture2D(tColor, vUv).rgb, col, caveDay(uCamPos + rd * t));      // no haze in the air of a cave
           } else {
             col = skyColor(rd, true);
             float t = rd.y > 0.002 ? (1450.0 - uCamPos.y) / rd.y : 30000.0;
@@ -591,7 +594,7 @@ export class AtmospherePass extends Pass {
             float mu = max(dot(rd, uSunDir), 0.0);
             vec2 asp = vec2(float(textureSize(tColor, 0).x) / float(textureSize(tColor, 0).y), 1.0);
             float fall = exp(-length(toSun * asp) * 2.2);
-            col += uSunGlow * open / 20.0 * fall * uRays * uRaysView * (0.6 + 1.4 * pow(mu, 6.0));
+            col += uSunGlow * open / 20.0 * fall * uRays * uRaysView * uEyeDay * (0.6 + 1.4 * pow(mu, 6.0));
           }
           col = paintGrade(col, d < 1.0 ? 1.0 : 0.25);
           gl_FragColor = vec4(col, 1.0);

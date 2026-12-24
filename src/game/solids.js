@@ -9,6 +9,7 @@ const STEP = 0.45;              // m: anything lower than this is stepped over
 const RIM = 0.3;                // m: how high a campfire's ring of stones (and what's in it) stands
 const AROUND = 12;              // m gathered round the player at a time
 const SIDES = 16;
+const EYE = 1.7;                // m: where p is over the feet, in a cave
 
 /** How far a model reaches in each of SIDES directions, above its foot, and how high it stands. */
 export function outline(geometry) {
@@ -26,7 +27,7 @@ export function outline(geometry) {
 
 export class Solids {
   /** flora: trees and boulders as they arrive; snags: the dead trees' view; boulders: outline() of each;
-   *  walls(): oblong things, [{ x, z, r, rot, hw, hl }] (half width, half length along rot) */
+   *  walls(): oblong things, [{ x, z, r, rot, hw, hl }] (half width, half length along rot; big: only in the way of what's wider than a walker) */
   constructor({ flora, snags, felling, fires, island, boulders, walls }) {
     Object.assign(this, { flora, snags, felling, fires, island, boulders, walls });
     this.near = []; this.at = { x: 1e9, z: 0 }; this.age = 0;
@@ -51,7 +52,7 @@ export class Solids {
       if (!down || CUT * t.scale > STEP) out.push({ x: t.x, z: t.z, r: SNAGS[t.look].radius * 1.05 * t.scale, top: down ? this.island.height(t.x, t.z) + CUT * t.scale : undefined });
     }
     for (const w of this.walls()) if (close(w.x, w.z)) out.push(w);
-    for (const f of this.fires.all.values()) if (close(f.x, f.z)) out.push({ x: f.x, z: f.z, r: RING - 0.12, top: this.island.height(f.x, f.z) + RIM });
+    for (const f of this.fires.all.values()) if (close(f.x, f.z)) out.push({ x: f.x, z: f.z, r: RING - 0.12, top: f.y + RIM, ...(f.cave && { cave: true, y: f.y }) });
   }
 
   /** How wide a thing is toward world direction (dx, dz). */
@@ -83,13 +84,15 @@ export class Solids {
     return true;
   }
 
-  /** Move p out of anything it is inside. True if it was. body: m, half its width, if it isn't someone walking.
+  /** Move p out of anything it is inside. True if it was. body: m, half its width, if it isn't someone walking. cave: are they in a cave,
+   *  where only what else is in it is in the way? (What stands on the hill over it isn't, nor the other way round.)
    *  over: anything that doesn't reach this height is passed over (someone swimming over a sunken boulder, or jumping a stump). */
-  push(p, body = BODY, over = -Infinity) {
+  push(p, body = BODY, over = -Infinity, cave = false) {
     let hit = false;
     for (let pass = 0; pass < 2; pass++) for (const o of this.near) {
+      if (!!o.cave !== cave || (cave && Math.abs(p.y - EYE - o.y) > 2)) continue;
       const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz);
-      if (d > o.r + body || o.top < over) continue;
+      if (d > o.r + body || o.top < over || (o.big && body === BODY)) continue;
       if (o.hl) { hit = this.wall(p, o, body) || hit; continue; }
       const r = this.wide(o, dx, dz) + body;
       if (d >= r) continue;

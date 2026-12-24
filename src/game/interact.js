@@ -5,6 +5,7 @@
 //   · C the fishing rod (fishingHands.js), and with a fish in hand, E keeps it and Q lets it go
 //   · Q drop one (Shift: the whole stack) · 1–8 or the wheel choose a slot
 import * as THREE from 'three';
+import { caveSpot } from './caving.js';
 import { ITEMS, icon, label } from './items.js';
 import { typing } from '../ui/ui.js';
 import { STICKS } from './fires.js';
@@ -53,10 +54,19 @@ export class Interact {
     this.target = null;         // until the next frame looks again: a second press now would ask for what's gone
   }
 
-  /** Just ahead of the player, lying any way round. */
+  /** Just ahead of the player, lying any way round; in a cave with how high its floor is there, on this side of any wall or water. */
   spot() {
-    const { x, z } = this.camera.position, yaw = this.controls.yaw + (Math.random() - 0.5) * 0.5, d = 1.5 + Math.random() * 0.5;
-    return { x: x - Math.sin(yaw) * d, z: z - Math.cos(yaw) * d, rot: Math.random() * 6.28 };
+    const { x, y, z } = this.camera.position, yaw = this.controls.yaw + (Math.random() - 0.5) * 0.5, d = 1.5 + Math.random() * 0.5, rot = Math.random() * 6.28;
+    const at = (r) => ({ x: x - Math.sin(yaw) * r, z: z - Math.cos(yaw) * r, rot });
+    if (!this.controls.cave?.inside) return at(d);
+    const { caves } = this.controls.cave, feet = y - this.controls.eye;
+    let best = null;
+    for (let r = 0; r <= d; r += 0.1) {
+      const p = at(r), s = caveSpot(caves, p.x, feet, p.z, 1.2);
+      if (!s || (r && caves.solid(p.x, s.y + 0.4, p.z))) break;
+      if (!s.wet && !s.mouth) best = { ...p, y: s.y };
+    }
+    return best ?? { ...at(0), y: feet };
   }
 
   /** True, and says so, while joining a game: wood handed over now would be lost on the way. */
@@ -68,11 +78,12 @@ export class Interact {
 
   drop(slot, n) {
     if (!this.pack.slots[slot] || this.waiting()) return;
-    const feet = this.camera.position.y - this.controls.eye, s = this.spot();
+    const feet = this.camera.position.y - this.controls.eye, s = this.spot(), no = this.loose.refuse(s.x, s.z, s.y);
     if (this.controls.climbing) this.ui.no('Not while you’re climbing.', { id: 'climb' });
     else if (this.controls.swimming) this.ui.no('It would float away. Find dry ground.');
-    else if (feet - this.island.height(s.x, s.z) > 4) this.ui.no('You’re too high up to drop that.');
-    else if (!this.loose.drop(slot, n, s.x, s.z, s.rot)) this.ui.no('It would float away. Find dry ground.');
+    else if (no === 'cave') this.ui.no('Not in a cave’s mouth. Farther in, or outside.', { id: 'cave' });
+    else if (s.y === undefined && feet - this.island.height(s.x, s.z) > 4) this.ui.no('You’re too high up to drop that.');
+    else if (!this.loose.drop(slot, n, s.x, s.z, s.rot, s.y)) this.ui.no('It would float away. Find dry ground.');
   }
 
   /** The thing nearest the middle of the view, within reach. */
@@ -88,15 +99,15 @@ export class Interact {
     const f = this.fire.find(this.look, this.to);
     this.fire.target = f && f.off <= Math.acos(Math.min(1, best ? most : CONE)) ? f.fire : null;     // whichever is nearer the middle of the view
     if (this.fire.target) best = null;
-    const w = this.tent.find(this.look, this.to);
+    const inCave = !!this.controls.cave?.inside, w = inCave ? null : this.tent.find(this.look, this.to);        // (tents, trees and ATVs are up on the hill)
     this.tent.target = w && w.off <= (f && this.fire.target ? f.off : Math.acos(Math.min(1, best ? most : CONE))) ? w : null;
-    const near = this.tent.target ? w.off : this.fire.target ? f.off : Math.acos(Math.min(1, best ? most : CONE)), r = this.ride.find(this.look);
+    const near = this.tent.target ? w.off : this.fire.target ? f.off : Math.acos(Math.min(1, best ? most : CONE)), r = inCave ? null : this.ride.find(this.look);
     this.ride.target = r && r.off < near ? r : null;
     if (this.ride.target) { this.fire.target = this.tent.target = this.axe.target = null; return null; }
     if (this.tent.target) { this.fire.target = this.axe.target = null; return null; }
     const s = this.cook.find(this.look, this.to);                                   // a fish that can be eaten, if it's what you're really looking at
     if (s && s.off < (this.fire.target ? this.fire.aside(this.fire.target, this.look, this.to) : Math.acos(Math.min(1, best ? most : CONE)))) { this.cook.target = s.fish; this.fire.target = this.axe.target = null; return null; }
-    const t = this.fire.target || this.rod.out || this.cook.eating ? null : this.axe.find(this.look);        // (a rod or your food in hand: no hand for the axe)
+    const t = inCave || this.fire.target || this.rod.out || this.cook.eating ? null : this.axe.find(this.look);        // (a rod or your food in hand: no hand for the axe)
     this.axe.target = t && t.off < Math.acos(Math.min(1, best ? most : CONE)) ? t.tree : null;
     return this.axe.target ? null : best;
   }
@@ -104,6 +115,10 @@ export class Interact {
   update(time) {
     this.camera.getWorldDirection(this.look);
     this.cook.target = null;
+    if (this.controls.cave?.inside && (this.tent.placing || this.ride.placing)) {      // walked in while choosing: it isn't to go up on the hill overhead
+      this.ui.no(this.tent.placing ? 'The pegs won’t go into rock. Pitch it outside.' : 'It won’t fit in a cave.', { id: 'cave' });
+      this.tent.stop(); this.ride.stop();
+    }
     this.tent.update(this.look);
     if (this.tent.placing && this.fire.placing) this.fire.stop();
     if (this.ride.placing && (this.tent.placing || this.fire.placing)) this.ride.stop();      // (begun after it)
@@ -152,7 +167,7 @@ export class Interact {
     if (p) {
       this.target = this.ride.target = this.fire.target = this.axe.target = this.tent.target = null;
       this.view.light(null);
-      this.say(p, this.island.height(p.x, p.z) + 1, p.no ? { text: `${WHY[p.no]}` } : { k: 'E', text: `Build a campfire · ${STICKS} sticks` });
+      this.say(p, (p.y ?? this.island.height(p.x, p.z)) + 1, p.no ? { text: `${WHY[p.no]}` } : { k: 'E', text: `Build a campfire · ${STICKS} sticks` });
       return;
     }
     const t = (this.target = this.find());

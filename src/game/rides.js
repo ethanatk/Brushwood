@@ -12,6 +12,7 @@ const NEAR = { atv: 3, boat: 3.5 }, FAR = { atv: 10, boat: 22 };      // m off y
 const TURN = Math.PI / 12;              // radians the wheel turns it, a notch at a time
 const START = { atv: 0.6, boat: 0 };    // and how it starts out turned from facing the way you look
 export const WHY = {
+  cave: 'Not in a cave’s mouth',
   wet: 'No dry ground for it there', steep: 'Too steep for it there', full: 'No room for it there', shallow: 'Too shallow for it there',
   rough: 'The water’s too rough there', current: 'The current’s too strong there', high: 'Too far below you', taken: 'Someone got there first',
   ridden: 'Someone is in it', on: 'You’re in it',

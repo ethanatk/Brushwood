@@ -49,9 +49,9 @@ export const powerOf = (kind, kg) => clamp(0.2 + 0.4 * Math.sqrt(kg) * FISH[kind
 
 export class Angler {
   /** water(x, z): { ground, level, depth, fx, fz } and what fish see in it (holding(), fish.js), as it lies there. day(): what feeding() asks for.
-   *  rising(x, z): 0..1, whether fish are rising there. */
-  constructor({ water, day = () => ({ hour: 12 }), rising = () => 0, rnd = Math.random }) {
-    Object.assign(this, { water, day, rising, rnd });
+   *  rising(x, z): 0..1, whether fish are rising there. wall(x, y, z): is there rock there, for the float to hit? (In a cave.) */
+  constructor({ water, day = () => ({ hour: 12 }), rising = () => 0, rnd = Math.random, wall = () => false }) {
+    Object.assign(this, { water, day, rising, rnd, wall });
     this.on = () => {};                 // (what, more): something happened
     this.state = 'away';
     this.t = 0;                         // s in this state
@@ -110,7 +110,7 @@ export class Angler {
     this.tried = { x: f.x, z: f.z };
     this.rise = this.rising(f.x, f.z);
     this.quiet = runs(w) < FLOWS && ((w.sea && w.depth > DEEPEST) || !pick(w, () => 0.5));        // (in a river it may drift to where there are some)
-    this.due = this.quiet ? Infinity : this.t + 3 + ((USUAL * (0.35 + 1.1 * this.rnd())) / (feeding(this.day()) * (1 + 1.3 * this.rise))) * soon * (runs(w) < FLOWS ? 1 : PASSES);
+    this.due = this.quiet ? Infinity : this.t + 3 + ((USUAL * (0.35 + 1.1 * this.rnd())) / ((w.cave ? 1 : feeding(this.day())) * (1 + 1.3 * this.rise))) * soon * (runs(w) < FLOWS ? 1 : PASSES);
   }
 
   /** hand: where you are, { tip: the rod's, feet, yaw: the way you face, and in a boat hull: { x, z, rot, hw, hl } and way: m/s it's going }; lean: -1 left .. 1 right. */
@@ -138,6 +138,7 @@ export class Angler {
     }
     for (let k = 0, n = Math.max(1, Math.ceil(dt / 0.02)), h = dt / n; k < n; k++) {
       f.vy -= G * h; f.x += f.vx * h; f.y += f.vy * h; f.z += f.vz * h;
+      if ((f.vx || f.vz) && this.wall(f.x, f.y + 0.15, f.z)) { f.x -= f.vx * h * 2; f.z -= f.vz * h * 2; f.vx = f.vz = 0; f.vy = Math.min(f.vy, 0); this.on('knocked', f); }       // off the wall or the roof, and straight down
       const w = this.water(f.x, f.z), wet = w.depth > 0.08;
       if (f.y > (wet ? w.level : w.ground)) continue;
       this.line = Math.hypot(f.x - tip.x, f.z - tip.z) + 0.4;
