@@ -35,6 +35,7 @@ export class FishingHands {
   constructor({ camera, canvas, controls, view, water, day, pack, ui, axe, fire, cook, tent, ride, waiting, log }) {
     Object.assign(this, { camera, controls, view, water, pack, ui, axe, fire, cook, tent, ride, waiting, log });
     ride.boat.rod = this;
+    this.ashore = 0;                    // casts in a row that came down on land
     this.taught = new Set();
     const rod = (this.angler = new Angler({ water, day, rising: (x, z) => view.rising(x, z), wall: (x, y, z) => !!controls.cave?.inside && controls.cave.caves.solid(x, y, z) }));
     rod.on = (what, more) => this.heard(what, more);
@@ -102,8 +103,11 @@ export class FishingHands {
     if (what === 'out') { this.teach('cast', 'Hold the left mouse button to swing the rod back, and let go to cast. C puts the rod away.'); hear('out', this.camera.position); }
     else if (what === 'stowed') hear('out', this.camera.position);
     else if (what === 'cast') hear('cast', this.camera.position, more.power);
-    else if (what === 'splash') { view.splash(f.x, f.y, f.z, 0.22); hear('splash', f, 0.4); if (more.sea) this.teach('sea', 'Let it sink to the bottom. There’s no float to watch out here: when the tip of the rod is pulled down, click.', 8000); else if (more.river) this.teach('river', 'Let it ride down with the current. Fish hold in pools and behind boulders. When the float goes under, click.', 8000); else this.teach('wait', 'Now wait. When the float goes under, click. Hold the button to reel it back in.'); }
-    else if (what === 'aground' || what === 'knocked') hear('aground', f);
+    else if (what === 'splash') { this.ashore = 0; view.splash(f.x, f.y, f.z, 0.22); hear('splash', f, 0.4); if (more.sea) this.teach('sea', 'Let it sink to the bottom. There’s no float to watch out here: when the tip of the rod is pulled down, click.', 8000); else if (more.river) this.teach('river', 'Let it ride down with the current. Fish hold in pools and behind boulders. When the float goes under, click.', 8000); else this.teach('wait', 'Now wait. When the float goes under, click. Hold the button to reel it back in.'); }
+    else if (what === 'aground' || what === 'knocked') {
+      hear('aground', f);
+      if (what === 'aground') { if (++this.ashore % 3 === 1) this.ui.toast('That came down on dry ground. Let go sooner for a shorter cast, or later for a longer one.', { id: 'fishing', time: 5000 }); }
+    }
     else if (what === 'bottom') { if (!more.short) this.ui.toast(`On the bottom, ${feet(more.depth)} down.`, { id: 'depth', time: 3000 }); hear('tap', this.camera.position, 0.3); }
     else if (what === 'towed') this.teach('towed', 'Nothing will take it while the boat is moving.');
     else if (what === 'nip' && low) hear('tap', this.camera.position, 0.6);

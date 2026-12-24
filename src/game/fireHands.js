@@ -55,7 +55,7 @@ export class FireHands {
     return { x, z, rot: yaw, no };
   }
 
-  /** The same in a cave: on its floor, and drawn back from a wall or the water. */
+  /** The same in a cave: on its floor, and drawn back from a wall or the water, or set beside them. */
   aimIn(look, c, feet) {
     const { caves } = this.controls.cave, yaw = this.controls.yaw;
     let d = FAR;
@@ -63,7 +63,13 @@ export class FireHands {
     d = Math.min(Math.max(d, NEAR), FAR);
     const at = (r) => { const x = c.x - Math.sin(yaw) * r, z = c.z - Math.cos(yaw) * r, y = caveSpot(caves, x, feet, z)?.y ?? feet; return { x, y, z, rot: yaw, cave: true, no: this.fires.refuse(x, z, y) }; };
     const first = at(d);
-    for (let r = d; ['wall', 'wet'].includes(first.no) && r > NEAR; r -= 0.2) { const p = at(r); if (!p.no) return p; }
+    if (!['wall', 'wet'].includes(first.no)) return first;
+    for (let r = d; r > NEAR; r -= 0.2) { const p = at(r); if (!p.no) return p; }
+    // or a little to one side
+    for (const off of [0.3, 0.6, 0.9, 1.2]) for (let k = 0; k < 12; k++) {
+      const x = first.x + Math.cos(k * 0.5236) * off, z = first.z + Math.sin(k * 0.5236) * off, r = Math.hypot(x - c.x, z - c.z), y = r < NEAR || r > FAR ? null : caveSpot(caves, x, feet, z)?.y ?? null;
+      if (y !== null && !this.fires.refuse(x, z, y)) return { x, y, z, rot: yaw, cave: true, no: null };
+    }
     return first;
   }
 

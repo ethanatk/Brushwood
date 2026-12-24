@@ -17,9 +17,10 @@ On the default island (seed 1701): 37 caves, from nooks a few steps deep to one 
 water, 29 pools and lakes in all, and every one can be swum and fished. They are bare rock: tunnels, bends, forks, slopes,
 halls, pools and lakes. The Viewpoints list has *Cave mouth*, *Cave hall* and *Cave lake*.
 
-- It is dark past the mouth. Eyes get used to it a little, but bring the flashlight (F).
+- It is dark past the mouth. Eyes get used to it a little, but bring the flashlight (F). The first time it's pitch dark around you, a line says so.
 - Rain, wind and the sea are left behind. Water drips, and everything echoes.
 - **Cave char**, a pale fish found nowhere else, lives in the water, with now and then a Dolly Varden. It bites as well at any hour and in any weather.
+  The hardest cast goes as far as the water does and no further, and a hooked fish keeps out from under low ledges.
 - **Flashlights and headlights** shine in and out through the mouth, and never through the hill.
 - **Campfires** burn inside, by the water too, and can be fed, relit and cooked at. The rock stands in the way of their light, smoke
   spreads under the roof, and no wind or rain reaches them. From outside at night the mouth glows. The hill above shows nothing.
@@ -88,7 +89,7 @@ is only left out when there is rock between your eye and every part of the mouth
 - Cave char: its look, that it lives only in caves, and that it bites day and night.
 - The black, still water.
 - How a fire looks inside: how far its light carries, and the smoke.
-- A fire needs 2.3 m of air over it. Its stones may touch the wall or stand at the water's edge.
+- A fire needs 2.3 m of air over it. Its stones may touch the wall or stand at the water's edge. Aimed at a wall or the water, it is set just beside them.
 - The drips and the echo. Not judged by ear.
 - Nothing marks caves on the map: they are for finding.
 - Bigfoot takes no notice of anyone who is in a cave.

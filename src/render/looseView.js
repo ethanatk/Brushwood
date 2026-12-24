@@ -51,6 +51,7 @@ export function woodMaterial(target, far, key = 'wood', more = () => {}) {
 /** A fish, colored as it was modeled (blender/fishing.py), and lit up like the wood. */
 function fishMaterial(target, far) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4 });
+  m.defines = { ...m.defines, LAMP_CLOSE: '' };
   m.onBeforeCompile = (s) => {
     s.uniforms.uTarget = target;
     fadeOut(s, far);

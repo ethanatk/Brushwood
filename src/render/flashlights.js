@@ -13,9 +13,9 @@ const WORN = new THREE.Vector3(-0.1, -0.3, 0);      // m from your eyes to your 
 const MEET = 14;                // m ahead that it's aimed at the middle of your view
 
 export class Flashlights {
-  /** dark(): whether it's dark enough out to see it come on. */
-  constructor({ camera, avatars, shadowed, ui, dark }) {
-    Object.assign(this, { camera, avatars, shadowed, ui, dark });
+  /** dark(): whether it's dark enough out to see it come on. buried(): deep in a cave, with nothing to see by? */
+  constructor({ camera, avatars, shadowed, ui, dark, buried = () => false }) {
+    Object.assign(this, { camera, avatars, shadowed, ui, dark, buried });
     this.on = false;
     this.lamps = [];            // those shining this frame, for aimLamps() (fireLight.js)
     this.v = new THREE.Vector3();
@@ -51,6 +51,8 @@ export class Flashlights {
   update(exposure) {
     const { camera } = this, lamps = (this.lamps = []);
     this.lit.emissiveIntensity = 14 / exposure;
+    if (this.on) this.told = true;
+    else if (!this.told && this.buried()) { this.told = true; this.ui.toast('It’s pitch dark in here. Press F for your flashlight.', { id: 'flashlight', time: 6000 }); }
     if (this.on) {
       const at = camera.localToWorld(WORN.clone());
       lamps.push({ far: 0, at, dir: camera.localToWorld(new THREE.Vector3(0, 0, -MEET)).sub(at).normalize(), power: POWER, hand: true });

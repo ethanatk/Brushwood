@@ -438,7 +438,7 @@ async function start() {
   avatars.axe = tool.getObjectByName('axe').clone();
   avatars.axe.castShadow = true;
   axe.give(tool);
-  flashlights = new Flashlights({ camera, avatars, shadowed, ui, dark: () => atmos.uNight.value > 0.5 || caveView?.dark > 0.6 });
+  flashlights = new Flashlights({ camera, avatars, shadowed, ui, dark: () => atmos.uNight.value > 0.5 || caveView?.dark > 0.6, buried: () => started && caveView?.dark > 0.9 && !(fireView.lit[0]?.cave && fireView.lit[0].d < 25) });
   await flashlights.load();
   snagView.onStroke = (t, e) => { if (net.players.get(e.by) && !net.players.get(e.by).me) avatars.chop(e.by); };
 

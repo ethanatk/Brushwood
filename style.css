@@ -70,6 +70,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d141a; fon
 /* the parts below sit on the interface kit (src/ui/ui.css): only what is particular to each goes here */
 #help { bottom: var(--ui-edge); width: 190px; }
 #help p { margin: var(--ui-2) 0; }
+@media (max-height: 860px) {     /* not room enough under "Play together" for one long list: two short ones */
+  #help { width: 340px; }
+  #help .ui-keys { grid-template-columns: auto 1fr auto 1fr; }
+}
+@media (max-height: 860px) and (max-width: 1250px) { #help.low { margin-bottom: 116px; } }     /* clear of the bar, and what's said over it */
 
 .lil-gui.root { --font-size: 12px; --widget-height: 22px; }
 

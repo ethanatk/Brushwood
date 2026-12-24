@@ -21,7 +21,7 @@ const ground = new Ground(isl, FALL), caves = new Caves(kit, planCaves(caveWorld
 const mine = Object.assign((x, z) => me.height(x, z), { water: (x, z) => me.water(x, z), rock: (x, y, z) => caves.solid(x, y, z) }), water = fishingWater(isl, mine);
 const dice = (a) => () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const DT = 1 / 40, kinds = {}, by = {}, waits = [];
-let none = 0, inRock = 0, checks = 0, lost = 0, knocked = 0;
+let any = 0, landed = 0, none = 0, inRock = 0, checks = 0, lost = 0, knocked = 0;
 
 for (const c of caves.all) for (const e of c.pieces) if (e.kit.water !== undefined) {
   const L = c.lay, level = L.oy + e.y + e.kit.water, banks = [], B = (by[e.kit.name] ??= { pools: 0, casts: 0, wet: 0, bit: 0, won: 0, fought: 0 });
@@ -43,12 +43,22 @@ for (const c of caves.all) for (const e of c.pieces) if (e.kit.water !== undefin
     }
   } }
   if (!banks.length) { none++; console.log(`${c.id}: nowhere to fish ${e.kit.name} from`); continue; }
+  // however hard one casts, out over the water, it comes down in it
+  for (let n = 0; n < 40; n++) {
+    const b = banks[Math.floor(((n + 0.5) / 40) * banks.length)], a = new Angler({ water, wall: (x, y, z) => caves.solid(x, y, z) }), H = { tip: b.tip, feet: b, yaw: b.yaw };
+    me.at(b.x, b.y, b.z);
+    if (b.far < 4) continue;
+    a.take(); a.press(); a.update(1.1 * [0.25, 0.5, 0.75, 1][n % 4], H); a.lift();
+    for (let t = 0; t < 7 && a.state === 'cast'; t += DT) a.update(DT, H);
+    any++; if (a.state === 'wait') landed++;
+  }
   for (let n = 0; n < 6; n++) {
     const b = banks[Math.floor(((n + 0.5) / 6) * banks.length)], H = { tip: b.tip, feet: b, yaw: b.yaw }, a = new Angler({ water, rnd: dice(n * 77 + B.pools), wall: (x, y, z) => caves.solid(x, y, z) }), log = new Set();
     me.at(b.x, b.y, b.z);
     let why = null;
     a.on = (w, m) => { log.add(w); if (w === 'lost') why = m.why; }; a.take(); a.press(); B.casts++;
-    for (let t = 0; t < Math.max((b.far - NEAREST) / (FURTHEST - NEAREST), 0.02) * 1.1; t += DT) a.update(DT, H);
+    const reach = a.reach(b.tip, -Math.sin(b.yaw), -Math.cos(b.yaw));
+    for (let t = 0; t < Math.min(Math.max((b.far - NEAREST) / (reach - NEAREST), 0.02), 1) * 1.1; t += DT) a.update(DT, H);
     a.lift();
     let t = 0;
     const dry = (p) => { checks++; if (caves.solid(p.x, level + 0.45, p.z)) inRock++; };       // (in a wall, not over the low stones by the bank)
@@ -72,6 +82,8 @@ for (const c of caves.all) for (const e of c.pieces) if (e.kit.water !== undefin
 console.log(Object.entries(by).map(([k, b]) => `${k}: ${b.pools}, ${b.wet}/${b.casts} casts in the water, ${b.bit} bites, ${b.won}/${b.fought} landed`).join('\n'));
 console.log(kinds, `a bite after ${waits.sort((a, b) => a - b)[waits.length >> 1]?.toFixed(0)} s, usually; ${knocked} casts hit a wall; in rock: ${inRock} of ${checks}; no bank: ${none}`);
 const sum = (f) => Object.values(by).reduce((n, b) => n + f(b), 0);
+console.log(`cast at any strength, ${landed} of ${any} came down in the water`);
+assert(landed > any * 0.85);
 assert(!none && sum((b) => b.wet) > sum((b) => b.casts) * 0.9 && sum((b) => b.bit) > sum((b) => b.wet) * 0.9 && lost < 4 && inRock < checks * 0.002 && kinds.char > 4 * (kinds.dolly ?? 1));
 assert(!FISH.cutthroat.likes({ cave: true, lake: false, depth: 2, width: 0 }));
 console.log('PASS');

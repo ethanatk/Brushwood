@@ -114,7 +114,11 @@ const LIGHT = /* glsl */ `
     if (d2 > 8100.0) continue;
     float lets = lampLets(i, geometryPosition, dayHere);
     if (lets <= 0.0) continue;
-    float d = sqrt(d2), along = -dot(toLamp, uLampDir[i].xyz) / max(d, 1e-3);
+    float d = sqrt(d2);
+    #ifdef LAMP_CLOSE           // a pale thing held up in one's own light: a fish
+      lets *= mix(0.28, 1.0, smoothstep(2.0, 9.0, d));
+    #endif
+    float along = -dot(toLamp, uLampDir[i].xyz) / max(d, 1e-3);
     bool hand = uLampDir[i].w > 0.5;
     float beam = hand ? 0.10 * smoothstep(0.76, 0.90, along) + 0.90 * smoothstep(0.945, 0.984, along)      // a round spot, with a faint ring of spill
       : 0.22 * smoothstep(0.55, 0.9, along) + 0.78 * smoothstep(0.90, 0.985, along);       // a wide spill round a tight beam

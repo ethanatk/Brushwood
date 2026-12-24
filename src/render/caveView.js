@@ -91,7 +91,8 @@ function blackWater() {
         vec3 V = normalize(cameraPosition - vWPos);
         wF = 0.05 + 0.95 * pow(1.0 - max(dot(wN, V), 0.0), 4.0); wR = reflect(-V, wN); wR.y = max(wR.y, 0.02);
         diffuseColor.rgb = mix(vec3(0.012, 0.026, 0.027), vec3(0.30, 0.32, 0.32), stirred.z * 0.35);
-        diffuseColor.a = mix(0.08, 0.95, smoothstep(0.05, 2.8, vDeep)) * smoothstep(0.0, 0.05, vDeep);`)
+        // (not so clear at its edge that the shallows would pass for dry floor)
+        diffuseColor.a = mix(0.56, 0.95, smoothstep(0.05, 2.4, vDeep)) * smoothstep(0.0, 0.035, vDeep);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = 0.05;')
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(wN, 0.0)).xyz);')
       .replace('#include <opaque_fragment>', `

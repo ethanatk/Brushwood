@@ -148,6 +148,7 @@ class Tackle {
         };
         m.customProgramCacheKey = () => twist.key;
       }
+      if (twist?.key === 'fish') m.defines = { ...m.defines, LAMP_CLOSE: '' };
       shadowed(m);
       mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.visible = false; mesh.userData.was = new THREE.Matrix4();
       scene.add(mesh);

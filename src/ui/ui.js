@@ -181,6 +181,10 @@ class Prompt {
     const said = `${k}|${text}|${more?.outerHTML}|${note}`;
     if (said !== this.said) { this.said = said; this.el.replaceChildren(...[k && key(k), h('span', {}, text), more, note && h('span', { class: 'ui-dim ui-small' }, note)].filter(Boolean)); this.el.style.paddingLeft = k ? '' : '10px'; }
     this.el.hidden = false;
+    if (this.above?.childElementCount) {                    // not under what's being said in passing
+      const r = this.above.getBoundingClientRect();
+      if (Math.abs(x - (r.left + r.right) / 2) < (r.width + this.el.offsetWidth) / 2 && y > r.top - 6 && y - this.el.offsetHeight < r.bottom) y = r.top - 6;
+    }
     this.el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) translate(-50%, -100%)`;
   }
   hide() { this.el.hidden = true; }
@@ -197,6 +201,7 @@ export class UI {
     this.prompt = new Prompt();
     this.toasts = h('div', { class: 'ui-toasts', role: 'status', 'aria-live': 'polite' });
     this.lines = new Map();
+    this.prompt.above = this.toasts;
     document.body.append(this.prompt.el, this.toasts);
     addEventListener('keydown', (e) => {
       if (typing(e) || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;

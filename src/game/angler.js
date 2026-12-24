@@ -128,18 +128,30 @@ export class Angler {
 
   swing(dt) { this.power = clamp(this.t / SWING); }
 
+  /** How far the hardest cast goes from the rod's tip that way: in a cave, no further than its water does, short of the rock beyond. */
+  reach(tip, dx, dz) {
+    if (!this.water(tip.x, tip.z).cave) return FURTHEST;
+    let most = 0;
+    for (let d = NEAREST; d <= FURTHEST; d += 0.25) {
+      const x = tip.x + dx * d, z = tip.z + dz * d, w = this.water(x, z);
+      if (this.wall(x, tip.y - 0.4, z)) break;
+      if (w.depth > 0.3 && !this.wall(x + dx * 0.4, w.level + 0.5, z + dz * 0.4)) most = d;
+    }
+    return most || FURTHEST;
+  }
+
   cast(dt, { tip, yaw }) {
     const f = this.float;
     if (!f.off) {
       if (this.t < LEAVES) return;
-      const far = NEAREST + (FURTHEST - NEAREST) * this.power, s = 0.55 + far * 0.035, dx = -Math.sin(yaw), dz = -Math.cos(yaw), w = this.water(tip.x + dx * far, tip.z + dz * far);
+      const dx = -Math.sin(yaw), dz = -Math.cos(yaw), far = NEAREST + (this.reach(tip, dx, dz) - NEAREST) * this.power, s = 0.55 + far * 0.035, w = this.water(tip.x + dx * far, tip.z + dz * far);
       Object.assign(f, { off: true, x: tip.x, y: tip.y, z: tip.z, vx: (dx * far) / s, vz: (dz * far) / s, vy: (Math.max(w.level, w.ground) - tip.y) / s + (G * s) / 2, dip: 0 });
       this.on('whirr');
     }
     for (let k = 0, n = Math.max(1, Math.ceil(dt / 0.02)), h = dt / n; k < n; k++) {
       f.vy -= G * h; f.x += f.vx * h; f.y += f.vy * h; f.z += f.vz * h;
-      if ((f.vx || f.vz) && this.wall(f.x, f.y + 0.15, f.z)) { f.x -= f.vx * h * 2; f.z -= f.vz * h * 2; f.vx = f.vz = 0; f.vy = Math.min(f.vy, 0); this.on('knocked', f); }       // off the wall or the roof, and straight down
-      const w = this.water(f.x, f.z), wet = w.depth > 0.08;
+      if ((f.vx || f.vz) && this.wall(f.x, f.y + 0.15, f.z)) { f.x -= f.vx * h * 2; f.z -= f.vz * h * 2; f.vx *= -0.3; f.vz *= -0.3; f.vy = Math.min(f.vy, 0); if (Math.hypot(f.vx, f.vz) < 0.5) f.vx = f.vz = 0; this.on('knocked', f); }       // off the wall or the roof
+      const w = this.water(f.x, f.z), wet = w.depth > 0.08 && !(w.cave && this.wall(f.x, w.level + 0.45, f.z));       // (not under a ledge)
       if (f.y > (wet ? w.level : w.ground)) continue;
       this.line = Math.hypot(f.x - tip.x, f.z - tip.z) + 0.4;
       if (!wet) { f.y = w.ground; this.on('aground', f); this.go('back'); return; }
@@ -322,7 +334,8 @@ export class Angler {
     const takes = !river ? 0 : run ? 0.4 : reel ? 0.16 : 0.45, out = MOST_LINE - 1 - d;
     let mx = q.vx + fx * takes, mz = q.vz + fz * takes;
     if (river && out < 0) { const o = mx * ux + mz * uz; if (o > 0) { mx -= o * ux; mz -= o * uz; } }       // the end of the line holds it
-    const deep = Math.min(run && q.E > 0.28 ? 0.4 : 0.1, now.lake || low ? 1 : 0.7 * now.depth), can = (x, z) => { const w = this.water(x, z); return w.depth > deep && !(river && Math.abs(w.level - now.level) > FALLS); };
+    const deep = Math.min(run && q.E > 0.28 ? 0.4 : 0.1, now.lake || low ? 1 : 0.7 * now.depth), under = (x, z) => now.cave && this.wall(x, now.level + 0.45, z), free = !under(q.x, q.z);       // (under: a ledge, where the line would go through the rock)
+    const can = (x, z) => { const w = this.water(x, z); return w.depth > deep && !(river && Math.abs(w.level - now.level) > FALLS) && !(free && under(x, z)); };
     if (can(q.x + mx * dt, q.z + mz * dt)) { q.x += mx * dt; q.z += mz * dt; q.stuck = 0; }
     else {                                                                   // the bank: it turns along it, or it's yours
       let slid = false;
