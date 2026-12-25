@@ -78,15 +78,13 @@ import { UI, button, h } from './ui/ui.js';
 import { packView } from './ui/packView.js';
 import { Minimap } from './ui/minimap.js';
 import { showLoad, endLoad } from './ui/loading.js';
-import { Options } from './ui/options.js';
+import { again, options, sound, theme } from './ui/opening.js';
 import { pauseMenu } from './ui/pauseMenu.js';
 import { Title } from './ui/title.js';
 import { hikerMenu } from './ui/hikerMenu.js';
 import { loadLook, saveLook } from './look.js';
-import { Engine } from './sound/engine.js';
 import { Soundscape } from './sound/soundscape.js';
 import { Doings } from './sound/doings.js';
-import { Theme } from './sound/theme.js';
 
 const params = new URLSearchParams(location.search);
 const islands = new Islands();
@@ -95,7 +93,6 @@ const SEED = asSeed(params.get('seed')) ?? islands.home;
 const ARRIVE = 'camping.arrive';          // set while the page loads again for an island picked on the title screen: straight onto it then
 const arriving = !params.has('join') && sessionStorage.getItem(ARRIVE) === String(SEED);
 sessionStorage.removeItem(ARRIVE);
-const options = new Options();
 const opt = options.values;
 // Loading screen: each say() is one stage of start(); the brushstroke under the logo fills a step at a time,
 // and reaches the end once the island is drawn (see the end of loop()). The stroke itself is src/ui/loading.js.
@@ -290,8 +287,6 @@ const controls = new Controls(camera, canvas, myGround);
 controls.ground = ground; controls.cave = caving;
 controls.sens = opt.sens; controls.invert = opt.invert;
 const ui = new UI({ canvas, onPause: (on) => controls.pause(on) });
-
-const sound = new Engine({ on: opt.sound, volume: opt.volume });      // silent until the first click or key: browsers want it so
 
 // ---------------------------------------------------------------- options (src/ui/options.js): each made so here
 options.apply = (k, v) => {
@@ -692,6 +687,7 @@ net.onWelcome = ({ seed, near }) => {
   if (seed !== SEED) {
     say('Building your host’s island…');
     document.getElementById('loading').classList.remove('done');
+    again();
     location.search = new URLSearchParams({ seed, join: net.code, name: net.name }).toString();
     return;
   }
@@ -865,19 +861,21 @@ const over = ui.menu({
   build: (body) => body.append(h('div', { class: 'ui-stack over' },
     h('p', {}, 'This clears the whole island, friends’ tents included, and empties your pack. Trees and wood grow back as they were. Your logbook and your camps on other islands are kept.'),
     h('p', { class: 'ui-dim' }, 'It can’t be undone.'), overHost,
-    h('div', { class: 'ui-row' }, button('Keep my camp', () => over.close(), { main: true }), button('Start over', () => { net.leave(true); saves.clear(); location.reload(); })))),
+    h('div', { class: 'ui-row' }, button('Keep my camp', () => over.close(), { main: true }), button('Start over', () => { net.leave(true); saves.clear(); again(); location.reload(); })))),
   refresh: () => { overHost.hidden = net.role !== 'host'; },
 });
 /** Back to the main menu: the page again, on your own island, with the title screen up while it loads. */
 function toTitle() {
   if (started && !away) saves.write();
   net.leave(true);
+  again();
   location.href = location.pathname;
 }
 /** To another island of your own: the page again, building that one, and straight onto it. */
 function sailTo(seed) {
   islands.settle(seed);
   sessionStorage.setItem(ARRIVE, String(seed));
+  again();
   location.href = location.pathname;
 }
 const leaveSays = h('p', {});
@@ -1026,9 +1024,8 @@ function frame(dt) {
 function quietBehind(on) { for (const el of document.body.children) if (el.id !== 'loading' && el.tagName !== 'DIALOG') el.inert = on; }
 // keys pressed on the title screen are its own: none reach the game (whose listeners are on the window)
 document.addEventListener('keydown', (e) => { if (title.up) e.stopPropagation(); });
-const theme = new Theme(sound);           // the theme song, until you step in
 const title = new Title({
-  ready, net, islands, seed: SEED, sailTo, home: toTitle, arriving, options: optionsMenu, hiker: hiker.menu, join: params.get('join'), name: params.get('name'), heard: opt.sound ? theme.allowed : null,
+  ready, net, islands, seed: SEED, sailTo, home: toTitle, arriving, options: optionsMenu, hiker: hiker.menu, join: params.get('join'), name: params.get('name'),
   enter: () => {
     started = true;
     if (!away) islands.visit(SEED);

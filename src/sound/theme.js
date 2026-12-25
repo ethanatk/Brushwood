@@ -1,8 +1,9 @@
-// The theme song, on the title screen: it plays once, and under its soft outro the campfire below the menu is heard
-// (the same flames and crackles as the island's fires) and burns on alone. Stepping onto the island fades out whichever is playing.
+// The theme song: it begins with the click on the opening screen (ui/opening.js) and goes on over the title screen. It plays once,
+// and under its soft outro the campfire below the menu is heard (the same flames and crackles as the island's fires), and burns on
+// alone. Stepping onto the island fades out whichever is playing.
 // It plays through the sound engine, so the Sound and Volume options, and a hidden tab, quiet it like everything else.
 // How the song is made: tools/music/theme.py.
-import { MIX } from './soundscape.js';
+import { MIX } from './mix.js';
 
 const SONG = 'assets/music/theme.mp3';
 const LEVEL = 0.6;              // so its loudest moments stay just under the engine's limiter
@@ -19,6 +20,7 @@ export class Theme {
   constructor(engine) {
     this.engine = engine;
     this.audio = null; this.node = null; this.over = false;
+    this.begun = false;         // fetched as soon as it can be, but not played before begin()
     this.sung = false;          // to its end
     this.fire = 0;              // how much of the fire is heard, 0 to 1
     // (never dulled: the title screen isn't in anyone's tent)
@@ -28,27 +30,23 @@ export class Theme {
       this.audio = new Audio(this.url = URL.createObjectURL(new Blob([b], { type: 'audio/mpeg' })));
       this.follow();
     }).catch((e) => console.warn('no theme song:', e.message));
-    // Some browsers let it begin at once (coming back from a game, say). The rest wait for the first click or key, which wakes
-    // the engine: its own listeners, added before these, have done so by the time these are called.
-    engine.wake();
     this.woken = () => this.follow();
-    for (const e of ['pointerdown', 'keydown']) addEventListener(e, this.woken, { capture: true });
   }
 
-  /** Settles once the browser lets the song be heard: at once, or after a click or key. */
-  get allowed() {
-    const c = this.engine.ctx;
-    if (!c || c.state === 'running') return Promise.resolve();
-    return new Promise((done) => {
-      const look = () => { if (c.state === 'running') { c.removeEventListener('statechange', look); done(); } };
-      c.addEventListener('statechange', look);
-    });
+  /** Let it be heard, from the click on the opening screen. Without one (coming back from a game) some browsers let it begin
+   *  at once, and the rest wait for the next click or key, which wakes the engine: its own listeners, added before these, have
+   *  done so by the time these are called. */
+  begin() {
+    this.begun = true;
+    this.engine.wake();
+    for (const e of ['pointerdown', 'keydown']) addEventListener(e, this.woken, { capture: true });
+    this.follow();
   }
 
   /** Play while the engine is awake, and stop where we are while it isn't. */
   follow() {
     const c = this.engine.ctx;
-    if (!c || !this.audio || this.over) return;
+    if (!this.begun || !c || !this.audio || this.over) return;
     if (!this.node) {
       this.node = new GainNode(c, { gain: LEVEL });
       c.createMediaElementSource(this.audio).connect(this.node).connect(this.engine.out);

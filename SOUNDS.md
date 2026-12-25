@@ -258,7 +258,7 @@ priorities count only within this group. Wildlife should go quiet in heavy rain 
 - **Kenney's sound packs** (kenney.nl, CC0) were to be used as well, but the field recordings covered it.
 - **How it's built:** [synth.js](src/sound/synth.js) makes each sound as samples (in a worker, while the island
   loads), [engine.js](src/sound/engine.js) plays them, [soundscape.js](src/sound/soundscape.js) decides what is
-  heard and how loud (the mix is the `MIX` table at the top), and [fields.js](src/sound/fields.js) works out where
+  heard and how loud (the mix is [mix.js](src/sound/mix.js)), and [fields.js](src/sound/fields.js) works out where
   water is heard from. `node tools/checkSound.mjs` checks them.
 - The soundscape only watches the game and sends nothing, so each friend's browser makes its own sound.
 - WAT-09 is the big waterfall's own sound, dulled by distance. WAT-11 is only the ordinary surf, louder in a

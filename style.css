@@ -32,16 +32,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d141a; fon
 /* the main menu, under the logo (src/ui/title.js); it keeps clear of the fire below */
 .title-menu { position: relative; display: grid; justify-items: center; gap: var(--ui-3); width: min(330px, 88vw); margin-top: var(--ui-2); text-align: left; }
 .title-main { width: min(250px, 80vw); }
-.title-begin {           /* before the menu: the first click or key also lets the theme song play. Late, so it isn't seen if none is needed */
-  margin-top: var(--ui-4); padding: var(--ui-2) var(--ui-4); border: 0; background: none; color: var(--ui-paper); cursor: pointer; outline: none;
-  font: 400 var(--ui-l)/1.4 var(--ui-text); letter-spacing: 0.04em; text-shadow: 0 1px 3px rgb(0 0 0 / 0.6); animation: title-in 0.8s 0.5s backwards;
-}
-@keyframes title-in { from { opacity: 0; } }
-@media (prefers-reduced-motion: no-preference) {
-  .title-begin { animation: title-in 0.8s 0.5s backwards, title-breathe 2.8s 1.3s ease-in-out infinite; }
-  .title-main.arriving { animation: title-in 1.2s ease-out; }
-  @keyframes title-breathe { 50% { opacity: 0.45; } }
-}
+@media (prefers-reduced-motion: no-preference) { .title-menu { animation: opening-in 1.2s ease-out; } }
 .title-main .ui-button { min-height: 40px; font-size: var(--ui-l); }
 .title-sheet { width: 100%; }
 .title-sheet .ui-button.main { margin-top: var(--ui-2); }
@@ -64,6 +55,31 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d141a; fon
 .islands-seed { font-size: var(--ui-l); font-variant-numeric: tabular-nums; }
 .title-status { margin: 0; min-height: 1.45em; text-align: center; font: 400 var(--ui-m)/1.45 var(--ui-text); color: var(--ui-paper); text-shadow: 0 1px 3px rgb(0 0 0 / 0.6); }
 @media (max-height: 640px) { #loading { gap: var(--ui-3); padding-top: 24px; } .load-title { width: min(56vw, 460px); } }
+
+/* ---------------------------------------------------------------- the opening screen, over all of it (src/ui/opening.js) */
+#opening {
+  position: fixed; inset: 0 0 -2px; z-index: 2001; overflow: auto; display: grid; box-sizing: border-box; padding: var(--ui-4);
+  background: linear-gradient(180deg, #111a24 0%, #1d2a3a 55%, #2a2622 100%);      /* the loading screen's night, so only the words seem to go */
+  color: var(--ui-paper); font: 400 var(--ui-l)/1.5 var(--ui-text); cursor: pointer; user-select: none; transition: opacity 0.7s 0.2s;
+}
+#opening.done { opacity: 0; pointer-events: none; }
+#opening.done .opening-words { opacity: 0; }       /* the words go first, so they aren't read over the logo */
+.opening-words { width: min(580px, 100%); margin: auto; transition: opacity 0.25s; }
+.opening-words h1 { margin: 0 0 calc(var(--ui-4) * 1.6); font: 600 var(--ui-xl)/1.1 var(--ui-display); font-stretch: 75%; letter-spacing: 0.07em; text-transform: uppercase; }
+.opening-words h2 { margin: var(--ui-4) 0 var(--ui-1); font: 600 var(--ui-l)/1.3 var(--ui-display); }
+.opening-words p { margin: 0; color: var(--ui-paper-dim); text-wrap: pretty; }
+.opening-words button {
+  display: block; margin: calc(var(--ui-4) * 2) auto 0; padding: var(--ui-2) var(--ui-4); border: 0; border-radius: 3px; background: none; color: var(--ui-paper);
+  font: inherit; letter-spacing: 0.04em; cursor: pointer;
+}
+.opening-words button:focus-visible { outline: none; }       /* there's nothing else here to choose, and any key will do */
+@keyframes opening-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .opening-words { animation: opening-in 0.8s ease-out; }
+  .opening-words button { animation: opening-breathe 2.8s 1.3s ease-in-out infinite; }
+  @keyframes opening-breathe { 50% { opacity: 0.45; } }
+}
+@media (max-height: 640px) { #opening { font-size: var(--ui-m); } .opening-words h2 { margin-top: var(--ui-3); } .opening-words h1 { margin-bottom: var(--ui-4); } .opening-words button { margin-top: var(--ui-4); } }
 
 /* options: two pages, and the way between them stays put as they change */
 dialog#menu-options { margin-top: 6vh; }

@@ -9,6 +9,7 @@
 import { surfAt } from '../render/shore.js';
 import { BREAK_AT } from './synth.js';
 import { Waters } from './fields.js';
+import { MIX } from './mix.js';
 
 const clamp = (x, a = 0, b = 1) => Math.min(Math.max(x, a), b);
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -16,12 +17,6 @@ const FIRE_FAR = 80;                    // m: a campfire can't be heard from fur
 const FIRES = 3;                        // so many at once, the nearest
 const SHORE_FAR = 95, SHORE_SPOTS = 5;  // how near the shore single waves are heard, and at how many spots along it
 
-// how loud each thing is at its loudest (a campfire at arm's length, a wide river at its bank…)
-export const MIX = {
-  flames: 1.05, roar: 0.9, crackle: 0.9, flare: 0.6, dying: 0.4, coals: 0.55, sizzle: 0.5,
-  surf: 0.75, breaker: 0.95, swash: 0.55, slam: 0.85, stream: 0.55, river: 0.6, rapids: 0.62, falls: 0.8, cataract: 0.75,
-  breeze: 0.5, gale: 0.58, firs: 0.6, howl: 0.3, grass: 0.4, rain: 0.42, leaves: 0.45, downpour: 0.5, onWater: 0.4, canvas: 0.3,
-};
 const AROUND = ['breeze', 'gale', 'firs', 'howl', 'grass', 'rain', 'leaves', 'downpour', 'onWater', 'canvas'];
 const PLACES = ['surf', 'stream', 'river', 'rapids', 'falls', 'cataract'];
 

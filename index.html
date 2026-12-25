@@ -32,6 +32,22 @@
     <p id="loading-text" role="status" aria-live="polite">Loading…</p>
   </div>
 
+  <!-- before all that: a few words of care, and the click that lets the theme song play as loading begins (src/ui/opening.js).
+       It's taken away here, before it can be seen, when the game has loaded the page again by itself -->
+  <section id="opening" aria-labelledby="opening-title">
+    <div class="opening-words">
+      <h1 id="opening-title">Before you set out</h1>
+      <h2>This is a work of fiction</h2>
+      <p>Brushwood’s island, and everything that lives on it, is imaginary.</p>
+      <h2>The outdoors is not a game</h2>
+      <p>What works here may not work out there, and some of it would be dangerous to try. For a real trip, learn from experienced people, check the forecast, and tell someone where you’re going.</p>
+      <h2>Respect nature and wildlife</h2>
+      <p>Give animals plenty of room, and never feed them. Follow local rules on fires, fishing, and gathering wood. Put your fire all the way out, and leave the place as you found it.</p>
+      <button type="button">Click to continue</button>
+    </div>
+  </section>
+  <script>if (sessionStorage.getItem('camping.again')) document.getElementById('opening').remove();</script>
+
   <div id="hud" aria-hidden="true" hidden>
     <span id="fps"></span>
     <span id="where"></span>
@@ -40,6 +56,7 @@
   <div id="tags" aria-hidden="true"></div>
 
   <script type="module" src="src/ui/loading.js"></script>
-  <script type="module" src="src/main.js"></script>
+  <!-- it loads the game, src/main.js, once you click -->
+  <script type="module" src="src/ui/opening.js"></script>
 </body>
 </html>
