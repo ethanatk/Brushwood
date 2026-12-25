@@ -69,7 +69,7 @@ export class Controls {
       caps(e);
       if (this.paused || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
       this.keys.add(e.code);
-      if (e.code === 'KeyG') this.setMode(this.mode === 'walk' ? 'fly' : 'walk');
+      if (e.code === 'Backslash' && !e.repeat) this.setMode(this.mode === 'walk' ? 'fly' : 'walk');
       if (e.code === 'KeyR' && !e.repeat) this.autoRun = !this.autoRun;
       if (e.code === 'KeyW' || e.code === 'KeyS' || e.code === 'ArrowUp' || e.code === 'ArrowDown') this.autoRun = false;   // taking over stops it
       if (e.code === 'Space') e.preventDefault();

@@ -290,6 +290,7 @@ const ui = new UI({ canvas, onPause: (on) => controls.pause(on) });
 const sound = new Engine({ on: opt.sound, volume: opt.volume });      // silent until the first click or key: browsers want it so
 
 // ---------------------------------------------------------------- options (src/ui/options.js): each made so here
+let gui;                          // the testing panel (buildPanel)
 options.apply = (k, v) => {
   if (k === 'painted') setLook(v ? 'Painted' : 'Current');
   else if (k === 'scale') { quality.scale = v; resize(); }
@@ -298,11 +299,11 @@ options.apply = (k, v) => {
   else if (k === 'fov') { camera.fov = v; camera.updateProjectionMatrix(); if (rideHands) rideHands.fov = v; taa.reset = true; }
   else if (k === 'sens') controls.sens = v;
   else if (k === 'invert') controls.invert = v;
-  else if (k === 'readouts') document.getElementById('hud').hidden = !v;
+  else if (k === 'testing') { document.getElementById('hud').hidden = !v; if (gui) gui.domElement.hidden = !v; }
   else if (k === 'sound') sound.setOn(v);
   else if (k === 'volume') sound.setVolume(v);
 };
-document.getElementById('hud').hidden = !opt.readouts;
+document.getElementById('hud').hidden = !opt.testing;
 const optionsMenu = options.menu(ui);
 
 // what you carry, and what lies about to be picked up
@@ -841,11 +842,12 @@ function bring(what, quiet = false) {
   if (!quiet) ui.toast(BRING[what].say, { time: 6000 });
 }
 
-// ---------------------------------------------------------------- the panel
-let gui;
+// ---------------------------------------------------------------- the testing panel: only if Options asks for it
 const worldControls = [];
 function buildPanel() {
   gui = new GUI({ title: 'Look test' });
+  gui.domElement.hidden = !opt.testing;
+  ui.side({ el: gui.domElement, wanted: () => opt.testing });
   const t = gui.addFolder('Time');
   const told = () => net.worldChanged();
   worldControls.push(
@@ -868,7 +870,7 @@ function buildPanel() {
   lk.add(paint.settings, 'paper', 0, 2, 0.05).name('Paper');
   const v = gui.addFolder('Viewpoints');
   for (const name of Object.keys(views)) v.add({ go: () => goTo(name) }, 'go').name(name);
-  v.add({ toggle: () => controls.setMode(controls.mode === 'walk' ? 'fly' : 'walk') }, 'toggle').name('Walk / fly (G)');
+  v.add({ toggle: () => controls.setMode(controls.mode === 'walk' ? 'fly' : 'walk') }, 'toggle').name('Walk / fly (\\)');
   const b = gui.addFolder('Bigfoot (to try him out)');
   for (const [name, kind] of [['Watch me', 'watch'], ['Walk by, far off', 'roam'], ['Knock on a tree', 'knock'], ['Throw rocks', 'rocks']]) b.add({ go: () => callBigfoot(kind) }, 'go').name(name);
   const s = gui.addFolder('UFO (to try it out)');
@@ -896,7 +898,7 @@ ui.menu({
   build: (body) => {
     body.classList.add('ui-columns');
     const part = (title, rows) => body.append(h('section', {}, h('h3', { class: 'ui-sub' }, title), keys(rows)));
-    part('Getting about', [[['W', 'A', 'S', 'D'], 'Move'], [['Shift'], 'Walk'], [['Caps'], 'Swap run and walk'], [['R'], 'Keep running'], [['Space'], 'Jump'], [['G'], 'Walk or fly'], [['Space', 'C'], 'Fly up or down'], [['Shift'], 'Fly faster'], [['F'], 'Flashlight on or off']]);
+    part('Getting about', [[['W', 'A', 'S', 'D'], 'Move'], [['Shift'], 'Walk'], [['Caps'], 'Swap run and walk'], [['R'], 'Keep running'], [['Space'], 'Jump'], [['\\'], 'Walk or fly'], [['Space', 'C'], 'Fly up or down'], [['Shift'], 'Fly faster'], [['F'], 'Flashlight on or off']]);
     part('On rock', [[['W'], 'Climb a face too steep to walk up'], [['S'], 'Climb down; walk backward off the top to start down'], [['A', 'D'], 'Climb across'], [['Space'], 'Let go']]);
     part('In the water', [[['W'], 'Swim; you float once it’s deep enough'], [['Shift'], 'An easy breaststroke'], [['R'], 'Keep swimming']]);
     part('Gathering', [[['E'], 'Pick up; hold to keep going'], [['Q'], 'Drop one'], [['Shift', 'Q'], 'Drop the whole stack'], [['1–8'], 'Choose a slot'], [['Wheel'], 'Next slot'], [['I'], 'Open your pack']]);
@@ -908,7 +910,7 @@ ui.menu({
     part('The ATV', [[['E'], 'Get on, or off once stopped'], [['W', 'S'], 'Go, slow down, back up'], [['A', 'D'], 'Steer'], [['Space'], 'Hand brake, to skid'], [['R'], 'Keep going']]);
     part('The boat', [[['E'], 'Climb in, or out once it’s slow'], [['W', 'S'], 'Ahead, slow down, astern'], [['A', 'D'], 'Steer'], [['R'], 'Keep going'], [['Space'], 'On a bench: take the helm, if it’s empty or its driver is fishing'], [['C'], 'Fish, from any seat; at the helm, W goes back to driving']]);
     part('The map', [[['M'], 'Show or hide it'], [['+', '−'], 'Closer, or more of the island']]);
-    part('The game', [[['N'], 'Play together'], [['Y'], 'Your hiker'], [['O'], 'Options'], [['P'], 'Painted look'], [['H'], 'Hide the keys and sliders'], [[';'], 'Clear the screen, all but the map and your items; again to bring it back'], [['K'], 'This list'], [['Esc'], 'Let go of the mouse']]);
+    part('The game', [[['N'], 'Play together'], [['Y'], 'Your hiker'], [['O'], 'Options'], [['P'], 'Painted look'], [['H'], 'Hide the keys'], [[';'], 'Clear the screen, all but the map and your items; again to bring it back'], [['K'], 'This list'], [['Esc'], 'Let go of the mouse']]);
     body.append(h('section', { class: 'ui-stack' }, h('h3', { class: 'ui-sub' }, 'Your island'), keeping, startOver, button('Main menu', () => (net.role === 'solo' ? toTitle() : leave.show()))));
   },
   refresh: () => {
@@ -937,8 +939,8 @@ const leave = ui.menu({
     h('div', { class: 'ui-row' }, button('Stay', () => leave.close(), { main: true }), button('Main menu', toTitle)))),
   refresh: () => { leaveSays.textContent = net.role === 'host' ? 'Your game will end for everyone in it. Your camp is saved.' : 'You’ll leave your friend’s game and go back to your own island.'; },
 });
-ui.dock({ el: help, key: 'KeyH', onToggle: (on) => { if (gui) gui.domElement.style.display = on ? '' : 'none'; } });
-ui.side({ el: document.getElementById('hud'), wanted: () => opt.readouts });
+ui.dock({ el: help, key: 'KeyH', onToggle: (on) => { if (gui) gui.domElement.hidden = !(on && opt.testing); } });
+ui.side({ el: document.getElementById('hud'), wanted: () => opt.testing });
 ui.keys.set(';', { toggle: () => { if (ui.clear()) ui.toast('Press ; to bring everything back.', { id: 'clear' }); } });
 
 // ---------------------------------------------------------------- the loop

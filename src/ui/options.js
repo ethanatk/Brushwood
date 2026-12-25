@@ -11,7 +11,7 @@ export const DEFAULTS = {
   fov: 62,              // degrees, top to bottom
   sens: 1,              // mouse speed, times the usual
   invert: false,        // mouse up looks down
-  readouts: true,       // frame rate and position, top left
+  testing: false,       // the testing tools: main.js's panel, and frame rate and position, top left
   sound: true,
   volume: 0.8,
 };
@@ -59,7 +59,7 @@ export class Options {
             (s.fov = range({ label: 'Field of view', min: 50, max: 90, step: 1, value: v.fov, say: (x) => `${x}°`, onChange: (x) => this.set('fov', x) })).el,
             (s.sens = range({ label: 'Mouse speed', min: 0.25, max: 3, step: 0.05, value: v.sens, say: (x) => `${x.toFixed(2)}×`, onChange: (x) => this.set('sens', x) })).el,
             on('invert', 'Invert looking up and down'),
-            on('readouts', 'Show frame rate and position', 'Top left, for testing.'))),
+            on('testing', 'Testing tools', 'Frame rate and position, and a panel for time, weather and looks.'))),
         h('div', { class: 'ui-row options-foot' }, button('Back to the defaults', () => { for (const [k, d] of Object.entries(DEFAULTS)) this.set(k, d); })));
       },
       refresh: () => { for (const [k, part] of Object.entries(s)) part.show(PERCENT.has(k) ? Math.round(v[k] * 100) : v[k]); },
