@@ -1,23 +1,26 @@
 // The sounds animals make. The deer first: hooves on whatever ground it is, hardly heard at a walk and drumming as they go; a forefoot
-// stamped; and the alarm, blown hard through the nose. They have nothing else to say to anyone.
+// stamped; and the alarm, blown hard through the nose. They have nothing else to say to anyone. The eagles: their thin
+// chattering call, the beat of their wings close by, and the water as they take a fish.
 import { ACT } from '../game/deer.js';
+import { ACT as DOES, TOUCH } from '../game/eagles.js';
 import { underfoot } from './underfoot.js';
 import { also, GROUND } from './doings.js';
 
 const any = (a, b) => a + (b - a) * Math.random(), clamp = (x, a = 0, b = 1) => Math.min(Math.max(x, a), b);
-const FAR = { snort: 170, stamp: 45, step: 16, run: 75 };               // m
+const FAR = { snort: 170, stamp: 45, step: 16, run: 75, chatter: 480, wings: 45, strike: 150 };               // m
 const STAMP = 1.65;                     // s into the clip that the foot comes down (blender/deer_moves.py)
 /** When hooves land in each gait, as shares of a stride: those that come down as good as together are one sound. */
 const LANDS = { walk: [0, 0.25, 0.5, 0.75], trot: [0, 0.5], bound: [0.02], gallop: [0, 0.14, 0.42, 0.55] };
 
 export class AnimalSounds {
-  /** deer: Deer; view: DeerView. */
-  constructor({ doings, scape, island, ground, weather, deer, view }) {
-    Object.assign(this, { doings, scape, island, ground, weather, view });
+  /** deer: Deer; view: DeerView; eagleView: EagleView. */
+  constructor({ doings, scape, island, ground, weather, deer, view, eagleView }) {
+    Object.assign(this, { doings, scape, island, ground, weather, view, eagleView });
     also(deer, 'onSnort', (e) => this.snort(e));
+    also(eagleView, 'onSplash', (x, y, z) => { const D = this.doings, how = { size: 4, far: FAR.strike }; D.at('eagle', 'plunge', x, y, z, { ...how, gain: 1.1, rate: 1.75 }); D.at('eagle', 'slosh', x, y, z, { ...how, gain: 0.9, rate: 1.3, wait: 0.12 }); });
     this.forget();
   }
-  forget() { this.was = new Map(); }
+  forget() { this.was = new Map(); this.birds = new Map(); }
 
   /** One blows, and now and then again as it goes. */
   snort({ x, z }) {
@@ -29,7 +32,9 @@ export class AnimalSounds {
   }
 
   update() {
-    if (this.scape.x === undefined || !this.view.ready) return;
+    if (this.scape.x === undefined) return;
+    if (this.eagleView.ready) this.eagles();
+    if (!this.view.ready) return;
     const D = this.doings, now = new Map();
     for (const [id, r] of this.view.rigs) {
       const p = r.root.position, d = Math.hypot(p.x - this.scape.x, p.z - this.scape.z);
@@ -44,6 +49,23 @@ export class AnimalSounds {
       for (const at of LANDS[n.gait]) if ((at - was.phase + 1) % 1 <= (n.phase - was.phase + 1) % 1 && at !== was.phase) this.hoof(p, hard, far);
     }
     this.was = now;
+  }
+
+  eagles() {
+    const D = this.doings, S = this.scape, now = new Map();
+    for (const [id, r] of this.eagleView.rigs) {
+      const p = r.root.position, d = Math.hypot(p.x - S.x, p.y - S.y, p.z - S.z), flap = r.clips.flap, n = { act: r.act, since: r.since, beat: flap.t / flap.long }, was = this.birds.get(id);
+      now.set(id, n);
+      if (!was || d > FAR.chatter) continue;
+      if (n.act === DOES.call && was.act !== DOES.call && n.since < 0.6) D.at('eagle', 'chatter', p.x, p.y, p.z, { size: 14, far: FAR.chatter, vary: 0.03, wait: Math.max(d / 343 - n.since, 0) });
+      if (d > FAR.wings) continue;
+      const wing = (gain) => D.at('eagle', 'cloth', p.x, p.y, p.z, { size: 3, far: FAR.wings, gain, rate: 0.75, cut: 1300 });       // a soft beat of air, dull and low
+      const passed = (t) => n.act === was.act && was.since < t && n.since >= t;
+      if (n.act === DOES.flap && was.act === n.act && was.beat < 0.12 && n.beat >= 0.12) wing(0.5);
+      if (n.act === DOES.takeoff) for (const t of [0.45, 0.85, 1.25, 1.65]) if (passed(t)) wing(1.1 - 0.3 * t);
+      if (n.act === DOES.land) for (const t of [0.6, 0.95, TOUCH]) if (passed(t)) wing(0.7);
+    }
+    this.birds = now;
   }
 
   hoof(p, hard, far) {

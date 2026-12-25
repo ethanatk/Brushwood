@@ -34,7 +34,7 @@ nesting puffins and no salmon runs.
 | [ ] | Humpback whale | Offshore: a spout, a back, a tail, very rarely a breach | Every few days |
 | [ ] | Orca | Passing offshore, a few together | Rare |
 | | **Large birds** | | |
-| [ ] | Bald eagle | Treetops along the shore, soaring, taking fish | Daily |
+| [x] | Bald eagle | Treetops along the shore, soaring, taking fish | Daily |
 | [ ] | Raven | Everywhere; curious about camps | Daily |
 | [ ] | Gulls | Beaches, sea stacks, behind the boat | Constant on the coast |
 | [ ] | Great blue heron | Still water's edge | Some days |
@@ -48,7 +48,7 @@ nesting puffins and no salmon runs.
 
 Left out: wolves, black bears, moose, puffins, hummingbirds, crickets and buzzing insects (wrong island or wrong month).
 
-## Timid, but seen (proposed by Claude; the deer do all of it)
+## Timid, but seen (proposed by Claude; the deer do all of it, the eagles what suits them)
 
 - **Places.** Each has its own ground (seal rocks, eagle perches, deer meadows), the same every time for a seed, so
   players can learn where to look.
@@ -91,3 +91,42 @@ the day's inks turned them salmon, moss green and navy. The other animals can sh
 **Sounds** (`src/sound/animals.js`). Hooves on whatever ground it is, the stamp, and the alarm snort. The snort is made in code, for want of a recording, and nobody has judged it by ear.
 
 The testing panel (;) has a Deer folder: where the nearest are, and a button that takes you near them.
+
+## The bald eagle (design approved by Ethan 25DEC2026; in the game the same day)
+
+**The bird.** `blender/eagle.py` and `blender/eagle_moves.py` write `assets/models/eagle.glb` and `eagle.json`; `design/eagle.html` shows it.
+0.86 m from bill to tail and 2.1 m across the wings, a big Alaskan bird's size. Two plumages on one skeleton: a grown bird, and one in its second year,
+brown mottled with white, its bill still dark. Each has a version in few triangles (4,000, against 54,000) for afar.
+
+**The wing really folds.** Every flight and tail feather is a bone, so nothing is swapped or hidden between spread and shut; the coverts ride on
+the feathers they cover.
+
+**Movements.** Perched, calling, preening, eating (added after the approval), walking, taking off, flapping (2.5 beats a second), soaring, taking a fish, landing. Takeoff, strike and landing move through
+the world by themselves; the rest play in place.
+
+**In the Painted style** (tried on the island from the console, day and dusk): body, claws and the young one's bill take the animals' inks, as the
+deer do; the yellow bill and feet must not (`coat: false`), as those inks have no yellow and turn them tan.
+
+**Where they live** (`src/game/eagles.js`; everything from here on is Claude's choice, not reviewed by Ethan yet). A pair to a stretch of shore or lakeside, and at nearly half of
+them a second-year bird. On the default island that's 41 stretches and 97 eagles; from three quarters of the shore one is within 450 m. All of it comes from the seed:
+up to 7 perches (tops of firs standing clear, and dead trees), up to 3 level places on the beach, and up to 14 spots to fish. A perch counts only if there's
+an open line in and out through the real trees. Only stretches within 620 m of a player are awake.
+
+**Their day.** About half of it they sit: looking about, preening, calling to their mate. Then another perch, or circling over the shore (centered nearer to
+players, for choice, so they're seen), or fishing in the sea or a lake. About three strikes in five catch something, a 42 cm Dolly Varden, which goes to a perch and is eaten from the head down.
+A bird eats about twice in ten minutes of play. They roost high in firs from 18:48 to 5:24, and sit out heavy rain, storms and thick fog.
+
+**Flying.** Each flight is planned whole: two turns and a straight, a height that clears land and trees, and a speed, ending just as the landing or the strike begins.
+
+**How near you can come.** Under a tall fir they stay, whatever you do, and look down at you. From a dead tree they go when a walker is about 9 m from it, a runner 18 m;
+on the beach at about 18 m, or 11 m if you walk slowly. They go too when a tree falls within 55 m, or is chopped at within 12 m. They only ever move to another perch.
+
+**How they're drawn** (`src/render/eagleView.js`). All feathers within 27 m, the light model out to 780 m. Six about cost about 1 ms a frame.
+
+**With friends.** The host moves them; about 0.5 KB/s for each eagle.
+
+**Sounds** (`src/sound/animals.js`). The thin chattering call (AMB-10, made in code, not judged by ear), wingbeats close by, and the splash of a strike.
+
+The testing panel (;) has an Eagles folder: where the nearest is, and a button that takes you near one. `tools/checkEagles.mjs` checks how they live.
+
+**Not built:** nests (they'd be on eggs or building at this date, but a nest needs a design first), and gathering at the herring spawn.

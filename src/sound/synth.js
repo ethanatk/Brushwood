@@ -541,6 +541,25 @@ function snort(r) {
   return [fade(o, 0.1)];
 }
 
+/** A bald eagle: not the scream the films give it, but a thin, high chatter. A few notes apart, then a run of them, falling and hurrying, that gives out.
+ *  They come when its bill opens (the call in blender/eagle_moves.py: 21 to its 4 s, from the third to the eighteenth). */
+function chatter(r) {
+  const o = new Float32Array(len(3.9)), voice = between(r, 0.94, 1.07), skips = r() < 0.5 ? [3, 5] : [3];
+  for (let k = 2; k < 18; k++) {
+    if (skips.includes(k)) continue;
+    const run = smooth(5, 8, k), t0 = ((k + 0.25) / 21) * 4 - 0.055 + between(r, -0.008, 0.008), T = (0.125 - 0.035 * run) * between(r, 0.9, 1.1), f = voice * (2550 + 620 * smooth(2, 7, k) - 900 * smooth(8, 17, k)) * between(r, 0.98, 1.02);
+    const loud = (0.6 + 0.4 * smooth(2, 7, k)) * (1 - 0.65 * smooth(12, 18, k)), n = len(T), at = len(t0), crack = between(r, 60, 90);
+    let ph = 0;
+    for (let i = 0; i < n; i++) {
+      const u = i / n, hz = f * (0.80 + 0.30 * Math.sin(Math.PI * Math.min(u * 1.25, 1)) - 0.16 * smooth(0.6, 1, u)) + crack * Math.sin((TAU * 95 * i) / RATE);
+      ph += (TAU * hz) / RATE;
+      const e = smooth(0, 0.14, u) * (1 - smooth(0.55, 1, u)) * loud;
+      o[at + i] += e * (Math.sin(ph) + 0.30 * Math.sin(2 * ph + 0.6) + 0.13 * Math.sin(3 * ph) + 0.05 * (r() * 2 - 1));
+    }
+  }
+  return [fade(filt(o, 'hp', 900), 0.1)];
+}
+
 // ---------------------------------------------------------------- the thing in the sky
 /** A low hum that is never quite one note, with something higher wavering in it. Every pitch comes round whole. */
 function hum(secs, r) {
@@ -657,6 +676,7 @@ export const SOUNDS = {
   chew: H('LAT-04', 'Chewing', 5, chew, 0.6),
 
   snort: H('AMB-15', 'A deer’s alarm', 4, snort, 0.8),
+  chatter: H('AMB-10', 'A bald eagle’s call', 4, chatter, 0.7),
 
   hum: L('UFO-01', 'The saucer', (r) => hum(16, r)),
   beam: L('UFO-02', 'Its beam', (r) => beam(8, r)),

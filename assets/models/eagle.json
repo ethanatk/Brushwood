@@ -1,0 +1,44 @@
+{
+ "clips": {
+  "perch": {
+   "seconds": 12.0,
+   "speed": 0
+  },
+  "call": {
+   "seconds": 4.0,
+   "speed": 0
+  },
+  "preen": {
+   "seconds": 9.0,
+   "speed": 0
+  },
+  "eat": {
+   "seconds": 8.0,
+   "speed": 0
+  },
+  "walk": {
+   "seconds": 0.9,
+   "speed": 0.42
+  },
+  "takeoff": {
+   "seconds": 1.7,
+   "speed": 0
+  },
+  "flap": {
+   "seconds": 0.4,
+   "speed": 13.0
+  },
+  "soar": {
+   "seconds": 8.0,
+   "speed": 12.5
+  },
+  "strike": {
+   "seconds": 2.4,
+   "speed": 0
+  },
+  "land": {
+   "seconds": 2.3,
+   "speed": 0
+  }
+ }
+}
