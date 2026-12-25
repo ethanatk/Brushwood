@@ -6,6 +6,7 @@ import { createIsland } from '../src/world/island.js';
 import { ITEMS } from '../src/game/items.js';
 import { Pack } from '../src/game/pack.js';
 import { Fires, kindling, BUILD, MAX_FUEL, HOURS_EACH, RELIGHT, STICKS } from '../src/game/fires.js';
+import { Vehicles } from '../src/game/vehicles.js';
 
 const LOG = ITEMS.log.fuel, FULL = Math.floor((MAX_FUEL + 1 - BUILD) / LOG);     // a log's worth, and how many go on a new fire before one is too many
 const isl = createIsland(1701);
@@ -17,12 +18,13 @@ function player(id) {
   const me = { id, pack: new Pack(), why: [], spilt: 0 };
   const deliver = (q, e) => (q.id === 'host' ? q.fires.apply(structuredClone(e)) : line.push(() => q.fires.apply(structuredClone(e))));
   me.fires = new Fires({
-    island: isl, pack: me.pack, people: () => [me.at ?? { x: 1e6, z: 1e6 }], spill: (_, n) => { me.spilt += n; },
+    island: isl, pack: me.pack, vehicles: () => vehicles, people: () => [me.at ?? { x: 1e6, z: 1e6 }], spill: (_, n) => { me.spilt += n; },
     net: { request: (m) => line.push(() => people.host.fires.answer(id, structuredClone(m))), event: (e, to) => (to ? [people[to]] : Object.values(people)).forEach((q) => deliver(q, e)) },
   });
   me.fires.onBack = (why) => me.why.push(why);
   return (people[id] = me);
 }
+const vehicles = [];
 const host = player('host'), a = player('p1'), b = player('p2');
 const first = (q) => q.fires.all.values().next().value;
 
@@ -36,6 +38,17 @@ for (let k = 0; k < 4000; k++) {
   if (r === 'ok') good.push([x, z]);
 }
 console.log('places on land:', why);
+
+// not under or right beside an ATV or a boat, whichever way it stands; a few steps off is fine
+for (const [x, z] of good.slice(0, 200)) for (const [kind, long, wide] of [['atv', 0.95, 0.5], ['boat', 1.95, 0.78]]) for (let k = 0; k < 24; k++) {
+  const rot = k * 1.3, a = k * 2.4, d = (k / 24) * 4, v = new Vehicles({ island: isl }), vx = x + Math.sin(a) * d, vz = z + Math.cos(a) * d;
+  v.all.set('a1', { id: 'a1', kind, x: vx, z: vz, rot }); vehicles.splice(0, Infinity, ...v.spots());
+  const dx = x - vx, dz = z - vz, across = Math.abs(dx * Math.cos(rot) - dz * Math.sin(rot)), along = Math.abs(dx * Math.sin(rot) + dz * Math.cos(rot));
+  const gap = Math.hypot(Math.max(across - wide, 0), Math.max(along - long, 0)), r = host.fires.refuse(x, z);
+  if (gap < 0.7) assert.equal(r, kind);
+  if (gap > 1.4) assert.equal(r, null);
+}
+vehicles.length = 0;
 assert(good.length > 300);
 const [X, Z] = good[0];
 

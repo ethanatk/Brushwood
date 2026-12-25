@@ -85,9 +85,10 @@ export function frame(island, { x, z, rot }) {
 
 export class Tents {
   /** net, people(): as for Loose (loose.js). me(): your own id. nameOf(id): or undefined if they aren’t here. keyOf(id): asked of the host only;
-   *  a key is how someone who left is known again. fires(): the campfires, [{ x, z }]. */
-  constructor({ island, net, me, nameOf, keyOf, fires }) {
-    Object.assign(this, { island, net, me, nameOf, keyOf, fires });
+   *  a key is how someone who left is known again. fires(): the campfires, [{ x, z }].
+   *  vehicles(): the room ATVs and boats take up, [{ x, z, r, kind }]. */
+  constructor({ island, net, me, nameOf, keyOf, fires, vehicles = () => [] }) {
+    Object.assign(this, { island, net, me, nameOf, keyOf, fires, vehicles });
     this.all = new Map();       // 't3' → { id, x, z, rot, color, open, got: [blows on each step], owner, name }
     this.keys = new Map();      // host: tent id → its owner's key
     this.next = 1;
@@ -139,8 +140,11 @@ export class Tents {
     };
     if (about(TREE_CELL, treeAt)) return 'tree';
     if (about(ROCK_CELL, rockAt)) return 'rock';
-    return null;
+    return this.vehicleIn(at);
   }
+
+  /** The kind of vehicle standing where a tent is, or would be; or null. */
+  vehicleIn(at) { return this.vehicles().find((v) => this.hits(at, v, v.r))?.kind ?? null; }
 
   /** Does something r m wide stand in the canvas, or where a guy line goes? */
   hits(at, o, r) {
@@ -175,6 +179,8 @@ export class Tents {
     if (m.t === 'hit') {
       if (!Number.isInteger(m.step) || !STEPS[m.step] || !isOpen(t, m.step) || !Number.isFinite(m.x) || !Number.isFinite(m.z)) return;
       if (Math.hypot(m.x - t.x, m.z - t.z) > REACH) return;
+      const on = STEPS[m.step].kind === 'pole' && this.vehicleIn(t);      // one can be driven onto it while it lies flat
+      if (on) { no(on); return; }
       this.net.event({ t: 'hit', id: t.id, step: m.step, n: t.got[m.step] + 1, by: from });
       return;
     }

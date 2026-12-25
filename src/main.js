@@ -316,12 +316,12 @@ const loose = new Loose({ island, pack, people, caves: () => caves, net: lineFor
 const playerKey = localStorage.getItem('camping.key') ?? [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');      // (randomUUID isn't there over plain http)
 localStorage.setItem('camping.key', playerKey);
 const tents = new Tents({
-  island, net: lineFor('tents'), me: () => net.myId ?? 'host', fires: () => outFires(),
+  island, net: lineFor('tents'), me: () => net.myId ?? 'host', fires: () => outFires(), vehicles: () => vehicles.spots(),
   nameOf: (id) => net.players.get(id)?.name, keyOf: (id) => (id === 'host' ? playerKey : net.players.get(id)?.key ?? null),
 });
 /** The fires out on the land: those in caves are in nobody's way up there. */
 const outFires = () => [...fires.all.values()].filter((f) => !f.cave);
-const fires = new Fires({ island, pack, people, caves: () => caves, net: lineFor('fires'), nearTent: (x, z) => tents.nearFire(x, z), spill: (item, n) => loose.net.request({ t: 'drop', item, n, ...loose.spot() }) });
+const fires = new Fires({ island, pack, people, caves: () => caves, net: lineFor('fires'), nearTent: (x, z) => tents.nearFire(x, z), vehicles: () => vehicles.spots(), spill: (item, n) => loose.net.request({ t: 'drop', item, n, ...loose.spot() }) });
 const cooking = new Cooking({ fires, pack, net: lineFor('cooking'), spill: (item, n) => loose.net.request({ t: 'drop', item, n, ...loose.spot() }) });
 const felling = new Felling({ island, people, net: lineFor('trees'), fires: () => [...outFires(), ...tents.spots()], lay: (item, x, z, rot) => loose.answer('host', { t: 'drop', item, n: 1, x, z, rot }) });
 sea.swell = swell; sea.level = seaLevel; sea.time = () => atmos.uTime.value;

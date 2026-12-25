@@ -3,18 +3,19 @@
 //   node tools/checkTents.mjs
 import assert from 'node:assert/strict';
 import { createIsland } from '../src/world/island.js';
-import { STEPS, Tents, frame, isDone, isOpen, isStanding, isUp } from '../src/game/tents.js';
+import { HALF_L, HALF_W, STEPS, Tents, frame, isDone, isOpen, isStanding, isUp } from '../src/game/tents.js';
+import { Vehicles } from '../src/game/vehicles.js';
 
 const isl = createIsland(1701);
 isl.useWater(isl.planWater());
 
-const line = [], people = {}, fires = [];
+const line = [], people = {}, fires = [], vehicles = [];
 const flush = () => { while (line.length) line.shift()(); };
 function player(id) {
   const me = { id, no: [] };
   const deliver = (q, e) => (q.id === 'host' ? q.tents.apply(structuredClone(e)) : line.push(() => q.tents.apply(structuredClone(e))));
   me.tents = new Tents({
-    island: isl, me: () => id, nameOf: (who) => `name of ${who}`, keyOf: (who) => people[who].key, fires: () => fires,
+    island: isl, me: () => id, nameOf: (who) => `name of ${who}`, keyOf: (who) => people[who].key, fires: () => fires, vehicles: () => vehicles,
     net: { request: (m) => line.push(() => people.host.tents.answer(id, structuredClone(m))), event: (e, to = null) => (to ? [people[to]] : Object.values(people)).forEach((q) => deliver(q, e)) },
   });
   me.key = `key-${id}`;
@@ -117,4 +118,30 @@ back.tents.strike(back.tents.mine.id); flush();
 for (const q of Object.values(people)) assert.equal(q.tents.all.size, 0);
 back.tents.lay(...good[9], C); flush(); assert(back.tents.mine);
 c.tents.restore(null); assert.equal(c.tents.all.size, 0);
+
+// not on an ATV or a boat, whichever way they stand; beside one is fine; and no poles up through one driven onto it while flat
+const parked = (kind, x, z, rot) => { const v = new Vehicles({ island: isl }); v.all.set('a1', { id: 'a1', kind, x, z, rot }); vehicles.splice(0, Infinity, ...v.spots()); };
+host.tents.all.clear();
+for (const [x, z, rot] of good.slice(0, 200)) for (const [kind, long, wide] of [['atv', 0.95, 0.5], ['boat', 1.95, 0.78]]) for (let k = 0; k < 24; k++) {
+  const vr = k * 1.3, a = k * 2.4, d = (k / 24) * 5, vx = x + Math.sin(a) * d, vz = z + Math.cos(a) * d;
+  parked(kind, vx, vz, vr);
+  let over = false;                                                                         // any of it over the canvas?
+  for (let i = -1; i <= 1; i += 0.25) for (let j = -1; j <= 1; j += 0.125) {
+    const px = vx + Math.cos(vr) * i * wide + Math.sin(vr) * j * long - x, pz = vz - Math.sin(vr) * i * wide + Math.cos(vr) * j * long - z;
+    if (Math.abs(px * Math.cos(rot) - pz * Math.sin(rot)) < HALF_W && Math.abs(px * Math.sin(rot) + pz * Math.cos(rot)) < HALF_L) over = true;
+  }
+  const r = host.tents.refuse(x, z, rot);
+  if (over) assert.equal(r, kind);
+  if (d > 4.7) assert.equal(r, null);
+}
+vehicles.length = 0;
+const [PX, PZ, PR] = good[3], blow = (k, n) => { for (let i = 0; i < n; i++) b.tents.hit(b.tents.mine.id, k, PX, PZ); flush(); };
+host.tents.all.clear(); b.tents.all.clear(); b.no.length = 0;
+parked('atv', PX, PZ, 1); b.tents.lay(PX, PZ, PR, C); flush();
+assert.deepEqual(b.no, ['atv']); assert(!b.tents.mine);
+vehicles.length = 0; b.tents.lay(PX, PZ, PR, C); flush(); assert(b.tents.mine);
+parked('atv', PX, PZ, 1);
+for (const k of [0, 1, 2, 3]) blow(k, 3);
+blow(4, 1); assert(!isStanding(b.tents.mine)); assert.deepEqual(b.no, ['atv', 'atv']);
+vehicles.length = 0; blow(4, 1); assert(isStanding(b.tents.mine));
 console.log(`${STEPS.reduce((n, s) => n + s.blows, 0)} things to do in ${STEPS.length} steps; corners within ${(worst * 100).toFixed(0)} cm of the ground. PASS`);

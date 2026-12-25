@@ -28,6 +28,7 @@ export const KINDS = { atv: { seats: 1, name: 'ATV' }, boat: { seats: 3, name: '
 const SLOPE = 0.42;                     // how steep it can be left standing for an ATV (rise over run)
 const REACH = { atv: 4.5, boat: 6 };    // m: no getting on from further off
 const APART = { atv: 2.5, boat: 3.6 };  // m between the middles of two
+const BULK = { atv: { r: 0.6, at: [-0.45, 0.45] }, boat: { r: 0.85, at: [-1.3, -0.45, 0.45, 1.3] } };      // m: the room one takes up, as circles along it
 const round = (v) => Math.round(v * 1000) / 1000;
 
 export class Vehicles {
@@ -59,6 +60,11 @@ export class Vehicles {
   aboard(v) { return [v.by, ...v.crew].filter(Boolean); }
   room(v) { return !v.by || v.crew.includes(null); }
   whose(a) { return this.nameOf(a.owner) ?? a.name; }
+
+  /** The room they take up, for tents to keep clear of: [{ x, z, r, kind }], a few along each. */
+  spots() {
+    return [...this.all.values()].flatMap(({ kind, x, z, rot }) => BULK[kind].at.map((d) => ({ x: x + Math.sin(rot) * d, z: z + Math.cos(rot) * d, r: BULK[kind].r, kind })));
+  }
 
   /** Why one can't be put here, or null if it can. */
   refuse(kind, x, z, rot, id = null) {

@@ -23,6 +23,7 @@ export const MAX_FUEL = 24;
 export const HOURS_EACH = 1.5;          // in-game hours 1 of fuel burns: a log lasts six (six minutes of play), driftwood 1.5, a stick 0.75
 export const RING = 0.95;               // m: the ring of stones, to its outside
 const APART = 5;                        // m between fires
+const SINGE = 1;                        // m from a fire's middle to an ATV or a boat
 const LEVEL = 0.5;                      // m the ground may rise across the ring
 const SNUG = 0.8, WADE = 0.12;          // m: in a cave there's less room, so its stones may touch the rock, and stand in this much water
 const ROOF = 2.3;                       // m of air a fire wants over it, in a cave
@@ -46,9 +47,9 @@ export function kindling(pack, need) {
 export class Fires {
   /** net: as for Loose (loose.js). people(): where everyone is (asked of the host only).
    *  spill(item, n): put down wood that has no room in the pack. nearTent(x, z): would sparks reach one?
-   *  caves(): world/caves.js, once there are any. */
-  constructor({ island, pack, net, people, spill, nearTent = () => false, caves = () => null }) {
-    Object.assign(this, { island, pack, net, people, spill, nearTent, caves });
+   *  vehicles(): the room ATVs and boats take up, [{ x, z, r, kind }]. caves(): world/caves.js, once there are any. */
+  constructor({ island, pack, net, people, spill, nearTent = () => false, vehicles = () => [], caves = () => null }) {
+    Object.assign(this, { island, pack, net, people, spill, nearTent, vehicles, caves });
     this.all = new Map();       // 'f3' → { id, x, y, z, rot, fuel, lit, cold (days since it went out), cave (true: it's in one, on its floor at y) }
     this.next = 1;
     this.checkIn = 0;
@@ -97,7 +98,7 @@ export class Fires {
     if (hi - lo > LEVEL) return 'steep';
     if (this.crowded(x, isl.height(x, z), z)) return 'near';
     if (this.nearTent(x, z)) return 'tent';
-    return null;
+    return this.vehicles().find((v) => Math.hypot(v.x - x, v.z - z) < v.r + SINGE)?.kind ?? null;
   }
 
   // ------------------------------------------------------------ the player asks
