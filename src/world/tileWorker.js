@@ -28,6 +28,32 @@ onmessage = ({ data }) => {
   if (fn) fn(data);
 };
 
+/** How far up the sky the trees about a place reach (sine of the angle), from the forest 8-16 m round it. Worked
+ *  out on a grid of the world's own, not the tile's, and smoothly in between: the water on both sides of a tile's
+ *  edge must get the same, or what it mirrors changes along a dead straight line. */
+function treeline(step) {
+  const far = step > 24, c = far ? step : 8, rings = far ? [1] : [1, 2];       // (the coarsest tiles, far off: a cell about)
+  const forest = new Map(), reach = new Map();
+  const kept = (map, i, j, make) => {
+    const k = i * 65536 + j;
+    let v = map.get(k);
+    if (v === undefined) map.set(k, v = make(i, j));
+    return v;
+  };
+  const wood = (i, j) => isl.sample(i * c, j * c).forest;
+  const about = (i, j) => {
+    let s = 0;
+    for (const r of rings) for (let b = -r; b <= r; b += r) for (let a = -r; a <= r; a += r) if (a || b) s += kept(forest, i + a, j + b, wood);
+    return (s / (8 * rings.length)) * 0.8;
+  };
+  return (x, z) => {
+    const i = Math.floor(x / c), j = Math.floor(z / c), u = x / c - i, w = z / c - j;
+    let s = 0;
+    for (const [a, b, q] of [[0, 0, (1 - u) * (1 - w)], [1, 0, u * (1 - w)], [0, 1, (1 - u) * w], [1, 1, u * w]]) if (q > 0) s += q * kept(reach, i + a, j + b, about);
+    return s;
+  };
+}
+
 /** A square of ground: heights and normals on an (n + 1)² grid, and surface hints. */
 function tile({ id, x0, z0, size, n }) {
   const N = n + 1, B = N + 4, step = size / n;     // heights reach two cells past the tile, for its slopes
@@ -98,17 +124,12 @@ function tile({ id, x0, z0, size, n }) {
     if (!Number.isNaN(has)) low[v] = Math.min(has, to);
     level[v] = Number.isNaN(has) ? to : Math.max(has, to);
   }
-  // what the water mirrors: the sky sees only open sky, so in the woods the trees on the banks have to
-  // be put in: from the forest 8-16 m about, how far up the sky they reach (sine of the angle)
+  // what the water mirrors: the sky sees only open sky, so in the woods the trees on the banks have to be put in
   if (anyWater) {
-    const r1 = Math.max(1, Math.round(8 / step)), r2 = Math.max(1, Math.round(16 / step));
-    const f = (i, j) => surf[(Math.min(Math.max(j, 0), N - 1) * N + Math.min(Math.max(i, 0), N - 1)) * 4];
+    const trees = treeline(step);
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const v = j * N + i;
-      if (Number.isNaN(level[v])) continue;
-      let s = 0;
-      for (const r of [r1, r2]) s += f(i + r, j) + f(i - r, j) + f(i, j + r) + f(i, j - r) + f(i + r, j + r) + f(i - r, j - r) + f(i + r, j - r) + f(i - r, j + r);
-      flow[v * 4 + 2] = Math.min(s / 16, 1) * 0.8;
+      if (!Number.isNaN(level[v])) flow[v * 4 + 2] = trees(x0 + i * step, z0 + j * step);
     }
   }
   // cliff: 1 at every corner of a steep triangle (cut as in terrain.js), however level the ground on the

@@ -67,6 +67,9 @@ The game loads about a second slower (some 17 s against 16 on Ethan's machine, p
 - **The current on people** ([swim.js](src/game/swim.js)) goes by depth times speed. It shoves from `SHOVES` (0.45) and takes
   you off your feet from `FELLS` (1.2): knee-deep is safe in nearly any water, waist-deep is not in a rapid. Once swept you
   can still swim for the side, and you find your feet where it eases.
+- **What the water mirrors** (`treeline` in [tileWorker.js](src/world/tileWorker.js)): near woods, trees instead of sky. How high they
+  stand is worked out on a grid fixed to the world. It used to stop at each tile's edge, which left dead straight lines
+  across the rivers (fixed 24DEC2026). Anything the water is given must come out the same on both sides of a tile's edge.
 - **Old saves** ([ashore.js](src/game/ashore.js)). The first time a save from before the rivers is loaded, anything of yours
   that would now be in the water or in a hillside is moved to the nearest good spot, a camp all together, and you are
   told. It happens once, and is marked by `land` in the save.
