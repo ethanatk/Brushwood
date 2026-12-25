@@ -103,6 +103,18 @@ function walkable(world, tx, tz, ux, uz, y) {
   return true;
 }
 
+// Most mouths have rock overhead nearly from the doorstep on. mouth2 is set back, the first 1.5 m of its floor under open sky, and
+// a hill that climbs fast beside that stood over the gap with nothing under it: one saw up through the land. So not there.
+const SET_BACK = 2, ROOFED = [0, 3, 5];         // …but one of these, with rock overhead all across from the start
+const STEEP = 2.2;                              // m over the floor the land may stand beside its lip
+
+/** Which mouth a cave gets: the one drawn for it, n, if the hill allows. L: the cave's frame. */
+function mouthFor(world, site, L, n) {
+  if (n !== SET_BACK) return n;
+  for (const v of [-3, -2.5, -2, -1.5, 1.5, 2, 2.5, 3]) if (world.height(...L.toWorld(-3.6, v)) - L.oy > STEEP) return ROOFED[site.seed % ROOFED.length];
+  return n;
+}
+
 /** Is (x, z) before, in or over the mouth of any of `sites` (its outcrop, its sill, the land opened in it)? Nothing grows there. */
 export const inMouth = (sites, x, z) => sites.some((s) => {
   const dx = x - s.x - s.ux * 5, dz = z - s.z - s.uz * 5, u = dx * s.ux + dz * s.uz, v = dz * s.ux - dx * s.uz;
@@ -149,7 +161,7 @@ export function layOut(world, site, kit, H = heights(world)) {
   };
   // the mouth: its opening east, into the hill (its outside is to the west)
   const mouths = kit.filter((p) => p.kind === 'mouth').length;    // (blender/cave_kit.py MOUTHS: they differ in shape)
-  const m0 = put(`mouth${Math.floor(r() * mouths)}`, 0, 0, 0, 0, { depth: 0 });
+  const m0 = put(`mouth${mouthFor(world, site, { toWorld, oy }, Math.floor(r() * mouths))}`, 0, 0, 0, 0, { depth: 0 });
   for (const q of m0.portals) open.push({ q, depth: 1 });
   const big = site.great, budget = big ? 26 + Math.floor(r() * 18) : 7 + Math.floor(r() * 9);
   const WEIGHTS = big
@@ -224,16 +236,20 @@ export function layOut(world, site, kit, H = heights(world)) {
 
 // a dry piece, and the one with the same openings but a basin of water in it that may take its place; and how often
 const WET = { end0: ['pool0', 0.4], end1: ['pool0', 0.4], straight0: ['deep0', 0.1], straight1: ['deep0', 0.1], hall0: ['lake0', 0.7], hall1: ['lake0', 0.7], great0: ['lake1', 1] };
-const BASIN = 3;                       // m a basin goes below its piece's floor, at most
+const BASIN = 3;                       // m a basin goes below its piece's floor, near enough
+const ROOF = 4.4;                      // m the rock of a piece rises over the floor of its topmost cells
+const UNDER = Math.ceil((BASIN + ROOF) / LEVEL) - 1;       // levels below a basin that must be empty: a roof any nearer would come up through its bed
 
-/** Water, for a cave laid out: its basins sink below the floor, so where nothing lies under them and the sea is well below. */
+/** Water, for a cave laid out: its basins sink below the floor, so where nothing lies close under them and the sea is well below. */
 function wetten(pieces, by, occ, oy, placed, r, key) {
   let across = 0;
   for (const p of pieces) {
     const [name, odds] = (!p.cap && WET[p.name]) || [], roll = r();
     if (!name || roll > odds || p.depth < 2 || oy + p.l * LEVEL - BASIN < SEA || (name === 'deep0' && across)) continue;
     const { cells } = placed(by.get(name), p.rot, p.i, p.l, p.k), low = Math.min(...cells.map((c) => c[1]));
-    if (cells.some(([i, l, k]) => l === low && occ.has(key(i, l - 1, k)))) continue;
+    let clear = true;
+    for (const [i, l, k] of cells) if (l === low) for (let d = 1; d <= UNDER; d++) if (occ.has(key(i, l - d, k))) clear = false;
+    if (!clear) continue;
     p.name = name;
     if (name === 'deep0') across++;
   }

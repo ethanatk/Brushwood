@@ -36,6 +36,8 @@ behind: every ladder, the pits and shafts (they had no other way out) and the fl
 1. **Every opening of every piece is the same ring of vertices**, so two pieces meet exactly. `blender/caves.py` prints
    `RINGS: 1 different ring(s)`; anything else is a fault.
 2. **Behind each joint is a collar of rock** (`src/world/caveCollar.js`), so a hairline crack shows rock and not sky.
+   At the mouth, `doorstep` in the same file does this for the edge of the turf. The sill's ramp is a few centimeters lower there, and
+   where the ground outside is level a line of sky showed along the doorstep (island 777, 24DEC2026).
 3. **The land is left open only where the mouth's rock covers the gap.** One rule, `cutAt` in `caves.js`, decides it for feet
    and eyes, and the land's shader does the same sum. Change both or neither.
 4. **Until you're near, a dark sheet closes the back of the mouth**, so there is never nothing there.
@@ -43,6 +45,14 @@ behind: every ladder, the pits and shafts (they had no other way out) and the fl
 
 One question, `caveSpot` in `src/game/caving.js`, tells where a thing can lie in a cave. A fire or thing that is in one is marked `cave`
 and keeps its own height, or it would be put on the hill above.
+
+6. **Nothing lies close under water.** A basin sinks about 3.6 m, and the rock of a piece two levels down rises to within 1.6 m of the floor
+   above, so a piece only holds water with both levels under it empty (`wetten` in `caveSites.js`). Only the first was looked at until
+   24DEC2026. One cave on island 777 had a lake cut through the passages below it.
+
+7. **One mouth needs a gentle hill.** `mouth2` is set back, so the first 1.5 m of its floor has open sky over it. Where the hill climbs fast
+   beside that, one saw up through the land. `mouthFor` in `caveSites.js` gives such a spot a roofed mouth instead. The default
+   island has none.
 
 Going by one shape everywhere is the lesson of the RPG: most of its holes came from two versions of the truth.
 
@@ -53,6 +63,10 @@ Run these after any change to caves, land or water:
 - `node tools/checkCaves.mjs` looks out from some 5,600 spots along 450,000 lines and walks and swims everywhere. It takes a
   couple of minutes in four parts (`--part 0/4` to `3/4`). Last run: 0 lines through the world, 0 pieces out of reach, 0 places to get stuck. Seven
   lines met rock from behind, which is drawn all the same.
+  Give it a seed for another island (`node tools/checkCaves.mjs 777`): players can choose any, and the default one doesn't show every
+  fault. `--mouths` tests only the mouths, which is quicker. On 24DEC2026, 33 islands
+  were checked, and the faults on six of them (777, 2026, 4242, 13, 22, 27) were fixed. None of the default island's caves
+  changed. Island 29 still fails: beside mouth -1,-2 the check puts one eye a centimeter inside a nearly sheer bank. It isn't a hole in the cave.
 - `node tools/checkCaveFishing.mjs` fishes every pool and lake from its banks.
 - `node tools/checkCaveCamps.mjs` tries a fire and a dropped thing all over every cave, with a friend, joining late and saving.
 - In the game itself, on 24DEC2026, every cave was also drawn from 12 random places inside and 14 round its mouth, looking

@@ -3,7 +3,8 @@
 //
 // Seen from outside, a mouth is an outcrop of the hill's own rock, shaded as its boulders are; the land is left open for it
 // (terrainMaterial.js). The passages behind are drawn once you're near, till when a dark sheet closes the back of the mouth:
-// nowhere is there ever nothing. Where two pieces meet, a collar of rock stands behind the crack (world/caveCollar.js).
+// nowhere is there ever nothing. Where two pieces meet, a collar of rock stands behind the crack, and another
+// under the edge of the land at the mouth (world/caveCollar.js).
 import * as THREE from 'three';
 import { atmos } from './atmosphere.js';
 import { setCave } from './caveDark.js';
@@ -11,7 +12,7 @@ import { fireUniforms, LAMPS, LIT } from './fireLight.js';
 import { oceanUniforms } from './ocean.js';
 import { RIPPLE_GLSL, rippleUniforms } from './ripples.js';
 import { mouthUniforms, MOUTHS, patchGround } from './terrainMaterial.js';
-import { collar } from '../world/caveCollar.js';
+import { collar, doorstep } from '../world/caveCollar.js';
 import { CELL, turn } from '../world/caveSites.js';
 import { NONE, OPEN_ABOVE } from '../world/caves.js';
 
@@ -265,19 +266,19 @@ export class CaveView {
   open(c, s) {
     const L = c.lay, g = (s.inside = new THREE.Group());
     for (const e of c.pieces.slice(1)) { const m = this.put(new THREE.Mesh(this.geometry(e.kit), this.materials.inside), L, e.x, e.y, e.z, e.rot); m.receiveShadow = false; g.add(m); }
-    // the collars, as one
-    const pos = [], nrm = [], idx = [];
-    for (const j of c.joints) {
-      const k = collar(j.cap), base = pos.length / 3;
+    // the collars and the doorstep, as one
+    const pos = [], nrm = [], day = [], idx = [];
+    for (const [k, j] of [...c.joints.map((j) => [collar(j.cap), j]), [doorstep(L, this.caves.ground), { rot: 0, x: 0, y: 0, z: 0, out: true }]]) {
+      const base = pos.length / 3;
       for (let i = 0; i < k.pos.length; i += 3) {
         const [a, b] = turn(j.rot, k.pos[i], k.pos[i + 2]), [p, q] = turn(j.rot, k.nrm[i], k.nrm[i + 2]);
-        pos.push(a + j.x, k.pos[i + 1] + j.y, b + j.z); nrm.push(p, k.nrm[i + 1], q);
+        pos.push(a + j.x, k.pos[i + 1] + j.y, b + j.z); nrm.push(p, k.nrm[i + 1], q); day.push(255, j.out ? 209 : 0);
       }
       for (const i of k.idx) idx.push(base + i);
     }
     const n = pos.length / 3, cg = new THREE.BufferGeometry();
     cg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); cg.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
-    cg.setAttribute('aRock', new THREE.BufferAttribute(new Uint8Array(n * 4).fill(90), 4, true)); cg.setAttribute('aCave', new THREE.BufferAttribute(new Uint8Array(n * 2).map((_, i) => (i % 2 ? 0 : 255)), 2, true));
+    cg.setAttribute('aRock', new THREE.BufferAttribute(new Uint8Array(n * 4).fill(90), 4, true)); cg.setAttribute('aCave', new THREE.BufferAttribute(Uint8Array.from(day), 2, true));
     cg.setIndex(idx);
     s.collars = cg;
     g.add(this.put(new THREE.Mesh(cg, this.materials.inside), L, 0, 0, 0, 0));

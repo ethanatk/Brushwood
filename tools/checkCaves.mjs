@@ -1,6 +1,6 @@
 // Checks the island's caves without the game: that nowhere in one, or round its mouth, can one see through the world;
 // that one can walk and swim into and all through them, and out again of any water; and that eyes and bodies stay out of the rock.
-//   node tools/checkCaves.mjs [seed] [--rays 300] [--only 3,-3] [--say] [--bare: without the collars] [--part 0/4]
+//   node tools/checkCaves.mjs [seed] [--rays 300] [--only 3,-3] [--say] [--bare: without the collars] [--mouths: only the mouths, quickly] [--part 0/4]
 //
 // Seeing through the world was the great trouble with caves in the RPG, and was hunted by eye. Here rays are sent out from
 // where eyes can be, and each must end on the front of something: the rock of a cave, the land seen from above, or open
@@ -16,10 +16,10 @@ import { caveWorld, planCaves, turn } from '../src/world/caveSites.js';
 import { Caves, STEP } from '../src/world/caves.js';
 import { Caving } from '../src/game/caving.js';
 import { SINK } from '../src/game/swim.js';
-import { collar } from '../src/world/caveCollar.js';
+import { collar, doorstep } from '../src/world/caveCollar.js';
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i < 0 ? d : process.argv[i + 1]; };
-const seed = +(/^\d+$/.test(process.argv[2] ?? '') ? process.argv[2] : 1701), RAYS = +arg('--rays', 300), only = arg('--only', null), say = process.argv.includes('--say'), bare = process.argv.includes('--bare');
+const seed = +(/^\d+$/.test(process.argv[2] ?? '') ? process.argv[2] : 1701), RAYS = +arg('--rays', 300), only = arg('--only', null), say = process.argv.includes('--say'), mouths = process.argv.includes('--mouths'), bare = process.argv.includes('--bare');
 const raw = zlib.inflateSync(fs.readFileSync(new URL('../assets/models/caves.bin', import.meta.url)));
 const kit = readKit(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length));
 const isl = createIsland(seed), water = isl.planWater();
@@ -35,7 +35,7 @@ function rayer(c) {
   const add = (m, e) => { for (const i of m.idx) { const [u, v] = turn(e.rot, m.pos[i * 3], m.pos[i * 3 + 2]); V.push(u + e.x, m.pos[i * 3 + 1] + e.y, v + e.z); } };
   for (const e of c.pieces) add(e.kit.mesh, e);
   const rock = V.length / 9;
-  if (!bare) for (const j of c.joints) add(collar(j.cap), j);
+  if (!bare) { for (const j of c.joints) add(collar(j.cap), j); add(doorstep(c.lay, ground), { rot: 0, x: 0, y: 0, z: 0 }); }
   const T = V.length / 9, P = Float32Array.from(V), order = Uint32Array.from({ length: T }, (_, i) => i), mid = new Float32Array(T * 3);
   for (let t = 0; t < T; t++) for (let d = 0; d < 3; d++) mid[t * 3 + d] = (P[t * 9 + d] + P[t * 9 + 3 + d] + P[t * 9 + 6 + d]) / 3;
   const nodes = [];
@@ -81,7 +81,7 @@ function rayer(c) {
 const sphere = Array.from({ length: RAYS }, (_, i) => { const y = 1 - (2 * (i + 0.5)) / RAYS, r = Math.sqrt(1 - y * y), a = i * 2.399963; return [Math.cos(a) * r, y, Math.sin(a) * r]; });
 
 /** Follow a ray from o (cave frame) along d. Returns what's wrong with where it ends, or null. */
-function follow(c, cast, o, d, far = 70) {
+function follow(c, cast, o, d, far = 250) {          // (some passages run straight for 100 m)
   const L = c.lay, hit = cast(o, d, far), end = hit.t;
   const world = (t) => { const x = o[0] + d[0] * t, z = o[2] + d[2] * t; return [L.ox + x * L.cos + z * L.sin, L.oy + o[1] + d[1] * t, L.oz - x * L.sin + z * L.cos]; };
   // past the land on the way? Only near the mouth can it be.
@@ -160,6 +160,7 @@ for (const c of list) {
   { const [x, z] = world(-10, 0); visit(x, z, ground.height(x, z)); }
   while (todo.length) {
     const s = todo.pop();
+    if (mouths && s.cx > 6) continue;
     if (!s.in && (s.cx < -17 || s.cx > 8 || Math.abs(s.cz) > 13)) continue;            // out on the open hill
     for (let a = 0; a < 8; a++) {
       const p = { x: s.x, z: s.z }, mx = Math.cos(a * Math.PI / 4) * 0.125, mz = Math.sin(a * Math.PI / 4) * 0.125;
@@ -181,7 +182,7 @@ for (const c of list) {
   const spots = [...been.values()], pieces = c.pieces.filter((e) => !e.cap), reached = new Map();
   for (const s of spots) if (s.in) { if (!reached.has(s.under.e)) reached.set(s.under.e, []); reached.get(s.under.e).push(s); }
   walked += spots.length;
-  for (const e of pieces) if (!reached.has(e)) { unreached++; notes.push(`${c.id}: can't walk to ${e.kit.name} (depth ${e.depth}) at ${e.x} ${e.y} ${e.z} turned ${e.rot}; beside it ${pieces.filter((q) => q !== e && Math.abs(q.x - e.x) <= 20 && Math.abs(q.z - e.z) <= 20 && Math.abs(q.y - e.y) < 10).map((q) => `${q.kit.name}@${q.x},${q.y},${q.z}r${q.rot}${reached.has(q) ? '' : ' (nor it)'}`).join(' ')}`); }
+  for (const e of pieces) if (!mouths && !reached.has(e)) { unreached++; notes.push(`${c.id}: can't walk to ${e.kit.name} (depth ${e.depth}) at ${e.x} ${e.y} ${e.z} turned ${e.rot}; beside it ${pieces.filter((q) => q !== e && Math.abs(q.x - e.x) <= 20 && Math.abs(q.z - e.z) <= 20 && Math.abs(q.y - e.y) < 10).map((q) => `${q.kit.name}@${q.x},${q.y},${q.z}r${q.rot}${reached.has(q) ? '' : ' (nor it)'}`).join(' ')}`); }
   for (const s of spots) if (!s.in && s.y < ground.height(s.x, s.z) - 0.05 && !caves.cut(s.x, ground.height(s.x, s.z), s.z)) { lost++; if (notes.length < 60) notes.push(`${c.id}: under the land at ${s.cx.toFixed(2)} ${(s.y - L.oy).toFixed(2)} ${s.cz.toFixed(2)}`); }
   // can one get back out from everywhere? Backward from outside, along the ways one came
   const back = new Map();
@@ -189,9 +190,9 @@ for (const c of list) {
   const out = new Set(spots.filter((q) => !q.in)), next = [...out];
   while (next.length) for (const q of back.get(next.pop().k) ?? []) if (!out.has(q)) { out.add(q); next.push(q); }
   const trapped = spots.filter((q) => !out.has(q));
-  if (trapped.length) { stuck += trapped.length; const q = trapped[0]; notes.push(`${c.id}: no way back out from ${trapped.length} spots, as at ${q.cx.toFixed(1)} ${(q.y - L.oy).toFixed(1)} ${q.cz.toFixed(1)} in ${q.under?.e.kit.name}`); }
+  if (trapped.length && !mouths) { stuck += trapped.length; const q = trapped[0]; notes.push(`${c.id}: no way back out from ${trapped.length} spots, as at ${q.cx.toFixed(1)} ${(q.y - L.oy).toFixed(1)} ${q.cz.toFixed(1)} in ${q.under?.e.kit.name}`); }
   swum += spots.filter((q) => q.swims).length;
-  for (const e of pieces) if (e.kit.water !== undefined) { pools++; if (!(reached.get(e) ?? []).some((q) => q.swims)) { dry++; notes.push(`${c.id}: nobody can swim in ${e.kit.name}`); } }
+  for (const e of pieces) if (!mouths && e.kit.water !== undefined) { pools++; if (!(reached.get(e) ?? []).some((q) => q.swims)) { dry++; notes.push(`${c.id}: nobody can swim in ${e.kit.name}`); } }
   // and look about from there: standing, at the top of a jump, and down on a knee
   const look = (from, n, where) => {
     for (let i = 0; i < n && from.length; i++) {
@@ -201,7 +202,7 @@ for (const c of list) {
       test(c, cast, p, where);
     }
   };
-  for (const [e, at] of reached) look(at, e.kit.kind === 'mouth' ? 24 : e.kit.kind === 'pass' ? 8 : 16, e.kit.kind === 'mouth' ? 'in the mouth' : 'inside');
+  for (const [e, at] of reached) if (e.kit.kind === 'mouth' || !mouths) look(at, e.kit.kind === 'mouth' ? 24 : e.kit.kind === 'pass' ? 8 : 16, e.kit.kind === 'mouth' ? 'in the mouth' : 'inside');
   look(spots.filter((s) => !s.in), 60, 'outside');
 }
 console.log(`seed ${seed}: ${plan.length} caves planned in ${took} ms, ${plan.reduce((n, q) => n + q.lay.pieces.filter((p) => !p.cap).length, 0)} pieces; ${eyes} eyes, ${rays} rays: ${bad} see through the world, ${back} see the back of rock, ${lips} clip the turf at a doorstep, ${soft} closed by a collar`);
