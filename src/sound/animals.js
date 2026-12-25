@@ -1,26 +1,28 @@
 // The sounds animals make. The deer first: hooves on whatever ground it is, hardly heard at a walk and drumming as they go; a forefoot
 // stamped; and the alarm, blown hard through the nose. They have nothing else to say to anyone. The eagles: their thin
-// chattering call, the beat of their wings close by, and the water as they take a fish.
+// chattering call, the beat of their wings close by, and the water as they take a fish. The ravens croak and knock, and croak as they fly; the gulls
+// have their long call, single cries on the wing, more of them the more they're after something, and a low cackle when they're uneasy.
 import { ACT } from '../game/deer.js';
 import { ACT as DOES, TOUCH } from '../game/eagles.js';
 import { underfoot } from './underfoot.js';
 import { also, GROUND } from './doings.js';
 
 const any = (a, b) => a + (b - a) * Math.random(), clamp = (x, a = 0, b = 1) => Math.min(Math.max(x, a), b);
-const FAR = { snort: 170, stamp: 45, step: 16, run: 75, chatter: 480, wings: 45, strike: 150 };               // m
+const FAR = { snort: 170, stamp: 45, step: 16, run: 75, chatter: 480, wings: 45, strike: 150, croak: 420, tok: 130, gull: 330, kek: 90, settle: 40 };               // m
 const STAMP = 1.65;                     // s into the clip that the foot comes down (blender/deer_moves.py)
 /** When hooves land in each gait, as shares of a stride: those that come down as good as together are one sound. */
 const LANDS = { walk: [0, 0.25, 0.5, 0.75], trot: [0, 0.5], bound: [0.02], gallop: [0, 0.14, 0.42, 0.55] };
 
 export class AnimalSounds {
-  /** deer: Deer; view: DeerView; eagleView: EagleView. */
-  constructor({ doings, scape, island, ground, weather, deer, view, eagleView }) {
-    Object.assign(this, { doings, scape, island, ground, weather, view, eagleView });
+  /** deer: Deer; view: DeerView; the rest: the birds' views. */
+  constructor({ doings, scape, island, ground, weather, deer, view, eagleView, ravenView, gullView }) {
+    Object.assign(this, { doings, scape, island, ground, weather, view, eagleView, ravenView, gullView });
+    also(gullView, 'onSplash', (x, y, z) => this.doings.at('gull', 'slosh', x, y, z, { size: 2, far: FAR.settle, gain: 0.45, rate: 1.7 }));
     also(deer, 'onSnort', (e) => this.snort(e));
     also(eagleView, 'onSplash', (x, y, z) => { const D = this.doings, how = { size: 4, far: FAR.strike }; D.at('eagle', 'plunge', x, y, z, { ...how, gain: 1.1, rate: 1.75 }); D.at('eagle', 'slosh', x, y, z, { ...how, gain: 0.9, rate: 1.3, wait: 0.12 }); });
     this.forget();
   }
-  forget() { this.was = new Map(); this.birds = new Map(); }
+  forget() { this.was = new Map(); this.birds = new Map(); this.others = new Map(); this.cried = {}; }
 
   /** One blows, and now and then again as it goes. */
   snort({ x, z }) {
@@ -34,6 +36,10 @@ export class AnimalSounds {
   update() {
     if (this.scape.x === undefined) return;
     if (this.eagleView.ready) this.eagles();
+    const others = new Map();
+    if (this.ravenView.ready) this.flyers('raven', this.ravenView, others);
+    if (this.gullView.ready) this.flyers('gull', this.gullView, others);
+    this.others = others;
     if (!this.view.ready) return;
     const D = this.doings, now = new Map();
     for (const [id, r] of this.view.rigs) {
@@ -66,6 +72,27 @@ export class AnimalSounds {
       if (n.act === DOES.land) for (const t of [0.6, 0.95, TOUCH]) if (passed(t)) wing(0.7);
     }
     this.birds = now;
+  }
+
+  /** Ravens and gulls: what goes with their movements, and what they cry on the wing (which each player hears at their own moments: it isn't worth telling everyone of). */
+  flyers(kind, view, now) {
+    const D = this.doings, S = this.scape, { ACT: A, STANDS } = view.B.K, raven = kind === 'raven', time = performance.now() / 1000, C = (this.cried[kind] ??= { at: 0 });
+    for (const [id, r] of view.rigs) {
+      const p = r.root.position, d = Math.hypot(p.x - S.x, p.y - S.y, p.z - S.z), flap = r.clips.flap, n = { act: r.act, since: r.since, beat: flap.t / flap.long, t: time }, was = this.others.get(id);
+      now.set(id, n);
+      if (!was || d > FAR.croak) continue;
+      const began = (act) => n.act === act && was.act !== act && n.since < 0.6, wait = Math.max(d / 343 - n.since, 0), late = d / 343, passed = (t) => n.act === was.act && was.since < t && n.since >= t;
+      if (began(A.call)) D.at(kind, raven ? 'croaks' : 'longCall', p.x, p.y, p.z, { size: raven ? 11 : 8, far: raven ? FAR.croak : FAR.gull, vary: 0.02, wait });
+      if (raven && began(A.tok)) D.at(kind, 'tok', p.x, p.y, p.z, { size: 7, far: FAR.tok, vary: 0.02, wait });
+      const flies = !STANDS.has(n.act), most = raven ? 0.05 : 0.09;                // cries a second, of each, on the wing
+      if (flies && time - C.at > (raven ? 2.5 : 0.35) && Math.random() < most * (time - was.t)) { C.at = time; D.at(kind, raven ? 'croak' : 'mew', p.x, p.y, p.z, { size: raven ? 11 : 8, far: raven ? FAR.croak : FAR.gull, vary: 0.05, wait: late, gain: raven ? 0.9 : any(0.55, 1) }); }
+      if (!raven && (began(A.takeoff) || began(A.rise)) && Math.random() < 0.5) D.at(kind, 'kek', p.x, p.y, p.z, { size: 4, far: FAR.kek, wait: any(0, 0.3) });
+      if (d > FAR.wings * 0.7) continue;
+      const wing = (gain) => D.at(kind, 'cloth', p.x, p.y, p.z, { size: 2, far: FAR.wings * 0.7, gain, rate: raven ? 1.05 : 1.15, cut: raven ? 2600 : 1600 });       // a raven's wings swish
+      if (n.act === A.flap && was.act === n.act && was.beat < 0.12 && n.beat >= 0.12) wing(raven ? 0.42 : 0.2);
+      if (n.act === A.takeoff || n.act === A.rise) for (const t of [0.3, 0.55, 0.8, 1.05]) if (passed(t)) wing(0.7 - 0.3 * t);
+      if (n.act === A.land || n.act === A.settle) for (const t of [0.4, 0.7]) if (passed(t)) wing(0.4);
+    }
   }
 
   hoof(p, hard, far) {

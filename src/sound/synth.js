@@ -560,6 +560,90 @@ function chatter(r) {
   return [fade(filt(o, 'hp', 900), 0.1)];
 }
 
+/** What a voice makes at pitch hz(t), t s in: its overtones up to 9 kHz, each as loud as tone(frequency) has it, with rough(t) of a rattle in it. */
+function voiced(o, at, T, r, { hz, tone, loud, buzz = 0, buzzAt = 80, breath = 0 }) {
+  const n = len(T), a0 = len(at), most = 24, hiss = breath ? filt(white(n, r), 'bp', 1900, 0.8) : null;
+  let ph = 0, wander = 0, rattle = 0;
+  const gains = new Float32Array(most + 1);
+  for (let i = 0; i < n && a0 + i < o.length; i++) {
+    const t = i / RATE, f = hz(t) * (1 + wander);
+    wander = wander * 0.9985 + (r() - 0.5) * 0.0016;
+    if (i % 64 === 0) for (let k = 1; k <= most; k++) gains[k] = k * f < 9000 ? tone(k * f, k) : 0;
+    ph += (TAU * f) / RATE; rattle += (TAU * buzzAt * (1 + 6 * wander)) / RATE;
+    let v = 0;
+    for (let k = 1; k <= most; k++) if (gains[k] > 0.002) v += gains[k] * Math.sin(k * ph + k * k * 0.7);
+    o[a0 + i] += loud(t / T) * (v * (1 - buzz * (0.5 + 0.5 * Math.sin(rattle)) ** 2) + (hiss ? breath * hiss[i] : 0));
+  }
+}
+const hump = (f, at, wide) => Math.exp(-(((f - at) / wide) ** 2));
+
+/** One croak of a raven's, from deep in its throat: hoarse, and falling at the end. */
+function croaked(o, at, r, voice, T, g) {
+  const f0 = 235 * voice, mouth = between(r, 0.94, 1.06);
+  voiced(o, at, T, r, {
+    hz: (t) => f0 * (0.86 + 0.24 * Math.sin(Math.PI * Math.min((t / T) * 1.15, 1)) - 0.12 * smooth(0.6, 1, t / T)), buzz: 0.72, buzzAt: between(r, 72, 90), breath: 0.55,
+    tone: (f) => 0.9 * hump(f, 1050 * mouth, 420) + 0.55 * hump(f, 1750 * mouth, 380) + 0.22 * hump(f, 2900, 700) + 0.16 * hump(f, 420, 260),
+    loud: (u) => g * smooth(0, 0.10, u) * (1 - smooth(0.62, 1, u)) * (0.85 + 0.15 * Math.sin(9 * u)),
+  });
+}
+/** Three to a time, as its bill opens (the call in blender/raven.py); or, on the wing, one or two. */
+function croaks(r) {
+  const o = new Float32Array(len(2.5)), voice = between(r, 0.92, 1.08);
+  [0.14, 0.38, 0.62].forEach((u, k) => croaked(o, u * 3 + 0.05 + between(r, -0.01, 0.01), r, voice, between(r, 0.34, 0.42), [0.9, 1, 0.85][k]));
+  return [fade(filt(o, 'hp', 220), 0.08)];
+}
+function croak(r, k) {
+  const o = new Float32Array(len(1.1)), voice = between(r, 0.92, 1.12);
+  croaked(o, 0.01, r, voice, between(r, 0.26, 0.36), 1);
+  if (k % 2) croaked(o, between(r, 0.42, 0.5), r, voice * 0.97, between(r, 0.24, 0.32), 0.85);
+  return [fade(filt(o, 'hp', 220), 0.08)];
+}
+/** Its knock, as of water dropping in a barrel: two hollow notes, the second lower, twice over (the tok in blender/raven.py). */
+function tok(r) {
+  const o = new Float32Array(len(1.9)), v = between(r, 0.92, 1.1);
+  for (const u of [0.22, 0.52]) for (const [late, f, g] of [[0, 960, 1], [0.105, 690, 0.8]]) {
+    const at = u * 2.4 + 0.04 + late, n = len(0.16), a0 = len(at);
+    let ph = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / RATE, hz = f * v * (1 + 0.45 * Math.exp(-t / 0.007) - 0.10 * smooth(0, 0.1, t)), e = g * smooth(0, 0.003, t) * Math.exp(-t / 0.030);
+      ph += (TAU * hz) / RATE;
+      o[a0 + i] += e * (Math.sin(ph) + 0.28 * Math.sin(2 * ph) + 0.12 * Math.sin(3.02 * ph)) + 0.25 * g * Math.exp(-t / 0.0025) * (r() * 2 - 1);
+    }
+  }
+  return [fade(filt(o, 'lp', 5200), 0.08)];
+}
+
+/** One note of a gull's: up, over, and down, bright and a little cracked. */
+function mewed(o, at, r, f, T, g, bend = 0.3) {
+  voiced(o, at, T, r, {
+    hz: (t) => { const u = t / T; return f * (1 - bend * 0.55 + bend * Math.sin(Math.PI * Math.min(u * 1.5 + 0.08, 1) ** 0.8) - bend * 0.7 * smooth(0.55, 1, u)); }, buzz: 0.22, buzzAt: between(r, 48, 66), breath: 0.10,
+    tone: (f1, k) => 0.35 * hump(f1, 900, 420) + 0.95 * hump(f1, 2300, 800) + 0.55 * hump(f1, 3500, 800) + (k === 1 ? 0.25 : 0),
+    loud: (u) => g * smooth(0, 0.09, u) * (1 - smooth(0.68, 1, u)),
+  });
+}
+/** The long call: low and drawn out with its head down, then loud ones flung out as it comes up, quicker and quicker (the call in blender/gull.py: 13 notes to its 4 s). */
+function longCall(r) {
+  const o = new Float32Array(len(4)), v = between(r, 0.92, 1.08);
+  for (let k = 1; k < 11; k++) {
+    const at = ((k + 0.25) / 13) * 4 - 0.11, up = smooth(1.5, 4.5, k), T = k < 3 ? 0.27 : 0.235 - 0.05 * smooth(4, 10, k);
+    mewed(o, at + between(r, -0.008, 0.008), r, v * (620 + 330 * up - 90 * smooth(7, 11, k)) * between(r, 0.98, 1.02), T, (0.45 + 0.55 * up) * (1 - 0.35 * smooth(7, 11, k)), 0.26 + 0.1 * up);
+  }
+  return [fade(filt(o, 'hp', 480), 0.1)];
+}
+/** A single cry, as they give on the wing. */
+function mew(r, k) {
+  const o = new Float32Array(len(1.1)), v = between(r, 0.88, 1.12);
+  mewed(o, 0.01, r, v * 860, between(r, 0.34, 0.52), 1, between(r, 0.28, 0.42));
+  if (k % 3 === 2) mewed(o, 0.56, r, v * 800, 0.3, 0.7, 0.3);
+  return [fade(filt(o, 'hp', 480), 0.1)];
+}
+/** Uneasy: a few short low ones, one after another. */
+function kek(r) {
+  const o = new Float32Array(len(1)), v = between(r, 0.9, 1.1), n = 3 + Math.floor(r() * 2);
+  for (let k = 0; k < n; k++) mewed(o, 0.01 + k * between(r, 0.15, 0.18), r, v * 560 * (1 - 0.03 * k), 0.09, 1 - 0.12 * k, 0.25);
+  return [fade(filt(o, 'hp', 380), 0.1)];
+}
+
 // ---------------------------------------------------------------- the thing in the sky
 /** A low hum that is never quite one note, with something higher wavering in it. Every pitch comes round whole. */
 function hum(secs, r) {
@@ -677,6 +761,12 @@ export const SOUNDS = {
 
   snort: H('AMB-15', 'A deer’s alarm', 4, snort, 0.8),
   chatter: H('AMB-10', 'A bald eagle’s call', 4, chatter, 0.7),
+  croaks: H('AMB-08', 'A raven croaks', 4, croaks, 0.75),
+  croak: H('AMB-08', 'A raven, on the wing', 4, croak, 0.75),
+  tok: H('AMB-08', 'A raven knocks', 4, tok, 0.6),
+  longCall: H('AMB-03', 'A gull’s long call', 5, longCall, 0.7),
+  mew: H('AMB-03', 'A gull cries', 6, mew, 0.7),
+  kek: H('AMB-03', 'A gull, uneasy', 4, kek, 0.6),
 
   hum: L('UFO-01', 'The saucer', (r) => hum(16, r)),
   beam: L('UFO-02', 'Its beam', (r) => beam(8, r)),

@@ -144,7 +144,7 @@ async function post(path, obj) {
  *   restore(s)    take that on when joining; null: back to your own world
  *   bigfoot       tell() → where he is and what he's doing, or null (host); hear(time, that) (when joined)
  *   deer          tell() → those that have moved (host); hear(time, that) (when joined)
- *   eagles        the same
+ *   eagles, ravens, gulls   the same
  * and listens with onChange() (players, status) and onWelcome({ seed, near }) when joining.
  */
 export class Net {
@@ -338,7 +338,7 @@ export class Net {
         const p = this.players.get(id);
         if (p && !p.me) push(p.track, { t: msg.time, x, y, z, yaw, mode, light: beam(light), rod: tackle(rod) });
       }
-      if (this.welcomed) { this.game.bigfoot.hear(msg.time, msg.b); this.game.deer.hear(msg.time, msg.d); this.game.eagles.hear(msg.time, msg.e); }
+      if (this.welcomed) { this.game.bigfoot.hear(msg.time, msg.b); this.game.deer.hear(msg.time, msg.d); this.game.eagles.hear(msg.time, msg.e); this.game.ravens.hear(msg.time, msg.v); this.game.gulls.hear(msg.time, msg.g); }
     }
   }
 
@@ -385,7 +385,7 @@ export class Net {
         const last = pl.track[pl.track.length - 1];
         if (!pl.me && last) p.push([pl.id, last.x, last.y, last.z, last.yaw, last.mode, last.light, last.rod?.sent]);
       }
-      this.broadcast({ t: 's', time: this.now(), p, b: this.game.bigfoot.tell(), d: this.game.deer.tell(), e: this.game.eagles.tell() }, null, 'pos');
+      this.broadcast({ t: 's', time: this.now(), p, b: this.game.bigfoot.tell(), d: this.game.deer.tell(), e: this.game.eagles.tell(), v: this.game.ravens.tell(), g: this.game.gulls.tell() }, null, 'pos');
       if (this.worldTimer > 3) { this.worldTimer = 0; this.worldChanged(); }
     }
   }

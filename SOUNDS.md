@@ -196,12 +196,12 @@ priorities count only within this group. Wildlife should go quiet in heavy rain 
 | | ID | Sound | When it plays | Type | Heard | Pri. |
 |---|---|---|---|---|---|---|
 | [ ] | AMB-01 | Songbirds, daytime | Woods and meadows by day | Hit ×12 | Place | 1 |
-| [ ] | AMB-03 | Gulls | Coast by day | Hit ×6 | Place | 1 |
+| [x] | AMB-03 | Gulls: the long call, mewing on the wing, and a short alarm as they go up, with wingbeats close by and a splash as one settles on the water (cloth and swimming recordings) | Coast by day | Hit | Place | 1 |
 | [ ] | AMB-04 | Dawn chorus | Woods around sunrise | Loop | Around | 2 |
 | [ ] | AMB-05 | Owl | Woods at night, now and then | Hit ×4 | Place | 2 |
 | [ ] | AMB-06 | Frogs | Lakes and slow streams at dusk and night | Loop | Place | 2 |
 | [ ] | AMB-07 | Loon | Lakes at dusk and dawn, rarely | Hit ×3 | Place | 2 |
-| [ ] | AMB-08 | Raven | Woods and mountains by day | Hit ×4 | Place | 2 |
+| [x] | AMB-08 | Raven: croaks, a hollow knocking to its mate, and the swish of its wings close by (cloth recording) | Woods and mountains by day | Hit | Place | 2 |
 | [ ] | AMB-09 | Woodpecker | Woods by day, now and then | Hit ×3 | Place | 3 |
 | [x] | AMB-10 | Bald eagle: its chattering call, with wingbeats close by and the splash of a strike (cloth and swimming recordings) | Along the shore by day | Hit ×4 | Place | 1 |
 | [x] | AMB-12 | Fish jumping | Lakes, mostly at dusk | Hit ×3 | Place | 3 |
@@ -229,8 +229,8 @@ priorities count only within this group. Wildlife should go quiet in heavy rain 
     enough, use a recording for it too.
   - Every recording needs a license that allows use in the game. Note its source, author and license
     in the project when it's added.
-- **Wildlife (19DEC2026):** no wildlife sounds until the animals are built and in the game. The deer and the bald eagle are
-  (25DEC2026). The snort and the eagle's call are made in code; recordings would be better. No crickets or insects: it's March (AMB-02 and AMB-11 dropped).
+- **Wildlife (19DEC2026):** no wildlife sounds until the animals are built and in the game. The deer, the bald eagle, the raven and the
+  gulls are (25DEC2026). The snort and the birds' calls are made in code, not judged by ear; recordings would be better. No crickets or insects: it's March (AMB-02 and AMB-11 dropped).
 
 ## Notes for whoever builds it
 

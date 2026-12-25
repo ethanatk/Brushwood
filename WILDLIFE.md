@@ -35,8 +35,8 @@ nesting puffins and no salmon runs.
 | [ ] | Orca | Passing offshore, a few together | Rare |
 | | **Large birds** | | |
 | [x] | Bald eagle | Treetops along the shore, soaring, taking fish | Daily |
-| [ ] | Raven | Everywhere; curious about camps | Daily |
-| [ ] | Gulls | Beaches, sea stacks, behind the boat | Constant on the coast |
+| [x] | Raven | Everywhere; curious about camps | Daily |
+| [x] | Gulls | Beaches, the sea just off them, behind the boat | Constant on the coast |
 | [ ] | Great blue heron | Still water's edge | Some days |
 | [ ] | Loons and sea ducks | Bays and lakes | Often |
 | | **Woodland birds, heard more than seen** | | |
@@ -130,3 +130,51 @@ on the beach at about 18 m, or 11 m if you walk slowly. They go too when a tree 
 The testing panel (;) has an Eagles folder: where the nearest is, and a button that takes you near one. `tools/checkEagles.mjs` checks how they live.
 
 **Not built:** nests (they'd be on eggs or building at this date, but a nest needs a design first), and gathering at the herring spawn.
+
+## The raven and the gulls (in the game 25DEC2026; Ethan waived the design approval for these two, so nothing here is reviewed by him yet)
+
+**The birds.** `blender/raven.py` and `blender/gull.py` write `raven` and `gull` `.glb` and `.json` in `assets/models`; what they share is in `blender/birds.py` and
+`blender/birds_moves.py`. `design/birds.html` shows them. The raven is 0.64 m from bill to tail and 1.25 m across the wings: deep bill, shaggy throat,
+fingered wings, wedge of a tail. The gull is the glaucous-winged gull, 0.60 m and 1.35 m: gray to the very wingtips, pink legs, dark eye; about one in four is
+a brown bird hatched last summer. The wings fold as the eagle's do.
+
+**Movements.** Raven: standing, calling, knocking, preening, pecking, walking, hopping, taking off, flapping, soaring, rolling over in the air, landing. Gull: standing, calling out loud,
+preening, pecking, asleep, walking, afloat, dipping for food, flapping, soaring, and taking off and landing both on land and on the water.
+
+**Where they live.** All of it comes from the seed. Ravens (`src/game/ravens.js`): at most a pair to each 700 m square, 77 pairs on the default island, with one within 350 m
+of 64% of the land. Gulls (`src/game/gulls.js`): a flock of 5 to 10 to a stretch of beach, 49 flocks and 373 birds, within 350 m of 76% of the shore. They keep to beaches and
+the sea just off them; none are on the sea stacks.
+
+**Ravens are curious.** Sit still a while, light a fire or pitch a tent, and in fair weather by day they come: first to a tree nearby, head on one side, then
+often to the ground a few yards off, hopping about. They take nothing. When they've seen enough they go home, and come again some minutes later. In the check they came to
+25 or 26 of 26 camps within 10 minutes, first after about 50 seconds, came down at 14 to 18 of them, and were about for 30% of the time.
+
+**Gulls keep together.** They stand facing the wind, sleep, call, look for food, float and circle; every so often the flock shifts along the beach. When one goes up in fright, so do
+those by it. Two to seven follow a boat under way, 7 to 16 m from it, no further than 430 m from home, and leave within a minute of its stopping. When someone lands a fish from the sea, some come to see.
+
+**How near you can come**, on open ground (they edge away first, then fly, and come down again further on):
+
+| How you come | Ravens edge off | Ravens fly | Gulls edge off | Gulls fly |
+|---|---|---|---|---|
+| ATV | 38 m | 17 m | 39 m | 16 m |
+| Running (W) | 28 m | 14 m | 34 m | 16 m |
+| Walking (Shift) | 14 m | 7 m | 19 m | 9 m |
+| Creeping | 6 m | 4 m | 9 m | 5 m |
+
+Axe blows and falling trees put them up too. By night the ravens roost in trees and the gulls stay down on the beach or the water.
+
+**How they're drawn.** `src/render/birdView.js` does it for all three birds, the eagle included; `ravenView.js`, `gullView.js` and `eagleView.js` say what's different.
+Every feather within about 20 m, a light model out to 620 m (raven) and 560 m (gull). Twenty gulls about cost about 1.4 ms a frame.
+In the Painted look black, gray, white, yellow and pink have inks of their own (`PLUME_INKS` in `src/render/paint.js`, marked with `carried(..., { coat: 'plume' })`): the day's
+inks turned the raven purplish brown and the gull's back sky blue. The young gull takes the animals' browns.
+
+**Shared code for birds to come.** `src/game/flight.js` plans flights (the eagle uses it too), and `src/game/walkers.js` is for birds that also stand about on the ground or the water.
+
+**With friends.** The host moves them; about 0.4 KB/s for each raven and 0.2 for each gull.
+
+**Sounds** (`src/sound/animals.js`): the raven's croaks and its knocking (AMB-08), the gulls' long call, mewing and alarm (AMB-03), wings close by, and a splash as a gull settles on
+the water. The voices are made in code, and nobody has judged them by ear.
+
+The testing panel (;) has a Ravens and a Gulls folder like the eagles'. `tools/checkBirds.mjs` checks how both live.
+
+**Not built:** gathering at the herring spawn, and gulls on the sea stacks.
