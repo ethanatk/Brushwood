@@ -1,6 +1,7 @@
 // The player's side of tents: choosing where yours goes, pitching it, going in and out, and its menu.
 //   T choose a spot (E lay it out there, T again to stop); once you have one, T opens its menu, which can bring it here from afar
 //   E at a lit-up peg or pole: drive it in (hold to keep hammering) or raise it · E at your own door: in, and out again
+//   · inside, E at your bedroll: into it, and out again; once everyone is in theirs they all sleep (sleep.js)
 import * as THREE from 'three';
 import { HALF_L, HALF_W, STEPS, TOP, isDone, isOpen, isStanding, isUp } from './tents.js';
 import { button, h, meter, swatches } from '../ui/ui.js';
@@ -23,16 +24,25 @@ const SIT = [0.02, 0.80, -0.40];        // where your eyes are, sitting inside
 const IN = [[0, 0, 0, 0, 0, 0], [0.55, 0.20, 0.86, 1.75, 0, -0.22], [1.15, 0.17, 0.60, 1.02, 0, -0.10], [1.8, -0.03, 0.60, -0.10, 0.05, -0.12], [2.7, ...SIT, 1, -0.06]];
 /** And out again, to stand beside the guy line. */
 const OUT = [[0, 0, 0, 0, 1, 0], [0.6, 0.12, 0.62, 0.45, 1, -0.08], [1.2, 0.18, 0.60, 1.15, 1, -0.02], [2.0, 0.62, 1.70, 2.0, 1, 0]];
+/** Lying back in the bedroll, head on the pillow, looking up along the canvas to the door; and sitting up again. */
+const LIE = [[0, 0, 0, 0, 1, 0], [0.7, 0.02, 0.66, -0.52, 1, 0.05], [1.7, 0.01, 0.345, -0.76, 1, 0.30]];
+const RISE = [[0, 0, 0, 0, 1, 0], [0.7, 0.02, 0.60, -0.58, 1, 0.10], [1.5, ...SIT, 1, -0.06]];
+const BED = [-0.45, -0.15, 0.15, 0.45].map((z) => [0, 0.12, z]);        // places along it, to look at
 
 export class TentHands {
-  constructor({ camera, controls, tents, view, ui, island, axe }) {
-    Object.assign(this, { camera, controls, tents, view, ui, island, axe });
+  constructor({ camera, controls, tents, sleep, view, ui, island, axe }) {
+    Object.assign(this, { camera, controls, tents, sleep, view, ui, island, axe });
     this.placing = null;                // { x, z, rot, no, frame, move } while choosing a spot (move: for the one you have)
     this.target = null;                 // { tent, step } or { tent, door: true } being looked at
     this.inside = null;                 // the tent you're in
     this.crawl = null;                  // { path, t, from } on the way in or out
+    this.abed = false;                  // in your bedroll, or on the way into or out of it
+    this.told = false;                  // what the host has been told of that
+    this.at = 'door';                   // inside: what you're looking at, 'door' or 'bed'
     this.color = localStorage.getItem('camping.tent') ?? DYES[0].id;
     tents.onNo = (why) => ui.no(`${TENT_WHY[why] ?? 'That didn’t work'}.`, { id: 'tent' });
+    sleep.onBed = (who, on) => this.heardBed(who, on);
+    sleep.onWake = (hours) => this.woke(hours);
     this.buildMenu();
   }
 
@@ -86,7 +96,7 @@ export class TentHands {
       else if (p.frame) { this.tents.lay(p.x, p.z, p.rot, (p.move && this.tents.mine?.color) || this.color, !!p.move); this.stop(); this.ui.toast('Peg down the four corners.', { id: 'tent', time: 4000 }); }
       return true;
     }
-    if (this.inside) { if (!held) this.leave(); return true; }
+    if (this.inside) { if (!held && !this.crawl && !this.sleep.asleep) { if (this.abed) this.rise(); else if (this.at === 'bed') this.lie(); else this.leave(); } return true; }
     const g = this.target;
     if (!g) return false;
     if (g.door) { if (!held && g.tent.owner === this.tents.me()) this.enter(g.tent); return true; }
@@ -132,8 +142,15 @@ export class TentHands {
     const f = this.tents.frame(t);
     this.camera.position.set(...f.toWorld(...SIT));
     this.controls.yaw = t.rot + Math.PI; this.controls.pitch = -0.06; this.controls.eye = 0.8;
-    this.inside = t; this.crawl = null; this.controls.held = this;
+    this.inside = t; this.crawl = null; this.abed = false; this.controls.held = this;
   }
+
+  /** Into the bedroll, and out of it, to sit up again. */
+  lie() { this.abed = true; this.begin(LIE, this.inside); }
+  rise() { if (this.abed && this.inside) this.begin(RISE, this.inside); }
+
+  /** In the bedroll, lying down: as the host is told. */
+  get lying() { return this.abed && !!this.inside && this.crawl?.path !== RISE; }
 
   leave() { if (!this.crawl) this.begin(OUT, this.inside); }
 
@@ -144,7 +161,7 @@ export class TentHands {
   }
 
   /** Out at once, wherever we are: the tent has gone, or we've been put somewhere else. */
-  freed() { this.inside = this.crawl = null; if (this.controls.held === this) this.controls.held = null; }
+  freed() { this.inside = this.crawl = null; this.abed = false; if (this.controls.held === this) this.controls.held = null; }
 
   /** Controls.update hands over to this while we're inside. want: which way the player is trying to go. */
   move(p, want, dt, controls) {
@@ -164,12 +181,18 @@ export class TentHands {
       const want = t.rot + Math.PI * go(4), first = Math.min(w.t / K[1][0], 1), k = first * first * (3 - 2 * first);
       const turn = (from, to) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * k;
       controls.yaw = turn(w.yaw, want); controls.pitch = go(5);
-      controls.eye = w.path === OUT ? Math.max(0.8, at[1]) : Math.min(1.7, Math.max(0.8, at[1]));
+      controls.eye = this.abed ? at[1] : w.path === OUT ? Math.max(0.8, at[1]) : Math.min(1.7, Math.max(0.8, at[1]));
       if (w.t >= K[last][0]) {
         this.crawl = null;
         if (w.path === OUT) { const q = f.toWorld(...at); p.set(...q); controls.eye = 1.7; this.freed(); p.y = this.island.height(p.x, p.z) + 1.7; return; }
         controls.yaw = t.rot + Math.PI;
+        if (w.path === RISE) this.abed = false;
+        if (w.path === IN && !this.shown) { this.shown = true; this.ui.toast('Look down at your bedroll to turn in.', { id: 'tent', time: 4500 }); }
       }
+    } else if (this.abed) {                                // lying still
+      const [, x, y, z] = LIE.at(-1);
+      at = [x, y, z];
+      controls.eye = y;
     } else {                                               // sitting: shift about a little
       at = f.toLocal(p.x, p.y, p.z);
       const s = [f.across, f.along].map((e) => want.x * e[0] + want.z * e[2]);
@@ -183,6 +206,36 @@ export class TentHands {
 
   /** How close to the eye things are drawn: inside, the canvas is a hand's breadth away; and your own arms, on an ATV or with the axe. */
   get nearest() { return this.inside ? 0.04 : this.controls.held ? 0.12 : this.controls.swimming ? 0.08 : this.axe.out > 0.02 ? 0.08 : 0.3; }
+
+  // ------------------------------------------------------------ inside: the door or the bedroll
+  /** What a key would do in here: { p (where, in the tent's frame; null: at the foot of the screen), what (for the prompt) }, or null for nothing just now. */
+  sayInside(look) {
+    if (this.crawl || this.sleep.asleep) return null;
+    if (this.abed) return { p: null, what: { k: 'E', text: 'Get up', note: this.sleep.ids.has(this.tents.me()) ? this.awaited() : undefined } };
+    const f = this.tents.frame(this.inside), c = f.toLocal(this.camera.position.x, this.camera.position.y, this.camera.position.z), L = [f.across, f.up, f.along].map((e) => look.x * e[0] + look.y * e[1] + look.z * e[2]);
+    const off = (p) => { const d = p.map((v, e) => v - c[e]); return Math.acos(Math.min(1, (d[0] * L[0] + d[1] * L[1] + d[2] * L[2]) / Math.hypot(...d))); };
+    const bed = BED.reduce((a, b) => (off(b) < off(a) ? b : a)), door = [0, 0.35, 1.0];
+    this.at = off(bed) < off(door) ? 'bed' : 'door';
+    return this.at === 'bed' ? { p: bed, what: { k: 'E', text: 'Get into your bedroll' } } : { p: door, what: { k: 'E', text: 'Crawl out' } };
+  }
+
+  /** Who isn't in bed yet, in words; you last, if you aren't. */
+  awaited() {
+    const me = this.tents.me(), names = this.sleep.waiting().filter((id) => id !== me).map((id) => this.tents.nameOf(id) ?? 'someone');
+    if (this.sleep.waiting().includes(me)) names.push('you');
+    return names.length ? `Waiting for ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ` : ''}${names.at(-1)}` : undefined;
+  }
+
+  /** Somebody got into their bedroll, or out of it. */
+  heardBed(who, on) {
+    if (who === this.tents.me()) return;
+    const waiting = this.awaited(), name = this.tents.nameOf(who) ?? 'Someone';
+    if (!on) this.ui.toast(`${name} is up again.`, { id: 'bed', time: 3500 });
+    else if (waiting) this.ui.toast(`${name} is in bed. ${waiting}.`, { id: 'bed', time: 5000 });
+  }
+
+  /** Everyone has slept: sit up. */
+  woke() { this.told = false; this.rise(); }
 
   // ------------------------------------------------------------ its menu
   buildMenu() {
@@ -230,6 +283,7 @@ export class TentHands {
       const same = this.tents.mine;                        // a game joined or left can bring the same tent back as another copy
       if (same && same.id === this.inside.id && this.controls.held === this) this.inside = same; else this.freed();
     }
+    if (this.told !== this.lying) { this.told = this.lying; this.sleep.turn(this.told); }
     const near = this.nearest;
     if (this.camera.near !== near) { this.camera.near = near; this.camera.updateProjectionMatrix(); }
     if (this.ui.open === this.menu && !this.tents.mine) this.menu.close();

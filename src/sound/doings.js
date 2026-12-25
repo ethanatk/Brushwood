@@ -47,7 +47,7 @@ export function also(o, name, then, first = () => undefined) {
 
 export class Doings {
   /** scape: the Soundscape, for where your ears are. The rest are the game's own (main.js). */
-  constructor({ engine, scape, island, ground, weather, controls, avatars, net, ui, pack, loose, fires, cooking, cookView, felling, snags, tents, swimView, steps, vehicles, rides, atvView, boatView, bigfoot, bigfootView, ufo, ufoView, fishing, fishingView }) {
+  constructor({ engine, scape, island, ground, weather, controls, avatars, net, ui, pack, loose, fires, cooking, cookView, felling, snags, tents, sleep, swimView, steps, vehicles, rides, atvView, boatView, bigfoot, bigfootView, ufo, ufoView, fishing, fishingView }) {
     Object.assign(this, { engine, scape, island, ground, weather, controls, avatars, net });
     this.feet = new Map();                // who → how far they've gone since their last step, and whether they were in the air
     this.sliding = engine.loop('slide', 'places');
@@ -55,7 +55,7 @@ export class Doings {
     this.last = {}; this.time = 0;
     this.bolts = []; this.soon = [];
     this.gathering({ pack, loose });
-    this.camp({ fires, felling, snags, tents, steps });
+    this.camp({ fires, felling, snags, tents, sleep, steps });
     this.water(swimView);
     this.menus({ ui, pack, net });
     const all = { doings: this, engine, scape, island, ground, weather };
@@ -226,7 +226,7 @@ export class Doings {
   }
 
   // ------------------------------------------------------------ camp
-  camp({ fires, felling, snags, tents, steps }) {
+  camp({ fires, felling, snags, tents, sleep, steps }) {
     also(fires, 'apply', (e, was) => {
       const f = fires.all.get(e.fire?.id ?? e.id);
       if (!f || (e.t !== 'fire' && e.t !== 'fed')) return;
@@ -262,6 +262,10 @@ export class Doings {
       else if (e.t === 'door') { this.at('cloth', 'swish', x, y + 0.6, z, { rate: 0.9 }); flap(1, 0.6); }
       else if (e.t === 'hit' && steps[e.step].kind === 'pole') { flap(3); this.at('peg', 'stick', x, y, z, { gain: 0.5, rate: 1.1 }); }
       else if (e.t === 'hit') { this.at('peg', 'stick', x, y, z, { rate: 1.45 + 0.12 * (e.n ?? 1), gain: 0.8 }); this.at('peg', 'thud', x, y, z, { rate: 1.6, gain: 0.5 }); }      // higher as it goes in
+    });
+    also(sleep, 'onBed', (who) => {                         // into the quilt, or out of it
+      const t = [...tents.tents.all.values()].find((o) => o.owner === who);
+      if (t) for (let k = 0; k < 3; k++) this.at('cloth', 'cloth', t.x, this.ground(t.x, t.z) + 0.3, t.z, { wait: k * any(0.18, 0.3), gain: any(0.35, 0.6), rate: any(0.7, 0.8) });
     });
   }
 

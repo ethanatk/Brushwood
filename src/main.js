@@ -52,6 +52,8 @@ import { Felling } from './game/felling.js';
 import { Solids, outline } from './game/solids.js';
 import { STEPS, Tents, isUp } from './game/tents.js';
 import { TentHands } from './game/tentHands.js';
+import { DOZE, Sleep } from './game/sleep.js';
+import { sleepView } from './ui/sleepView.js';
 import { Vehicles } from './game/vehicles.js';
 import { Rides } from './game/rides.js';
 import { Bigfoot } from './game/bigfoot.js';
@@ -350,7 +352,11 @@ const ufo = new Ufo({
     return { dark: h < NIGHT.length && w.cloud < 0.6 && w.fog < 0.05, left: (NIGHT.length - h) * hour, long: NIGHT.length * hour };
   },
 });
-const parts = { ground: loose, fires, cooking, trees: felling, tents, vehicles, bigfoot, ufo };     // everything the host decides about: answer, apply, snapshot, restore, save, load
+const sleep = new Sleep({
+  net: lineFor('sleep'), me: () => net.myId ?? 'host', here: () => (net.role === 'solo' ? ['host'] : [...net.players.keys()]),
+  bed: (id) => [...tents.all.values()].some((t) => t.owner === id && isUp(t)), pass: (hours) => letPass(hours),
+});
+const parts = { ground: loose, fires, cooking, trees: felling, tents, sleep, vehicles, bigfoot, ufo };     // everything the host decides about: answer, apply, snapshot, restore, save, load
 const looseView = new LooseView(scene, pool, loose);
 const fireView = new CampfireView(scene, fires, island);
 const tentView = new TentView(scene, tents, island, shadowed);
@@ -476,7 +482,12 @@ async function start() {
   tentView.bodies = () => [...(tentHands.inside ? [camera.position] : []), ...[...avatars.figures.values()].map((f) => f.root.position)];
   cook = new CookHands({ camera, controls, cooking, view: cookView, pack, ui, names: (id) => net.players.get(id)?.name, me: () => net.myId ?? 'host', hour: () => state.hour });
   const fire = new FireHands({ camera, controls, fires, view: fireView, pack, ui, island, flora, snags: snagView, cook });
-  tentHands = new TentHands({ camera, controls, tents, view: tentView, ui, island, axe });
+  tentHands = new TentHands({ camera, controls, tents, sleep, view: tentView, ui, island, axe });
+  const ready = cooking.onReady;
+  cooking.onReady = (c) => { if (!sleep.asleep) ready(c); };       // (it may well be black by the time they wake)
+  eyes = sleepView({ sleep, ui, doze: DOZE, now: () => clockText(state.hour) });
+  tentView.abed = (t) => (tentHands.inside === t ? tentHands.lying : t.owner !== null && sleep.ids.has(t.owner));
+  avatars.bedOf = (id) => { const t = [...tents.all.values()].find((o) => o.owner === id); return t ? tents.frame(t) : null; };
   tentView.onEvent = (e, t) => { tentHands.heard(e, t); if (e.t === 'hit' && STEPS[e.step].kind !== 'pole' && net.players.get(e.by) && !net.players.get(e.by).me) avatars.chop(e.by); };
   tentView.onSync = () => { if (ui.open === tentHands.menu) tentHands.menu.refresh(); };
   rideHands = new Rides({ camera, controls, vehicles, views: { atv: atvView, boat: boatView }, ui, island, going: () => 1 - 0.18 * weather.now.wet - 0.35 * weather.now.snowCover });
@@ -501,7 +512,7 @@ async function start() {
   await comeBack();
   buildPanel();
   setUpNetPanel();
-  doings = new Doings({ engine: sound, scape: soundscape, island, ground: groundAt, weather, controls, avatars, net, ui, pack, loose, fires, cooking, cookView, felling, snags: snagView, tents: tentView, swimView, steps: STEPS, vehicles, rides: rideHands, atvView, boatView, bigfoot, bigfootView, ufo, ufoView, fishing, fishingView });
+  doings = new Doings({ engine: sound, scape: soundscape, island, ground: groundAt, weather, controls, avatars, net, ui, pack, loose, fires, cooking, cookView, felling, snags: snagView, tents: tentView, sleep, swimView, steps: STEPS, vehicles, rides: rideHands, atvView, boatView, bigfoot, bigfootView, ufo, ufoView, fishing, fishingView });
   sound.load().catch(() => {});             // off to the side, while the rest of the island comes in
   say('Raising the island…');
   requestAnimationFrame(loop);
@@ -603,7 +614,7 @@ const minimap = new Minimap({ ui, pool, me: () => ({ x: camera.position.x, z: ca
 let avatars;
 const net = new Net({
   seed: SEED, key: playerKey, bigfoot,
-  self: () => { const p = controls.base; return { ...(rideHands?.self() ?? { x: p.x, y: p.y, z: p.z, yaw: controls.yaw, mode: controls.held ? 'tent' : onFoot() }), light: flashlights?.aim() ?? null, rod: fishing?.tell() ?? null }; },      // where your feet are
+  self: () => { const p = controls.base; return { ...(rideHands?.self() ?? { x: p.x, y: p.y, z: p.z, yaw: controls.yaw, mode: controls.held ? (tentHands?.lying ? 'bed' : 'tent') : onFoot() }), light: flashlights?.aim() ?? null, rod: fishing?.tell() ?? null }; },      // where your feet are
   world: worldNow,
   setWorld: (w) => { if (!away) { if (started) saves.write(); away = { world: worldNow(), me: whereYouAre() }; } setWorld(w); },      // the first of these is on the way in: your own island is put by
   answer: (from, m) => { if (Object.hasOwn(parts, m?.in)) parts[m.in].answer(from, m.m); },
@@ -639,8 +650,8 @@ net.onLook = (id) => {
   if (p?.me) hiker.granted(p.color); else avatars?.restyle(id, p);
   net.onChange();
 };
-net.onJoined = (id, key) => tents.arrived(id, key);
-net.onLeft = (id) => tents.departed(id);
+net.onJoined = (id, key) => { tents.arrived(id, key); sleep.arrived(); };
+net.onLeft = (id) => { tents.departed(id); sleep.departed(id); };
 
 // on its own timer, not the drawing loop: a tab in the background stops drawing, and a host
 // there would stop passing everyone's positions on
@@ -656,12 +667,22 @@ setInterval(() => {
 /** The world's own time, apart from drawing: the sky's clock, and what burns, grows back or falls. A host in the
  *  background must keep its clock going, or every 3 s it would set everyone else's back to where it stopped. */
 function tick(dt) {
-  if (state.timeRuns && started) {
-    const h = state.hour + (dt * 24) / (state.dayMinutes * 60);
-    if (h >= 24) state.day++;
-    state.hour = h % 24;
-  }
+  if (state.timeRuns && started) turnClock((dt * 24) / (state.dayMinutes * 60));
   if (started) for (const p of Object.values(parts)) p.update(dt, state.dayMinutes, net.role !== 'client');
+}
+
+function turnClock(hours) {
+  const h = state.hour + hours;
+  if (h >= 24) state.day++;
+  state.hour = h % 24;
+}
+
+/** Everyone is asleep: hours of the world's time go by at once, for all that goes by its clock (not for Bigfoot or the UFO, who go by how long you play). */
+function letPass(hours) {
+  const s = (hours * state.dayMinutes * 60) / 24;
+  turnClock(hours);
+  for (const p of [loose, fires, cooking, felling]) p.update(s, state.dayMinutes, net.role !== 'client');
+  if (cook) cook.fed = Math.max(cook.fed - s, 0);
 }
 
 /** Joined: build the host's island if it isn't this one, then stand a few steps from the host. */
@@ -882,7 +903,7 @@ ui.menu({
     part('Dead trees', [[['E'], 'Chop; hold to keep going']]);
     part('Fishing', [[['C'], 'Take out the rod; again to put it away'], [['Mouse'], 'Hold to swing back, let go to cast'], [['Click'], 'Strike as the float goes under, or, in the sea, as the rod is pulled down'], [['Mouse'], 'Hold to reel; ease off when a fish runs'], [['A', 'D'], 'Lean the rod against it'], [['E'], 'Keep your catch'], [['Q'], 'Let it go'], [['L'], 'Your logbook']]);
     part('Campfires', [[['B'], 'Choose a spot; again to stop'], [['E'], 'Build it there'], [['E'], 'At a fire: put wood on'], [['E'], 'With a fish chosen: put it over the fire'], [['E'], 'At a cooked fish: help yourself']]);
-    part('Your tent', [[['T'], 'Choose a spot; again to stop'], [['E'], 'Lay it out, then do each job; hold to hammer'], [['E'], 'At the door: crawl in or out'], [['T'], 'Once it’s laid out: color, door, pack up']]);
+    part('Your tent', [[['T'], 'Choose a spot; again to stop'], [['E'], 'Lay it out, then do each job; hold to hammer'], [['E'], 'At the door: crawl in or out'], [['E'], 'Inside, at your bedroll: turn in. Once everyone has, you all sleep for six hours'], [['T'], 'Once it’s laid out: color, door, pack up']]);
     part('Vehicles', [[['V'], 'Choose the ATV or the boat'], [['E'], 'Put it where you’re looking'], [['Wheel'], 'Turn it'], [['V'], 'Again, to stop choosing']]);
     part('The ATV', [[['E'], 'Get on, or off once stopped'], [['W', 'S'], 'Go, slow down, back up'], [['A', 'D'], 'Steer'], [['Space'], 'Hand brake, to skid'], [['R'], 'Keep going']]);
     part('The boat', [[['E'], 'Climb in, or out once it’s slow'], [['W', 'S'], 'Ahead, slow down, astern'], [['A', 'D'], 'Steer'], [['R'], 'Keep going'], [['Space'], 'On a bench: take the helm, if it’s empty or its driver is fishing'], [['C'], 'Fish, from any seat; at the helm, W goes back to driving']]);
@@ -921,6 +942,7 @@ ui.side({ el: document.getElementById('hud'), wanted: () => opt.readouts });
 ui.keys.set(';', { toggle: () => { if (ui.clear()) ui.toast('Press ; to bring everything back.', { id: 'clear' }); } });
 
 // ---------------------------------------------------------------- the loop
+let eyes = null;                  // shutting them to sleep, and opening them again (ui/sleepView.js)
 let drawn = null, opened = 0;     // ms: when the last frame was for, and the first
 let time = 0;
 let outside = 1.05;               // the exposure out in the open
@@ -1024,6 +1046,7 @@ function frame(dt) {
   fishingView.update(dt, time);
   cook.update(dt, time);
   hands.update(time);
+  eyes?.();
   cookView.update(dt, time, cook.target, renderer.toneMappingExposure);
   axe.update(dt);
   ocean.update(camera);
@@ -1093,4 +1116,4 @@ function bench(n = 40) {
 function play(s) { for (let i = 0; i < s * 30; i++) { tick(1 / 30); frame(1 / 30); } }
 
 // for checking from the console
-Object.assign(window, { app: { bench, play, pace, shadowTurns, csm, lighting, renderer, scene, camera, composer, atmosPass, taa, controls, state, weather, island, ground, caving, get caves() { return caves; }, get caveView() { return caveView; }, net, ui, saves, minimap, pack, loose, fires, cooking, get cook() { return cook; }, get cookView() { return cookView; }, felling, tents, tentView, get tentHands() { return tentHands; }, vehicles, atvView, boatView, bigfoot, bigfootView, ufo, ufoView, ufoPass, get rideHands() { return rideHands; }, Net, looseView, get snagView() { return snagView; }, get axe() { return axe; }, get swimView() { return swimView; }, get fishing() { return fishing; }, get fishingView() { return fishingView; }, get flashlights() { return flashlights; }, fireView, firePass, get fireShadows() { return fireShadows; }, get hands() { return hands; }, get avatars() { return avatars; }, get terrain() { return terrain; }, get flora() { return flora; }, get waterfalls() { return waterfalls; }, paint, sound, theme, soundscape, get doings() { return doings; }, setLook, goTo, bring, weatherClock, HALF } });
+Object.assign(window, { app: { bench, play, pace, shadowTurns, csm, lighting, renderer, scene, camera, composer, atmosPass, taa, controls, state, weather, island, ground, caving, get caves() { return caves; }, get caveView() { return caveView; }, net, ui, saves, minimap, pack, loose, fires, cooking, get cook() { return cook; }, get cookView() { return cookView; }, felling, tents, sleep, tentView, get tentHands() { return tentHands; }, vehicles, atvView, boatView, bigfoot, bigfootView, ufo, ufoView, ufoPass, get rideHands() { return rideHands; }, Net, looseView, get snagView() { return snagView; }, get axe() { return axe; }, get swimView() { return swimView; }, get fishing() { return fishing; }, get fishingView() { return fishingView; }, get flashlights() { return flashlights; }, fireView, firePass, get fireShadows() { return fireShadows; }, get hands() { return hands; }, get avatars() { return avatars; }, get terrain() { return terrain; }, get flora() { return flora; }, get waterfalls() { return waterfalls; }, paint, sound, theme, soundscape, get doings() { return doings; }, setLook, goTo, bring, weatherClock, HALF } });

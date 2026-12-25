@@ -87,8 +87,20 @@ function canvasMaterial(maps, u) {
   return m;
 }
 
-/** What is inside: the bed, the groundsheet and the poles, in the light the canvas lets through. */
-function insideMaterial(u) {
+// The quilt over whoever is in the bed (their feet toward +z): how far it's raised, in m, at a place on it. blender/tent.py makes the bed.
+const QUILT = `
+  uniform float uIn;
+  float raised(vec2 p) {
+    float feet = smoothstep(0.90, 0.76, p.y) * smoothstep(0.12, 0.44, p.y);                 // level under the folded blanket (0.45 to 0.75), which only has points at its edges
+    float body = smoothstep(0.80, 0.55, p.y) * smoothstep(-0.62, -0.46, p.y);
+    float hands = (p.y - 0.04) / 0.20;
+    float legs = 0.205 + 0.055 * exp(-hands * hands);
+    float wide = mix(0.31, 0.24, smoothstep(0.0, 0.6, p.y)), a = min(abs(p.x) / wide, 1.0);
+    return uIn * max(body * legs, feet * 0.24) * (1.0 - a * a * a * a * a);
+  }`;
+
+/** What is inside: the bed, the groundsheet and the poles, in the light the canvas lets through. bed: it's the bed, whose quilt someone may be under. */
+function insideMaterial(u, bed = false) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 });
   // the canvas's shadow falls a hand's breadth behind it (shadowMaterial), so the sun would creep in along the walls: only at the door does it belong
   m.defines.AFTER_SUN = 'reflectedLight.directDiffuse *= 1.0 - uShut * (1.0 - uAjar * smoothstep(-0.5, 0.4, vAlong)); reflectedLight.directSpecular *= 1.0 - uShut;';
@@ -96,6 +108,14 @@ function insideMaterial(u) {
     Object.assign(s.uniforms, u, { uSky: atmos.uAmbient, uSunCol: atmos.uSunColor, uSunDir3: atmos.uLightDir });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vAlong;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAlong = position.z;');
+    if (bed) {
+      s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${QUILT}`)
+        .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+          float upper = smoothstep(0.05, 0.11, position.y);          // the quilt, and not what lies under it
+          vec2 rise = vec2(raised(position.xz + vec2(0.01, 0.0)) - raised(position.xz - vec2(0.01, 0.0)), raised(position.xz + vec2(0.0, 0.01)) - raised(position.xz - vec2(0.0, 0.01))) / 0.02 * upper;
+          objectNormal = normalize(objectNormal - vec3(rise.x, 0.0, rise.y) * max(objectNormal.y, 0.0));`)
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += raised(position.xz) * (smoothstep(0.05, 0.11, position.y) + 0.07 * smoothstep(0.128, 0.142, position.y));');
+    }
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform vec3 uDye, uSky, uSunCol, uSunDir3; uniform float uShut, uAjar; varying float vAlong;')
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
@@ -104,7 +124,7 @@ function insideMaterial(u) {
         reflectedLight.indirectDiffuse *= mix(1.0, 0.24, shade); reflectedLight.indirectSpecular *= mix(1.0, 0.2, shade);
         reflectedLight.indirectDiffuse += uShut * diffuseColor.rgb * pow(uDye, vec3(0.8)) * (uSky * 0.22 + uSunCol * max(uSunDir3.y, 0.0) * 0.05);`);
   };
-  m.customProgramCacheKey = () => 'tent-inside';
+  m.customProgramCacheKey = () => (bed ? 'tent-bed' : 'tent-inside');
   return m;
 }
 
@@ -232,10 +252,10 @@ class Rig {
   constructor(view) {
     this.view = view;
     const { pat, kit, maps } = view;
-    this.u = { uDye: { value: new THREE.Color() }, uShut: { value: 0 }, uAjar: { value: 0 } };
+    this.u = { uDye: { value: new THREE.Color() }, uShut: { value: 0 }, uAjar: { value: 0 }, uIn: { value: 0 } };
     this.dye = new THREE.Color();
-    this.canvasMaterial = canvasMaterial(maps, this.u); this.insideMaterial = insideMaterial(this.u);
-    view.shadowed(this.canvasMaterial); view.shadowed(this.insideMaterial);
+    this.canvasMaterial = canvasMaterial(maps, this.u); this.insideMaterial = insideMaterial(this.u); this.bedMaterial = insideMaterial(this.u, true);
+    view.shadowed(this.canvasMaterial); view.shadowed(this.insideMaterial); view.shadowed(this.bedMaterial);
     const root = (this.root = new THREE.Group());
     root.matrixAutoUpdate = false;
     const g = (this.geometry = new THREE.BufferGeometry());
@@ -250,7 +270,7 @@ class Rig {
     this.poles = [0, 1].map(() => add(new THREE.Mesh(kit.pole, this.insideMaterial)));
     this.poles.forEach((p) => { p.matrixAutoUpdate = false; });
     this.floor = add(new THREE.Mesh(kit.floor.clone(), this.insideMaterial), false);
-    this.bed = add(new THREE.Mesh(kit.bed, this.insideMaterial), false);
+    this.bed = add(new THREE.Mesh(kit.bed, this.bedMaterial), false);
     this.ropes = new Ropes(view.kitMaterial); root.add(this.ropes.mesh);
     this.pegs = add(new THREE.InstancedMesh(kit.peg, view.kitMaterial, 8)); this.pegs.frustumCulled = false;
     this.sliders = add(new THREE.InstancedMesh(kit.slider, view.kitMaterial, 2)); this.sliders.frustumCulled = false;
@@ -262,7 +282,7 @@ class Rig {
   /** Become this tent. fresh: just laid out, and to be seen unrolling. */
   begin(t, fresh, time) {
     const { pat } = this.view, f = this.view.tents.frame(t);
-    Object.assign(this, { t, f, time, air: [0, 0, 0], age: 0, spare: 0, gone: null, busy: 0, lean: [0.17, 0.17], raised: 0, slack: isUp(t) ? 0 : 1, aloft: t.got[4] || t.got[5] ? 1 : 0, blown: time, open: t.open ? 1 : 0, slow: 0 });
+    Object.assign(this, { t, f, time, air: [0, 0, 0], age: 0, spare: 0, gone: null, busy: 0, lean: [0.17, 0.17], raised: 0, slack: isUp(t) ? 0 : 1, aloft: t.got[4] || t.got[5] ? 1 : 0, tucked: 0, blown: time, open: t.open ? 1 : 0, slow: 0 });
     this.root.visible = true;
     this.root.matrix.makeBasis(_t.set(...f.across), _u.set(...f.up), _w.set(...f.along)).setPosition(...f.o);
     this.root.matrixWorldNeedsUpdate = true;
@@ -398,6 +418,8 @@ class Rig {
   update(time, dt, windK, camera, bodies) {
     this.time = time; this.age += dt;
     this.u.uDye.value.lerp(this.dye.set(this.t.color), 1 - Math.exp(-dt / 0.35));
+    this.tucked = toward(this.tucked, this.view.abed(this.t) ? 1 : 0, dt, 0.3);
+    this.u.uIn.value = this.tucked * (1 + 0.045 * Math.sin(time * 1.5 + this.f.o[0]));       // breathing
     const { cloth: c, f } = this, p = camera.position, d = Math.hypot(p.x - f.o[0], p.z - f.o[2]);
     this.d = d;
     if (this.gone !== null) this.gone += dt;
@@ -555,6 +577,7 @@ export class TentView {
     this.rigs = [];                     // in use
     this.spares = [];
     this.onMoved = () => {};            // tents came or went: the plants have to make way, till the last is packed
+    this.abed = () => false;            // (tent) is its owner in the bed in it?
     this.bodies = () => [];             // who might be going through a door, [{ x, y, z }] in the world
     this.time = 0;
     tents.onEvent = (e, t) => {

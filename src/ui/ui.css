@@ -198,3 +198,6 @@ dialog.ui-menu.ui-aside::backdrop { background: none; }
 @media (max-width: 1000px) {     /* no room beside the bar: the docks at the bottom stand above it */
   .ui-dock.low { margin-bottom: 70px; }
 }
+
+/* eyes shut, over everything but the loading screen (sleepView.js) */
+.ui-sleep { position: fixed; inset: 0; z-index: 1500; pointer-events: none; background: #04070a; opacity: 0; }

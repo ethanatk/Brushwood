@@ -171,11 +171,12 @@ export class Figure {
     return (this.info.strap = new THREE.Matrix4().makeRotationX(lean).setPosition(at));
   }
 
-  /** Every frame. speed: m/s over the ground (climbing: along the rock, less than 0 going down it); mode: walk, fly, tent, atv, helm, bench, swim, climb, fish or benchfish; stroke: how far through one they are (0..1), if it's kept elsewhere;
+  /** Every frame. speed: m/s over the ground (climbing: along the rock, less than 0 going down it); mode: walk, fly, tent, bed, atv, helm, bench, swim, climb, fish or benchfish; stroke: how far through one they are (0..1), if it's kept elsewhere;
    *  air: in the air on foot, how far through a jump they look (0..1, game/jump.js leapPose), else null. */
   update(dt, speed = 0, mode = 'walk', stroke = null, air = null) {
     const clips = this.info.clips, want = Object.fromEntries(LOOPS.map((n) => [n, 0]));
     if (mode === 'tent') want[speed > 0.25 ? 'crawl' : 'sit'] = 1;
+    else if (mode === 'bed') want.idle = 1;                                // at rest, and laid down in their bedroll (avatars.js); it's the quilt that breathes (tentView.js)
     else if (mode === 'atv') want.ride = 1;
     else if (mode === 'helm' || mode === 'bench') want[mode] = 1;          // in a boat: at the tiller, or on a bench
     else if (mode === 'climb') want.climb = 1;
@@ -206,6 +207,8 @@ export class Figure {
     const s = this.w.swim > this.w.breast ? clips.swim : clips.breast;
     this.stroke = stroke ?? (this.stroke + (dt / s.seconds) * Math.min(Math.max(speed / s.speed, 0.6), 1.25)) % 1;
     for (const n of STROKES) this.actions[n].time = this.stroke * this.actions[n].getClip().duration;
+    this.actions.idle.timeScale = mode === 'bed' ? 0 : 1;
+    if (mode === 'bed') this.actions.idle.time = 0;
     this.actions.crawl.timeScale = Math.min(Math.max(speed / CRAWL, 0.4), 2);
     // climbing: round once for each rise of the hands up the rock; holding still, held still
     if (mode === 'climb') { const c = clips.climb; this.reach = (((this.reach + (speed * dt) / (c.speed * c.seconds)) % 1) + 1) % 1; }

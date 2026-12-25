@@ -188,8 +188,12 @@ export class Interact {
     const p = this.tent.placing;
     if (p) {
       if (p.frame) this.say(p, p.frame.o[1] + 1.45, p.no ? { text: TENT_WHY[p.no] } : { k: 'E', text: 'Lay out your tent here' });
-    } else if (this.tent.crawl) this.ui.prompt.hide();
-    else { const o = this.tent.inside, w = this.tent.tents.frame(o).toWorld(0, 0.35, 1.0); this.say({ x: w[0], z: w[2] }, w[1], { k: 'E', text: 'Crawl out' }); }
+      return;
+    }
+    const s = this.tent.sayInside(this.look);
+    if (!s) this.ui.prompt.hide();
+    else if (!s.p) this.ui.prompt.show({ ...s.what, x: innerWidth / 2, y: innerHeight * 0.78 });
+    else { const w = this.tent.tents.frame(this.tent.inside).toWorld(...s.p); this.say({ x: w[0], z: w[2] }, w[1], s.what); }
   }
 
   /** On an ATV or in a boat: how to get off or out, over the foot of the screen. */
