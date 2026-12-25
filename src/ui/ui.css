@@ -46,7 +46,7 @@
 .ui-dock { position: fixed; left: var(--ui-edge); width: 248px; }
 
 /* a menu: in the middle, over the game */
-dialog.ui-menu { max-width: min(92vw, 720px); max-height: 88vh; overflow: auto; padding: var(--ui-4); }
+dialog.ui-menu { max-width: min(92vw, 720px); max-height: 88vh; overflow: auto; padding: var(--ui-4); scrollbar-width: thin; scrollbar-color: var(--ui-line) transparent; }
 dialog.ui-menu:not([open]) { display: none; }
 dialog.ui-menu::backdrop { background: rgb(12 20 18 / 0.5); }
 .ui-menu .ui-title { font-size: var(--ui-xl); }

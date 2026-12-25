@@ -156,6 +156,7 @@ export class Net {
     this.look = clean(null);    // how you'd like to look (look.js); the game sets it
     this.links = new Map();     // host: peer id → Link
     this.status = '';
+    this.onSay = () => {};      // (text) something to tell the player
     this.sendTimer = 0; this.worldTimer = 0;
     this.offset = null;         // joined: host's clock minus ours, in s
     this.onChange = () => {};
@@ -169,7 +170,7 @@ export class Net {
   now() { return performance.now() / 1000; }
   /** The moment others are drawn at, on the host's clock. */
   renderTime() { return (this.role === 'client' ? this.now() + (this.offset ?? 0) : this.now()) - DELAY; }
-  say(s) { this.status = s; this.onChange(); }
+  say(s) { this.status = s; this.onSay(s); this.onChange(); }
   /** Asked to join, and not let in yet: nothing asked of a host now would reach it. */
   get joining() { return this.role === 'client' && !this.welcomed; }
 

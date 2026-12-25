@@ -13,7 +13,7 @@ export function sleepView({ sleep, ui, doze, now }) {
   const turned = () => { from = shut; since = null; };
   sleep.onAsleep = (on) => {
     turned();
-    if (on) { since = performance.now(); ui.open?.close(); ui.prompt.hide(); }
+    if (on) { since = performance.now(); ui.shut(); ui.prompt.hide(); }
   };
   const woke = sleep.onWake;
   sleep.onWake = (hours) => { woke(hours); ui.toast(`You slept for ${hours} hours. It’s ${now()}.`, { id: 'bed', time: 6000 }); };

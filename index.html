@@ -32,42 +32,12 @@
     <p id="loading-text" role="status" aria-live="polite">Loading…</p>
   </div>
 
-  <div id="hud" aria-hidden="true">
+  <div id="hud" aria-hidden="true" hidden>
     <span id="fps"></span>
     <span id="where"></span>
   </div>
 
-  <section id="help" class="low" aria-labelledby="help-title">
-    <h2 id="help-title" class="ui-title">Keys</h2>
-    <p class="ui-dim">Click the view to look around.</p>
-  </section>
-
   <div id="tags" aria-hidden="true"></div>
-
-  <section id="net" aria-labelledby="net-title">
-    <h2 id="net-title" class="ui-title">Play together</h2>
-    <div id="net-solo">
-      <label class="ui-label" for="net-name">Your name</label>
-      <input id="net-name" class="ui-field" maxlength="16" autocomplete="nickname" spellcheck="false" />
-      <button id="net-host" class="ui-button main ui-wide" type="button">Host a game</button>
-      <form id="net-join">
-        <label class="ui-label" for="net-code">Join a friend’s game</label>
-        <div class="ui-row">
-          <input id="net-code" class="ui-field ui-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" aria-describedby="net-code-hint" />
-          <button class="ui-button" type="submit">Join</button>
-        </div>
-        <p id="net-code-hint" class="ui-dim ui-small">Enter the 6-digit code your host gives you.</p>
-      </form>
-    </div>
-    <div id="net-in" hidden>
-      <p id="net-code-line" class="ui-row" hidden>Join code <strong id="net-code-show" class="ui-code"></strong>
-        <button id="net-copy" class="ui-button" type="button">Copy</button></p>
-      <h3 id="net-players-title" class="ui-sub">Players</h3>
-      <ul id="net-players" aria-labelledby="net-players-title"></ul>
-      <button id="net-leave" class="ui-button" type="button">Leave game</button>
-    </div>
-    <p id="net-status" role="status" aria-live="polite"></p>
-  </section>
 
   <script type="module" src="src/ui/loading.js"></script>
   <script type="module" src="src/main.js"></script>

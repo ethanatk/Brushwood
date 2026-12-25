@@ -14,8 +14,8 @@
 // close. Opening it lets go of the mouse and stops the player walking; closing gives the mouse back.
 // Only one menu is open at a time.
 //
-//   ui.dock({ el, key, … })   a side panel that leaves the game running
-//   ui.clear()                put away the side panels showing, or bring those back
+//   ui.dock({ el, key })      a side panel that leaves the game running
+//   ui.onEsc()                Esc, with no menu open; / lets go of the mouse, or takes it back
 //   ui.toast(text, { icon })  a line that comes and goes; ui.no() the same, for what can't be done
 //   ui.prompt.show({ … })     what a key would do to the thing you're looking at
 //   h, button, card, key, keys, meter, swatches, choice, check, range, SlotGrid   the parts
@@ -197,7 +197,8 @@ export class UI {
     this.onNo = () => {};                                 // the player was told no()
     this.open = null;                                     // the menu that is open
     this.keys = new Map();                                // key code → what opens with it (or the character, for one that moves about between keyboards)
-    this.sides = []; this.cleared = null;                 // what clear() puts away; and what it has, till they're back
+    this.onEsc = () => {};                                // Esc, with no menu open
+    this.letting = false;                                 // we are letting go of the mouse ourselves
     this.prompt = new Prompt();
     this.toasts = h('div', { class: 'ui-toasts', role: 'status', 'aria-live': 'polite' });
     this.lines = new Map();
@@ -205,11 +206,19 @@ export class UI {
     document.body.append(this.prompt.el, this.toasts);
     addEventListener('keydown', (e) => {
       if (typing(e) || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'Escape') { if (!this.open) { e.preventDefault(); this.onEsc(); } return; }      // (an open menu closes by itself)
       const it = this.keys.get(e.code) ?? this.keys.get(e.key);
       if (!it || (this.open && this.open !== it)) return;
       e.preventDefault();
       it.toggle();
     });
+    // while the game has the mouse, the browser keeps Esc to itself: all we see is that the mouse has been let go
+    document.addEventListener('pointerlockchange', () => {
+      if (document.pointerLockElement) return;
+      if (this.letting) { this.letting = false; return; }
+      setTimeout(() => { if (!this.open && !document.pointerLockElement && document.hasFocus()) this.onEsc(); }, 50);      // (not if it's another window that took it)
+    });
+    this.keys.set('/', { toggle: () => { if (document.pointerLockElement === canvas) { this.freeMouse(); this.toast('Press / or click to look around again.', { id: 'mouse' }); } else this.takeMouse(); } });
   }
 
   get busy() { return this.open !== null; }
@@ -221,10 +230,15 @@ export class UI {
         button('Close', () => menu.close(), { bare: true, shortcut: 'Esc' })), body);
     const menu = {
       el, body, refresh,
-      show: () => {
-        if (this.open) this.open.close();
-        this.hadMouse = document.pointerLockElement === this.canvas;
-        if (this.hadMouse) document.exitPointerLock();
+      from: null,                                         // the menu it was opened from, to go back to
+      /** back: a menu to go back to on closing. mouse: the game gets the mouse after, whoever has it now. */
+      show: ({ back = null, again = false, mouse = false } = {}) => {
+        if (!again) menu.from = back;
+        this.hadMouse = mouse || document.pointerLockElement === this.canvas || ((again || !!this.open) && this.hadMouse);
+        const was = this.open;
+        this.open = null;
+        was?.el.close();                                  // put aside, not closed: nothing goes back to the game
+        this.freeMouse();
         this.open = menu;
         this.prompt.hide();
         this.onPause(true);
@@ -232,15 +246,19 @@ export class UI {
         el.showModal();                                   // the browser keeps focus inside, and the page behind out of reach
         focus()?.focus();
       },
-      close: () => el.close(),
+      close: () => { el.close(); closed(); },
       toggle: () => { if (this.open === menu) menu.close(); else if (gate()) menu.show(); },
     };
-    el.addEventListener('close', () => {                  // however it was closed
+    const closed = () => {
       if (this.open !== menu) return;
       this.open = null;
+      const back = menu.from;
+      menu.from = null;
+      if (back) { back.show({ again: true }); return; }
       this.onPause(false);
       if (this.hadMouse) this.takeMouse();
-    });
+    };
+    el.addEventListener('close', () => { if (!el.open) closed(); });      // by Esc: the browser does that, and says so a frame later
     el.addEventListener('mousedown', (e) => {             // outside it
       if (e.target !== el) return;
       const r = el.getBoundingClientRect();
@@ -252,40 +270,25 @@ export class UI {
     return menu;
   }
 
-  /** A side panel. `uses`: it has things to click, so its key lets go of the mouse too. `stays`: clear() leaves it be. */
-  dock({ el, key: code, uses = false, stays = false, onToggle = () => {} }) {
-    const show = (on) => { el.hidden = !on; onToggle(on); };
-    const dock = {
-      el,
-      toggle: () => {
-        show(el.hidden);
-        if (uses && !el.hidden && document.pointerLockElement === this.canvas) document.exitPointerLock();
-      },
-    };
-    if (!stays) this.sides.push({ el, show });
+  /** A side panel, shown and hidden by its key. */
+  dock({ el, key: code }) {
+    const dock = { el, toggle: () => { el.hidden = !el.hidden; } };
     el.classList.add('ui-panel', 'ui-dock');
     if (code) this.keys.set(code, dock);
     return dock;
   }
 
-  /** Something else at the side for clear() to put away. wanted(): should it still come back? */
-  side({ el, wanted = () => true }) { this.sides.push({ el, show: (on) => { el.hidden = !(on && wanted()); } }); }
-
-  /** Put away whatever is showing at the sides, for a clear view; or bring back what was. The slots and the map stay, and so does
-   *  what comes and goes in play (prompts, lines in passing, friends' names). A panel's own key still shows it meanwhile.
-   *  Returns whether the view is now clear. */
-  clear() {
-    if (this.cleared) { for (const s of this.cleared) s.show(true); this.cleared = null; return false; }
-    const on = this.sides.filter((s) => !s.el.hidden);
-    for (const s of on) s.show(false);
-    if (on.length) this.cleared = on;
-    return on.length > 0;
-  }
+  /** Close whatever is open, and don't go back to what it was opened from. */
+  shut() { if (this.open) { this.open.from = null; this.open.close(); } }
 
   /** Give the mouse back to the game. The browser may refuse (just after Esc, say); then a click does it. */
   takeMouse() {
-    try { this.canvas.requestPointerLock()?.catch?.(() => {}); } catch { /* a click will do it */ }
+    const click = () => { if (!this.open) this.toast('Click to look around.', { id: 'mouse' }); };
+    try { this.canvas.requestPointerLock()?.catch?.(click); } catch { click(); }
   }
+
+  /** Let go of the mouse, if the game has it. */
+  freeMouse() { if (document.pointerLockElement === this.canvas) { this.letting = true; document.exitPointerLock(); } }
 
   /** Say in passing that something can't be done. */
   no(text, how) { this.toast(text, how); this.onNo(); }

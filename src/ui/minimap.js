@@ -154,7 +154,7 @@ export class Minimap {
     this.c = this.canvas.getContext('2d');
     const css = getComputedStyle(document.documentElement), ink = (n) => css.getPropertyValue(`--ui-${n}`).trim();
     this.ink = { ink: ink('ink'), paper: ink('paper'), dim: ink('paper-dim'), sun: ink('sun'), ground: ink('ground'), line: ink('line'), font: ink('display') };
-    ui.dock({ el: this.el, key: 'KeyM', stays: true });
+    ui.dock({ el: this.el, key: 'KeyM' });
     const zoom = (by) => ({ toggle: () => { if (!this.el.hidden) this.setZoom(this.zoom + by); } });
     for (const code of ['Equal', 'NumpadAdd']) ui.keys.set(code, zoom(-1));
     for (const code of ['Minus', 'NumpadSubtract']) ui.keys.set(code, zoom(1));

@@ -73,11 +73,12 @@ import { Save } from './game/save.js';
 import { Interact } from './game/interact.js';
 import { FireHands } from './game/fireHands.js';
 import { CookHands } from './game/cookHands.js';
-import { UI, button, h, keys } from './ui/ui.js';
+import { UI, button, h } from './ui/ui.js';
 import { packView } from './ui/packView.js';
 import { Minimap } from './ui/minimap.js';
 import { showLoad, endLoad } from './ui/loading.js';
 import { Options } from './ui/options.js';
+import { pauseMenu } from './ui/pauseMenu.js';
 import { Title } from './ui/title.js';
 import { hikerMenu } from './ui/hikerMenu.js';
 import { loadLook, saveLook } from './look.js';
@@ -290,7 +291,6 @@ const ui = new UI({ canvas, onPause: (on) => controls.pause(on) });
 const sound = new Engine({ on: opt.sound, volume: opt.volume });      // silent until the first click or key: browsers want it so
 
 // ---------------------------------------------------------------- options (src/ui/options.js): each made so here
-let gui;                          // the testing panel (buildPanel)
 options.apply = (k, v) => {
   if (k === 'painted') setLook(v ? 'Painted' : 'Current');
   else if (k === 'scale') { quality.scale = v; resize(); }
@@ -299,12 +299,10 @@ options.apply = (k, v) => {
   else if (k === 'fov') { camera.fov = v; camera.updateProjectionMatrix(); if (rideHands) rideHands.fov = v; taa.reset = true; }
   else if (k === 'sens') controls.sens = v;
   else if (k === 'invert') controls.invert = v;
-  else if (k === 'testing') { document.getElementById('hud').hidden = !v; if (gui) gui.domElement.hidden = !v; }
   else if (k === 'sound') sound.setOn(v);
   else if (k === 'volume') sound.setVolume(v);
 };
-document.getElementById('hud').hidden = !opt.testing;
-const optionsMenu = options.menu(ui);
+const optionsMenu = options.menu(ui, { startOver: () => over.show({ back: optionsMenu }), island: () => ({ off: !!away || !saves.on, says: away ? 'You’re on a friend’s island. Yours is saved as you left it.' : saves.on ? 'Your camp and pack are saved in this browser as you play.' : 'Not being saved: Brushwood is open in another tab.' }) });
 
 // what you carry, and what lies about to be picked up
 const pack = new Pack();
@@ -512,7 +510,7 @@ async function start() {
   views = findViewpoints(island, caves);
   await comeBack();
   buildPanel();
-  setUpNetPanel();
+  listenToNet();
   doings = new Doings({ engine: sound, scape: soundscape, island, ground: groundAt, weather, controls, avatars, net, ui, pack, loose, fires, cooking, cookView, felling, snags: snagView, tents: tentView, sleep, swimView, steps: STEPS, vehicles, rides: rideHands, atvView, boatView, bigfoot, bigfootView, ufo, ufoView, fishing, fishingView });
   sound.load().catch(() => {});             // off to the side, while the rest of the island comes in
   say('Raising the island…');
@@ -705,45 +703,13 @@ net.onWelcome = ({ seed, near }) => {
 };
 net.onEnded = (why) => title.ended(why);
 
-function setUpNetPanel() {
-  const $ = (id) => document.getElementById(id);
-  const nameIn = $('net-name'), codeIn = $('net-code');
-  ui.dock({ el: $('net'), key: 'KeyN', uses: true });
-  nameIn.value = params.get('name') || localStorage.getItem('camping.name') || 'Hiker';
-  const name = () => {
-    const n = nameIn.value.trim().slice(0, 16) || 'Hiker';
-    localStorage.setItem('camping.name', n);
-    return n;
-  };
-  const fail = (e) => net.say(`Couldn’t do that: ${e.message}.`);
-  $('net-host').addEventListener('click', () => net.host(name()).catch(fail));
-  $('net-join').addEventListener('submit', (e) => {
-    e.preventDefault();
-    net.join(codeIn.value, name()).catch(fail);
-  });
-  $('net-leave').addEventListener('click', () => net.leave());
-  $('net-copy').addEventListener('click', () => {
-    navigator.clipboard.writeText(net.code).then(() => net.say(`Copied ${net.code}.`), () => net.say(`The code is ${net.code}.`));
-  });
+/** What happens among friends (someone joined, or was lost touch with) is said in passing. Hosting and joining are on the title screen. */
+net.onSay = (text) => { if (started) ui.toast(text, { id: 'net', time: 5000 }); };
+function listenToNet() {
   net.onChange = () => {
-    const solo = net.role === 'solo';
-    $('net-solo').hidden = !solo;
-    $('net-in').hidden = solo;
-    $('net-code-line').hidden = net.role !== 'host';
-    $('net-code-show').textContent = net.code ?? '';
-    $('net-status').textContent = net.status;
-    const list = $('net-players');
-    list.replaceChildren(...[...net.players.values()].map((p) => {
-      const li = document.createElement('li');
-      const dot = document.createElement('span');
-      dot.className = 'dot'; dot.style.background = p.color;
-      const label = document.createElement('span');
-      label.textContent = `${p.name}${p.me ? ' (you)' : ''}${p.id === 'host' ? ' · host' : ''}`;
-      li.append(dot, label);
-      return li;
-    }));
     // the host sets the time and weather for everyone
     for (const c of worldControls) c.enable(net.role !== 'client');
+    if (ui.open === pause) pause.refresh();
     title.netChanged();
     dress();
   };
@@ -842,12 +808,13 @@ function bring(what, quiet = false) {
   if (!quiet) ui.toast(BRING[what].say, { time: 6000 });
 }
 
-// ---------------------------------------------------------------- the testing panel: only if Options asks for it
+// ---------------------------------------------------------------- the testing tools: a panel, and the frame rate and position. ; shows or hides them
+let gui, testing = false;
+ui.keys.set(';', { toggle: () => { testing = !testing; document.getElementById('hud').hidden = !testing; if (gui) gui.domElement.hidden = !testing; } });
 const worldControls = [];
 function buildPanel() {
   gui = new GUI({ title: 'Look test' });
-  gui.domElement.hidden = !opt.testing;
-  ui.side({ el: gui.domElement, wanted: () => opt.testing });
+  gui.domElement.hidden = !testing;
   const t = gui.addFolder('Time');
   const told = () => net.worldChanged();
   worldControls.push(
@@ -889,35 +856,7 @@ function buildPanel() {
   q.add(flora.settings, 'impostorFar', 600, 4000, 100).name('Tree distance (m)').onChange(() => { flora.dirty = true; });
   q.close();
 }
-const help = document.getElementById('help');
-const keeping = h('p', { class: 'ui-dim ui-small' }), startOver = button('Start over…', () => over.show());
 const overHost = h('p', { class: 'ui-dim' }, 'Your game will end for everyone in it.');
-help.append(keys([[['E'], 'Pick up, or chop'], [['B'], 'Build a fire'], [['T'], 'Tent'], [['V'], 'Vehicles'], [['C'], 'Fishing rod'], [['F'], 'Flashlight'], [['I'], 'Pack'], [['L'], 'Logbook'], [['M'], 'Map and compass'], [['N'], 'Play together'], [['Y'], 'Your hiker'], [['O'], 'Options'], [['K'], 'All controls'], [['H'], 'Hide this'], [[';'], 'Clear the screen']]));
-ui.menu({
-  id: 'controls', title: 'Controls', key: 'KeyK',
-  build: (body) => {
-    body.classList.add('ui-columns');
-    const part = (title, rows) => body.append(h('section', {}, h('h3', { class: 'ui-sub' }, title), keys(rows)));
-    part('Getting about', [[['W', 'A', 'S', 'D'], 'Move'], [['Shift'], 'Walk'], [['Caps'], 'Swap run and walk'], [['R'], 'Keep running'], [['Space'], 'Jump'], [['\\'], 'Walk or fly'], [['Space', 'C'], 'Fly up or down'], [['Shift'], 'Fly faster'], [['F'], 'Flashlight on or off']]);
-    part('On rock', [[['W'], 'Climb a face too steep to walk up'], [['S'], 'Climb down; walk backward off the top to start down'], [['A', 'D'], 'Climb across'], [['Space'], 'Let go']]);
-    part('In the water', [[['W'], 'Swim; you float once it’s deep enough'], [['Shift'], 'An easy breaststroke'], [['R'], 'Keep swimming']]);
-    part('Gathering', [[['E'], 'Pick up; hold to keep going'], [['Q'], 'Drop one'], [['Shift', 'Q'], 'Drop the whole stack'], [['1–8'], 'Choose a slot'], [['Wheel'], 'Next slot'], [['I'], 'Open your pack']]);
-    part('Dead trees', [[['E'], 'Chop; hold to keep going']]);
-    part('Fishing', [[['C'], 'Take out the rod; again to put it away'], [['Mouse'], 'Hold to swing back, let go to cast'], [['Click'], 'Strike as the float goes under, or, in the sea, as the rod is pulled down'], [['Mouse'], 'Hold to reel; ease off when a fish runs'], [['A', 'D'], 'Lean the rod against it'], [['E'], 'Keep your catch'], [['Q'], 'Let it go'], [['L'], 'Your logbook']]);
-    part('Campfires', [[['B'], 'Choose a spot; again to stop'], [['E'], 'Build it there'], [['E'], 'At a fire: put wood on'], [['E'], 'With a fish chosen: put it over the fire'], [['E'], 'At a cooked fish: help yourself']]);
-    part('Your tent', [[['T'], 'Choose a spot; again to stop'], [['E'], 'Lay it out, then do each job; hold to hammer'], [['E'], 'At the door: crawl in or out'], [['E'], 'Inside, at your bedroll: turn in. Once everyone has, you all sleep for six hours'], [['T'], 'Once it’s laid out: color, door, pack up']]);
-    part('Vehicles', [[['V'], 'Choose the ATV or the boat'], [['E'], 'Put it where you’re looking'], [['Wheel'], 'Turn it'], [['V'], 'Again, to stop choosing']]);
-    part('The ATV', [[['E'], 'Get on, or off once stopped'], [['W', 'S'], 'Go, slow down, back up'], [['A', 'D'], 'Steer'], [['Space'], 'Hand brake, to skid'], [['R'], 'Keep going']]);
-    part('The boat', [[['E'], 'Climb in, or out once it’s slow'], [['W', 'S'], 'Ahead, slow down, astern'], [['A', 'D'], 'Steer'], [['R'], 'Keep going'], [['Space'], 'On a bench: take the helm, if it’s empty or its driver is fishing'], [['C'], 'Fish, from any seat; at the helm, W goes back to driving']]);
-    part('The map', [[['M'], 'Show or hide it'], [['+', '−'], 'Closer, or more of the island']]);
-    part('The game', [[['N'], 'Play together'], [['Y'], 'Your hiker'], [['O'], 'Options'], [['P'], 'Painted look'], [['H'], 'Hide the keys'], [[';'], 'Clear the screen, all but the map and your items; again to bring it back'], [['K'], 'This list'], [['Esc'], 'Let go of the mouse']]);
-    body.append(h('section', { class: 'ui-stack' }, h('h3', { class: 'ui-sub' }, 'Your island'), keeping, startOver, button('Main menu', () => (net.role === 'solo' ? toTitle() : leave.show()))));
-  },
-  refresh: () => {
-    keeping.textContent = away ? 'You’re on a friend’s island. Yours is saved as you left it.' : saves.on ? 'Your camp and pack are saved in this browser as you play.' : 'Not being saved: Brushwood is open in another tab.';
-    startOver.disabled = !!away || !saves.on;
-  },
-});
 const over = ui.menu({
   id: 'over', title: 'Start over?',
   build: (body) => body.append(h('div', { class: 'ui-stack over' },
@@ -939,9 +878,8 @@ const leave = ui.menu({
     h('div', { class: 'ui-row' }, button('Stay', () => leave.close(), { main: true }), button('Main menu', toTitle)))),
   refresh: () => { leaveSays.textContent = net.role === 'host' ? 'Your game will end for everyone in it. Your camp is saved.' : 'You’ll leave your friend’s game and go back to your own island.'; },
 });
-ui.dock({ el: help, key: 'KeyH', onToggle: (on) => { if (gui) gui.domElement.hidden = !(on && opt.testing); } });
-ui.side({ el: document.getElementById('hud'), wanted: () => opt.testing });
-ui.keys.set(';', { toggle: () => { if (ui.clear()) ui.toast('Press ; to bring everything back.', { id: 'clear' }); } });
+const pause = pauseMenu(ui, { net, options: optionsMenu, toTitle: () => (net.role === 'solo' ? toTitle() : leave.show({ back: pause })) });
+ui.onEsc = () => { if (started && !sleep.asleep) pause.show({ mouse: true }); };
 
 // ---------------------------------------------------------------- the loop
 let eyes = null;                  // shutting them to sleep, and opening them again (ui/sleepView.js)
@@ -1089,6 +1027,7 @@ const title = new Title({
     theme.leave();
     news.splice(0).forEach(tell);
     ui.takeMouse();
+    if (net.role === 'host') ui.toast(`Friends join with code ${net.code}. Esc shows it again.`, { id: 'net', time: 9000 });
   },
 });
 quietBehind(true);

@@ -141,8 +141,6 @@ export class Title {
     const n = v.trim().slice(0, 16) || 'Hiker';
     try { localStorage.setItem(NAME, n); } catch { /* fine */ }
     this.hostName.value = this.joinName.value = n;
-    const inGame = document.getElementById('net-name');     // the Play together panel's own field
-    if (inGame) inGame.value = n;
     return n;
   }
 

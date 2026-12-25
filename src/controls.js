@@ -1,5 +1,5 @@
 // Walking, jumping (game/jump.js), swimming (game/swim.js), climbing (game/climb.js) and flying. Click the view to take
-// the mouse; Esc gives it back.
+// the mouse; / gives it back (ui/ui.js).
 import * as THREE from 'three';
 import { Jump, STEEP } from './game/jump.js';
 import { ACROSS, DOWN, HOLD, LET_GO, SEE, UP, across, hang, rock, tall } from './game/climb.js';
