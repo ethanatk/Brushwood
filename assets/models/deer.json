@@ -1,0 +1,46 @@
+{
+ "sizes": {
+  "doe": 1.0,
+  "buck": 1.13,
+  "young": 0.8
+ },
+ "youngHead": 1.12,
+ "clips": {
+  "lie": {
+   "seconds": 2.6,
+   "speed": 0
+  },
+  "stand": {
+   "seconds": 10.0,
+   "speed": 0
+  },
+  "graze": {
+   "seconds": 12.0,
+   "speed": 0
+  },
+  "stamp": {
+   "seconds": 3.0,
+   "speed": 0
+  },
+  "rest": {
+   "seconds": 10.0,
+   "speed": 0
+  },
+  "walk": {
+   "seconds": 0.9667,
+   "speed": 1.043
+  },
+  "trot": {
+   "seconds": 0.5667,
+   "speed": 2.965
+  },
+  "bound": {
+   "seconds": 0.7333,
+   "speed": 4.977
+  },
+  "gallop": {
+   "seconds": 0.4167,
+   "speed": 10.282
+  }
+ }
+}

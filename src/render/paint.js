@@ -30,6 +30,7 @@ const FIRE_INKS = ['#8e1f10', '#d9481c', '#f5862a', '#ffc04a', '#fff0bd'];   // 
 const EMBER_INKS = ['#20130f', '#472313', '#7c3d1b', '#b5642c', '#dd9a52', '#f4cf93', '#a3200e', '#ee4a16'];   // and what they light, as far as the light goes
 const TORCH_INKS = ['#141a1a', '#26321f', '#465628', '#74803c', '#a9a45c', '#ddcb92', '#f8ecc8', '#4a3524', '#80603e', '#b8946a', '#8a8674', '#c4bda6'];     // what a flashlight shows at night: the land's own greens and earths, warm
 const CAVE_INKS = ['#0a0c11', '#14161c', '#221f22', '#352e2b', '#4d4238', '#6a5844', '#8a7354', '#ab9270', '#cfb992', '#eee2c6', '#1b2931', '#30444f', '#567079', '#8c5a30', '#bb8344', '#a8402c'];     // in a cave, by whatever light is brought there: stone and umber, slate for its water
+const COAT_INKS = ['#17130f', '#2a211a', '#40342a', '#5a4a3b', '#77634f', '#937d64', '#b09a7e', '#cdbba0', '#ebe2d0', '#4b4742', '#7d766c'];     // animals' coats: the day's inks have no dark brown, and turned a pale one salmon, a dark one moss green, and the shade on either navy
 /** '#rrggbb' → [r, g, b], sRGB 0..1 as written (THREE.Color would turn it linear). */
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
 // Inks and haze for four lights. Haze: [colour, how much] at the mid, far and horizon distances.
@@ -72,10 +73,11 @@ const mix3 = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 const smooth = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
 
 export class PaintPass extends Pass {
-  /** depth: () => the scene's depth texture (log depth). fire: () => the flames on their own (firePass.js), or null. */
-  constructor(camera, depth, fire = () => null) {
+  /** depth: () => the scene's depth texture (log depth). fire: () => the flames on their own (firePass.js), or null.
+   *  motion: () => the scene's motion image, whose spare channel marks animals (motion.js). */
+  constructor(camera, depth, fire = () => null, motion = () => null) {
     super();
-    this.camera = camera; this.depth = depth; this.fire = fire;
+    this.camera = camera; this.depth = depth; this.fire = fire; this.motion = motion;
     this.settings = { brush: 1.15, haze: 0.9, tones: 0.15, inks: 1.25, lines: 0.15, paper: 0.95 };
     this.fireGain = 1;                  // how much to turn the flames' own light up by, to see them as shown
     this.under = 0;                     // how used the eyes are to the dark of a cave, 0..1
@@ -89,6 +91,7 @@ export class PaintPass extends Pass {
         uGain: { value: new THREE.Vector2(1, 1) },
         tFire: { value: null }, uFireOn: { value: 0 }, uDark: { value: 0 }, uFireInk: { value: FIRE_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) },
         uEmberInk: { value: EMBER_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uFireCount: fireUniforms.uFireCount, uFireAt: fireUniforms.uFireAt, uLens: { value: new THREE.Vector2(1, 1) },
+        uCoatInk: { value: COAT_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uCoat: { value: 0 }, tMotion: { value: null },
         uTorchInk: { value: TORCH_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uTorch: { value: 0 }, uCaveInk: { value: CAVE_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uCamWorld: { value: new THREE.Matrix4() }, ...caveUniforms, uLampCount: fireUniforms.uLampCount, uLampAt: fireUniforms.uLampAt, uLampDir: fireUniforms.uLampDir,
       },
       vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
@@ -102,6 +105,7 @@ export class PaintPass extends Pass {
         uniform sampler2D tFire; uniform float uFireOn, uDark; uniform vec3 uFireInk[5];
         uniform vec3 uEmberInk[8]; uniform int uFireCount; uniform vec4 uFireAt[${LIT}]; uniform vec2 uLens;   // lens: half the view's width and height, 1 m off
         uniform vec3 uTorchInk[${TORCH_INKS.length}]; uniform float uTorch; uniform int uLampCount; uniform vec4 uLampAt[${LAMPS}], uLampDir[${LAMPS}];
+        uniform vec3 uCoatInk[${COAT_INKS.length}]; uniform float uCoat; uniform sampler2D tMotion;
         varying vec2 vUv;
 
         float viewZ(vec2 uv) { float d = texture2D(tDepth, uv).x; return d >= 1.0 ? 1e6 : exp2(d * uLogFar) - 1.0; }
@@ -252,6 +256,15 @@ export class PaintPass extends Pass {
               for (int k = 0; k < ${CAVE_INKS.length}; k++) { float w = exp((cd - cn[k]) / 0.005); cb += uCaveInk[k] * w; cw += w; }
               best = mix(best, cb / cw, caved);
             }
+            float coat = 0.0;
+            if (uCoat > 0.0) { vec4 mark = texture2D(tMotion, vUv); coat = clamp(mark.a - mark.b, 0.0, 1.0) * uCoat * (1.0 - max(ember, torch)) * (1.0 - caved); }
+            if (coat > 0.0) {
+              vec3 hb = vec3(0.0); float hw = 0.0, hd = 1e9, hn[${COAT_INKS.length}];
+              for (int k = 0; k < ${COAT_INKS.length}; k++) { vec3 d = uCoatInk[k] - lab; hn[k] = d.x * d.x * 0.8 + dot(d.yz, d.yz) * 2.0; hd = min(hd, hn[k]); }
+              for (int k = 0; k < ${COAT_INKS.length}; k++) { float w = exp((hd - hn[k]) / 0.003); hb += uCoatInk[k] * w; hw += w; }
+              float fog = smoothstep(-0.004, -0.03, lab.z) * smoothstep(0.30, 0.46, lab.x);      // pale and blue: it's the fog's color it has, and keeps
+              best = mix(best, mix(hb / hw, lab, fog), coat);
+            }
             float k = uInkMix * (sky ? 0.35 : 0.6 * (1.0 - 0.75 * hz.w));   // eased off in the haze, or it breaks into stripes
             k *= 1.0 - 0.75 * turn;
             lab.yz = mix(lab.yz, best.yz, k);
@@ -326,6 +339,9 @@ export class PaintPass extends Pass {
     u.uHaze.value = s.haze * lighting.layers * (1 - 0.6 * atmos.uCloudCover.value ** 3) * (1 - 0.5 * day);
     const fire = this.fire();
     u.uDark.value = Math.min(1, 0.1 + this.under + atmos.uNight.value + 0.5 * (1 - Math.min(Math.max(atmos.uSunDir.value.y * 4, 0), 1)));   // by day the sun drowns a fire's light
+    // a coat's own inks give way to the evening's as the sun goes
+    const up = atmos.uSunDir.value.y, marks = this.motion();
+    u.tMotion.value = marks; u.uCoat.value = marks ? smooth(-0.14, 0.02, up) * (0.55 + 0.45 * smooth(0.02, 0.25, up)) : 0;
     u.uTorch.value = this.fireGain * u.uDark.value;
     u.uCamWorld.value.copy(this.camera.matrixWorld);
     u.uLens.value.set(this.camera.aspect, 1).multiplyScalar(Math.tan((this.camera.fov * Math.PI) / 360));

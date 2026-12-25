@@ -529,6 +529,18 @@ function chew(r) {
   return [fade(o, 0.08)];
 }
 
+// ---------------------------------------------------------------- animals
+/** A deer's alarm: breath blown hard through the nose. It bursts out, and what follows is rougher and duller, with a little whistle in it. */
+function snort(r) {
+  const T = between(r, 0.09, 0.14), n = len(0.75), shape = (i) => { const t = i / RATE; return smooth(0, 0.012, t) * (Math.exp(-t / 0.03) * 0.8 + Math.exp(-t / T)) * smooth(0.7, 0.4, t); };
+  const flap = between(r, 46, 62), f = between(r, 1500, 1900), o = mul(sweep(white(n, r), 'bp', (i) => f * (0.62 + 0.75 * Math.exp(-(i / RATE) / 0.12)), 0.9), (i) => shape(i) * (0.8 + 0.2 * Math.sin((TAU * flap * i) / RATE)));
+  add(o, mul(filt(filt(white(n, r), 'hp', 2600), 'lp', 7500), shape), 0.28);
+  add(o, mul(filt(pink(n, r), 'lp', 420), shape), 0.5);
+  let ph = 0;
+  for (let i = 0; i < n; i++) { ph += (TAU * f * (1.25 - 0.35 * smooth(0, 0.3, i / RATE))) / RATE; o[i] += 0.05 * shape(i) * Math.sin(ph); }
+  return [fade(o, 0.1)];
+}
+
 // ---------------------------------------------------------------- the thing in the sky
 /** A low hum that is never quite one note, with something higher wavering in it. Every pitch comes round whole. */
 function hum(secs, r) {
@@ -643,6 +655,8 @@ export const SOUNDS = {
   spit: H('LAT-04', 'Fat spitting in the fire', 5, spit, 0.7),
   bite: H('LAT-04', 'A bite', 4, bite, 0.7),
   chew: H('LAT-04', 'Chewing', 5, chew, 0.6),
+
+  snort: H('AMB-15', 'A deer’s alarm', 4, snort, 0.8),
 
   hum: L('UFO-01', 'The saucer', (r) => hum(16, r)),
   beam: L('UFO-02', 'Its beam', (r) => beam(8, r)),

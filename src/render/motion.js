@@ -6,6 +6,7 @@
 // and the TAA pass works out where it was from the depth buffer and the camera's movement.
 //
 //   rg  the movement in screen units (0..1 across the screen), this frame minus last frame
+//   a   an animal's coat adds 1 here, so that a - b is how much of the pixel is coat (paint.js has inks for it)
 //   b   1 where a swaying plant wrote it. After multisampling this is the share of the pixel the plant
 //       covers, and rg is scaled by the same share, so rg / b is the plant's own movement.
 //
@@ -50,8 +51,8 @@ export const MOTION_WRITE = 'pc_motion = vec4((vMotionNow.xy / vMotionNow.w - vM
 /** For a mesh that goes about by itself (an ATV, a creature): have its material tell how the whole of it moved since the
  *  last frame, from mesh.userData.was, its matrixWorld then. Otherwise it is taken for part of the land, and smears when it
  *  keeps pace with your eyes. One material to a mesh. The matrices are worked out here rather than in the shader, which is
- *  too coarse so near the eye and so far from the island's middle. */
-export function carried(material, mesh) {
+ *  too coarse so near the eye and so far from the island's middle. coat: is it an animal's, to be drawn in the inks for those? */
+export function carried(material, mesh, { coat = false } = {}) {
   const now = { value: new THREE.Matrix4() }, was = { value: new THREE.Matrix4() };
   material.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { uMvpNow: now, uMvpWas: was });
@@ -60,9 +61,9 @@ export function carried(material, mesh) {
       .replace('#include <fog_vertex>', '#include <fog_vertex>\nvMotionNow = uMvpNow * vec4(transformed, 1.0); vMotionPrev = uMvpWas * vec4(transformed, 1.0);');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\n${MOTION_FRAGMENT_PARS}`)
-      .replace('#include <dithering_fragment>', `#include <dithering_fragment>\n${MOTION_WRITE}`);
+      .replace('#include <dithering_fragment>', `#include <dithering_fragment>\n${MOTION_WRITE}${coat ? ' pc_motion.a += 1.0;' : ''}`);
   };
-  material.customProgramCacheKey = () => 'carried';
+  material.customProgramCacheKey = () => (coat ? 'coat' : 'carried');
   mesh.onBeforeRender = () => {
     now.value.multiplyMatrices(motion.uViewProjNow.value, mesh.matrixWorld);
     was.value.multiplyMatrices(motion.uViewProjPrev.value, mesh.userData.was ?? mesh.matrixWorld);

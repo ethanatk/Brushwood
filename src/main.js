@@ -38,6 +38,8 @@ import { TentView } from './render/tentView.js';
 import { AtvView } from './render/atvView.js';
 import { BoatView } from './render/boatView.js';
 import { BigfootView } from './render/bigfootView.js';
+import { DeerView } from './render/deerView.js';
+import { EyeShine } from './render/eyeShine.js';
 import { UfoView } from './render/ufoView.js';
 import { UfoPass } from './render/ufoPass.js';
 import { CampfireView } from './render/campfireView.js';
@@ -58,6 +60,7 @@ import { sleepView } from './ui/sleepView.js';
 import { Vehicles } from './game/vehicles.js';
 import { Rides } from './game/rides.js';
 import { Bigfoot } from './game/bigfoot.js';
+import { Deer } from './game/deer.js';
 import { Ufo } from './game/ufo.js';
 import { sea } from './game/drive.js';
 import { LAND, ashore, nearest, said, standing } from './game/ashore.js';
@@ -138,9 +141,11 @@ bloom.enabled = quality.bloom;
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 // the painted look (paint.js), the one the game starts in; Options, P, or ?look=current (once) for the plain one
-const paint = new PaintPass(camera, () => scenePass.depth, () => (firePass.any ? firePass.target.texture : null));
+const paint = new PaintPass(camera, () => scenePass.depth, () => (firePass.any ? firePass.target.texture : null), () => scenePass.motion);
 paint.enabled = params.has('look') ? params.get('look') !== 'current' : opt.painted;
 composer.addPass(paint);
+const eyeShine = new EyeShine(camera, () => scenePass.depth, () => (taa.jittered ? taa.cleanProj : camera.projectionMatrix));
+composer.addPass(eyeShine);
 const look = { name: paint.enabled ? 'Painted' : 'Current' };
 // the light: natural or painterly (atmosphere.js, "Painterly light"); ?light=natural for the old light
 if (params.has('drama')) lighting.drama = Number(params.get('drama'));
@@ -351,11 +356,18 @@ const ufo = new Ufo({
     return { dark: h < NIGHT.length && w.cloud < 0.6 && w.fog < 0.05, left: (NIGHT.length - h) * hour, long: NIGHT.length * hour };
   },
 });
+const deer = new Deer({
+  island, net: lineFor('deer'), hour: () => state.hour,
+  people: () => bigfoot.people().map((p) => ({ ...p, light: p.id === 'host' ? flashlights?.aim() ?? null : lastOf(p.id)?.light ?? null })),
+  blocks: () => [...outFires().map((f) => ({ x: f.x, z: f.z, r: 1.6 })), ...tents.spots().map((t) => ({ ...t, r: 1.5 })), ...[...vehicles.all.values()].map((v) => ({ x: v.x, z: v.z, r: 1.7 }))],
+  others: () => (bigfoot.at ? [bigfoot.at] : []),
+  rough: () => weather.now.rain > 0.6, dark: () => (state.hour - NIGHT.start + 24) % 24 < NIGHT.length,
+});
 const sleep = new Sleep({
   net: lineFor('sleep'), me: () => net.myId ?? 'host', here: () => (net.role === 'solo' ? ['host'] : [...net.players.keys()]),
   bed: (id) => [...tents.all.values()].some((t) => t.owner === id && isUp(t)), pass: (hours) => letPass(hours),
 });
-const parts = { ground: loose, fires, cooking, trees: felling, tents, sleep, vehicles, bigfoot, ufo };     // everything the host decides about: answer, apply, snapshot, restore, save, load
+const parts = { ground: loose, fires, cooking, trees: felling, tents, sleep, vehicles, bigfoot, deer, ufo };     // everything the host decides about: answer, apply, snapshot, restore, save, load
 const looseView = new LooseView(scene, pool, loose);
 const fireView = new CampfireView(scene, fires, island);
 const tentView = new TentView(scene, tents, island, shadowed);
@@ -378,6 +390,10 @@ const compile = (root) => { const was = renderer.getRenderTarget(); renderer.set
 const bigfootView = new BigfootView(scene, bigfoot, island, shadowed, {
   boulders: () => flora?.rocks,
   compile,
+});
+const deerView = new DeerView(scene, (x, z) => ground.height(x, z), shadowed, {
+  compile, lamps: () => [...atvView.lamps, ...(flashlights?.lamps ?? [])],
+  people: () => [...(controls.mode === 'fly' ? [] : [camera.position]), ...[...(avatars?.figures.values() ?? [])].map((f) => f.root.position)],
 });
 const ufoView = new UfoView(scene, ufo, shadowed, compile);
 const ufoPass = new UfoPass(camera, ufo, ufoView, () => scenePass.depth, () => (taa.jittered ? taa.cleanProj : camera.projectionMatrix));
@@ -429,7 +445,7 @@ async function start() {
   await snagView.load();
   snagView.materials.forEach(shadowed);
   const topple = felling.onFelled;
-  felling.onFelled = (t, e) => { topple(t, e); if (net.role !== 'client') bigfoot.felled(t); };
+  felling.onFelled = (t, e) => { topple(t, e); if (net.role !== 'client') { bigfoot.felled(t); deer.startle(t.x, t.z, 160); } };
   shadowed(flora.tallMaterial);
 
   say('Loading the hikers made in Blender…');
@@ -445,7 +461,7 @@ async function start() {
   axe.give(tool);
   flashlights = new Flashlights({ camera, avatars, shadowed, ui, dark: () => atmos.uNight.value > 0.5 || caveView?.dark > 0.6, buried: () => started && caveView?.dark > 0.9 && !(fireView.lit[0]?.cave && fireView.lit[0].d < 25) });
   await flashlights.load();
-  snagView.onStroke = (t, e) => { if (net.players.get(e.by) && !net.players.get(e.by).me) avatars.chop(e.by); };
+  snagView.onStroke = (t, e) => { if (net.role !== 'client') deer.startle(t.x, t.z, 45); if (net.players.get(e.by) && !net.players.get(e.by).me) avatars.chop(e.by); };
 
   await looseView.load();
   shadowed(looseView.material);
@@ -472,7 +488,7 @@ async function start() {
   fishingView.onCatch = (p, kind, kg) => ui.toast(`${p.name} caught ${FISH[kind].a}: ${sizeWords(kind, kg)}.`, { time: 5000 });
   dress();
   avatars.riding = (id) => { const s = vehicles.seatOf(id); return !s ? null : s.v.kind === 'atv' ? 'atv' : s.seat ? 'bench' : 'helm'; };
-  fireShadows = new FireShadows(renderer, fireView.stones, flora, () => [...[...avatars.figures.values()].map((f) => f.root), ...tentView.casters(), ...atvView.casters(), ...boatView.casters(), ...bigfootView.casters(), ...cookView.casters()], snagView);
+  fireShadows = new FireShadows(renderer, fireView.stones, flora, () => [...[...avatars.figures.values()].map((f) => f.root), ...tentView.casters(), ...atvView.casters(), ...boatView.casters(), ...bigfootView.casters(), ...deerView.casters(), ...cookView.casters()], snagView);
   // plants and loose wood make way for a fire, and for a tent
   let pitched = [];
   const bare = () => looseView.clear([...fires.all.values(), ...pitched]);
@@ -511,7 +527,8 @@ async function start() {
   await comeBack();
   buildPanel();
   listenToNet();
-  doings = new Doings({ engine: sound, scape: soundscape, island, ground: groundAt, weather, controls, avatars, net, ui, pack, loose, fires, cooking, cookView, felling, snags: snagView, tents: tentView, sleep, swimView, steps: STEPS, vehicles, rides: rideHands, atvView, boatView, bigfoot, bigfootView, ufo, ufoView, fishing, fishingView });
+  doings = new Doings({ engine: sound, scape: soundscape, island, ground: groundAt, weather, controls, avatars, net, ui, pack, loose, fires, cooking, cookView, felling, snags: snagView, tents: tentView, sleep, swimView, steps: STEPS, vehicles, rides: rideHands, atvView, boatView, bigfoot, bigfootView, deer, deerView, ufo, ufoView, fishing, fishingView });
+  deerView.load().catch((e) => console.error('deer:', e));
   sound.load().catch(() => {});             // off to the side, while the rest of the island comes in
   say('Raising the island…');
   requestAnimationFrame(loop);
@@ -612,7 +629,7 @@ const minimap = new Minimap({ ui, pool, me: () => ({ x: camera.position.x, z: ca
 // ---------------------------------------------------------------- playing together
 let avatars;
 const net = new Net({
-  seed: SEED, key: playerKey, bigfoot,
+  seed: SEED, key: playerKey, bigfoot, deer,
   self: () => { const p = controls.base; return { ...(rideHands?.self() ?? { x: p.x, y: p.y, z: p.z, yaw: controls.yaw, mode: controls.held ? (tentHands?.lying ? 'bed' : 'tent') : onFoot() }), light: flashlights?.aim() ?? null, rod: fishing?.tell() ?? null }; },      // where your feet are
   world: worldNow,
   setWorld: (w) => { if (!away) { if (started) saves.write(); away = { world: worldNow(), me: whereYouAre() }; } setWorld(w); },      // the first of these is on the way in: your own island is put by
@@ -682,6 +699,7 @@ function letPass(hours) {
   turnClock(hours);
   for (const p of [loose, fires, cooking, felling]) p.update(s, state.dayMinutes, net.role !== 'client');
   if (cook) cook.fed = Math.max(cook.fed - s, 0);
+  deer.passed();
 }
 
 /** Joined: build the host's island if it isn't this one, then stand a few steps from the host. */
@@ -770,6 +788,23 @@ function callBigfoot(kind) {
   }, 250);
 }
 
+/** From the panel: where the nearest deer are, or to a place from which they can be seen. */
+function findDeer(go) {
+  const c = camera.position, live = deer.where(net.role === 'client', net.renderTime()).map((d) => ({ at: d, d: Math.hypot(d.x - c.x, d.z - c.z) })), to = [...live, ...deer.homesNear(c.x, c.z, 2500)].sort((a, b) => a.d - b.d)[0];
+  if (!to) { ui.toast('There are no deer within 2.5 km of here.'); return; }
+  if (!go) { ui.toast(`The nearest deer: about ${Math.round(to.d / 10) * 10} m to the ${wayTo(to.at)}${deer.feeding(to.home ?? { shift: 0 }) ? '' : ', probably lying up in the trees'}.`, { time: 6000 }); return; }
+  let best = null;
+  for (let k = 0; k < 40; k++) {                    // dry, about as high as they are, and nothing in between
+    const a = k * 2.399, r = 48 + (k % 5) * 4, x = to.at.x + Math.cos(a) * r, z = to.at.z + Math.sin(a) * r, s = island.sample(x, z), y = s.h;
+    if (y < 1.5 || s.water.depth > -0.3) continue;
+    const score = -s.forest * 2 - (deer.hidden({ x, y: y + 1.7, z }, to.at.x, to.at.z) ? 5 : 0) - Math.abs(y - island.height(to.at.x, to.at.z)) / 15;
+    if (!best || score > best.score) best = { score, x, y, z };
+  }
+  if (!best) { ui.toast('There’s nowhere dry to stand near them.'); return; }
+  controls.place(new THREE.Vector3(best.x, best.y + 1.7, best.z), new THREE.Vector3(to.at.x, island.height(to.at.x, to.at.z) + 0.8, to.at.z), 'walk');
+  ui.toast('Deer ahead. Hold Shift to walk, and stop when they look up.', { time: 6000 });
+}
+
 /** From the panel: the light in the sky, or the saucer coming for Bigfoot, now. In play they come when they like, and nothing is said. */
 function callUfo(kind) {
   if (net.role === 'client') { ui.toast('Only the host can call the UFO.'); return; }
@@ -841,6 +876,9 @@ function buildPanel() {
   v.add({ toggle: () => controls.setMode(controls.mode === 'walk' ? 'fly' : 'walk') }, 'toggle').name('Walk / fly (\\)');
   const b = gui.addFolder('Bigfoot (to try him out)');
   for (const [name, kind] of [['Watch me', 'watch'], ['Walk by, far off', 'roam'], ['Knock on a tree', 'knock'], ['Throw rocks', 'rocks']]) b.add({ go: () => callBigfoot(kind) }, 'go').name(name);
+  const d = gui.addFolder('Deer (to find them)');
+  d.add({ go: () => findDeer(false) }, 'go').name('Where are the nearest?');
+  d.add({ go: () => findDeer(true) }, 'go').name('Take me near them');
   const s = gui.addFolder('UFO (to try it out)');
   for (const [name, kind] of [['A light in the sky', 'pass'], ['Come for Bigfoot', 'take']]) s.add({ go: () => callUfo(kind) }, 'go').name(name);
   const q = gui.addFolder('Quality');
@@ -939,11 +977,13 @@ function frame(dt) {
   if (rideHands) rideHands.update(dt);
   camera.updateMatrixWorld();
   avatars.update(net.players, net.renderTime(), dt);
-  if (started && net.role !== 'client') bigfoot.step(dt);
+  if (started && net.role !== 'client') { bigfoot.step(dt); deer.step(dt); }
   if (started) ufo.step(dt, net.role !== 'client');
   swimView.update(dt, time, net.players);
   const him = bigfoot.where(net.role === 'client', net.renderTime());
   bigfootView.update(camera, dt, him);
+  deerView.update(camera, dt, deer.where(net.role === 'client', net.renderTime()));
+  eyeShine.update(deerView.sparks);
   weather.bigfoot = him ? Math.hypot(him.x - camera.position.x, him.z - camera.position.z) : Infinity;   // fog near him is not like other fog
 
   const changing = weather.update(dt, camera, time, weatherClock());
@@ -1069,4 +1109,4 @@ function bench(n = 40) {
 function play(s) { for (let i = 0; i < s * 30; i++) { tick(1 / 30); frame(1 / 30); } }
 
 // for checking from the console
-Object.assign(window, { app: { bench, play, pace, shadowTurns, csm, lighting, renderer, scene, camera, composer, atmosPass, taa, controls, state, weather, rainfall, island, ground, caving, get caves() { return caves; }, get caveView() { return caveView; }, net, ui, saves, minimap, pack, loose, fires, cooking, get cook() { return cook; }, get cookView() { return cookView; }, felling, tents, sleep, tentView, get tentHands() { return tentHands; }, vehicles, atvView, boatView, bigfoot, bigfootView, ufo, ufoView, ufoPass, get rideHands() { return rideHands; }, Net, looseView, get snagView() { return snagView; }, get axe() { return axe; }, get swimView() { return swimView; }, get fishing() { return fishing; }, get fishingView() { return fishingView; }, get flashlights() { return flashlights; }, fireView, firePass, get fireShadows() { return fireShadows; }, get hands() { return hands; }, get avatars() { return avatars; }, get terrain() { return terrain; }, get flora() { return flora; }, get waterfalls() { return waterfalls; }, paint, sound, theme, soundscape, get doings() { return doings; }, setLook, goTo, bring, weatherClock, HALF } });
+Object.assign(window, { app: { bench, play, pace, shadowTurns, csm, lighting, renderer, scene, camera, composer, atmosPass, taa, controls, state, weather, rainfall, island, ground, caving, get caves() { return caves; }, get caveView() { return caveView; }, net, ui, saves, minimap, pack, loose, fires, cooking, get cook() { return cook; }, get cookView() { return cookView; }, felling, tents, sleep, tentView, get tentHands() { return tentHands; }, vehicles, atvView, boatView, bigfoot, bigfootView, deer, deerView, eyeShine, ufo, ufoView, ufoPass, get rideHands() { return rideHands; }, Net, looseView, get snagView() { return snagView; }, get axe() { return axe; }, get swimView() { return swimView; }, get fishing() { return fishing; }, get fishingView() { return fishingView; }, get flashlights() { return flashlights; }, fireView, firePass, get fireShadows() { return fireShadows; }, get hands() { return hands; }, get avatars() { return avatars; }, get terrain() { return terrain; }, get flora() { return flora; }, get waterfalls() { return waterfalls; }, paint, sound, theme, soundscape, get doings() { return doings; }, setLook, goTo, bring, weatherClock, HALF } });

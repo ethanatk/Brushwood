@@ -196,7 +196,6 @@ priorities count only within this group. Wildlife should go quiet in heavy rain 
 | | ID | Sound | When it plays | Type | Heard | Pri. |
 |---|---|---|---|---|---|---|
 | [ ] | AMB-01 | Songbirds, daytime | Woods and meadows by day | Hit ×12 | Place | 1 |
-| [ ] | AMB-02 | Crickets | Low ground at dusk and night | Loop | Around | 1 |
 | [ ] | AMB-03 | Gulls | Coast by day | Hit ×6 | Place | 1 |
 | [ ] | AMB-04 | Dawn chorus | Woods around sunrise | Loop | Around | 2 |
 | [ ] | AMB-05 | Owl | Woods at night, now and then | Hit ×4 | Place | 2 |
@@ -205,10 +204,11 @@ priorities count only within this group. Wildlife should go quiet in heavy rain 
 | [ ] | AMB-08 | Raven | Woods and mountains by day | Hit ×4 | Place | 2 |
 | [ ] | AMB-09 | Woodpecker | Woods by day, now and then | Hit ×3 | Place | 3 |
 | [ ] | AMB-10 | Hawk or eagle | High ground by day, rarely | Hit ×3 | Place | 3 |
-| [ ] | AMB-11 | Insects buzzing | Meadows on warm, clear days | Loop | Around | 3 |
 | [x] | AMB-12 | Fish jumping | Lakes, mostly at dusk | Hit ×3 | Place | 3 |
 | [x] | AMB-13 | Water dripping | In a cave | Hit | Place | 2 |
 | [x] | AMB-14 | Echo of everything you do off the rock | In a cave | Effect | Around | 2 |
+| [x] | AMB-15 | Deer: the alarm snort | As a band bolts | Hit ×4 | Place | 1 |
+| [x] | AMB-16 | Deer: hooves and the stamp (the footstep recordings) | Running, or uneasy | Hit | Place | 2 |
 
 ## Silent on purpose
 
@@ -229,8 +229,8 @@ priorities count only within this group. Wildlife should go quiet in heavy rain 
     enough, use a recording for it too.
   - Every recording needs a license that allows use in the game. Note its source, author and license
     in the project when it's added.
-- **Wildlife (19DEC2026):** no wildlife sounds until the animals are built and in the game. That comes
-  later.
+- **Wildlife (19DEC2026):** no wildlife sounds until the animals are built and in the game. The deer are
+  (25DEC2026). Their snort is made in code; a recording would be better. No crickets or insects: it's March (AMB-02 and AMB-11 dropped).
 
 ## Notes for whoever builds it
 
