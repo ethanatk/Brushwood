@@ -70,6 +70,7 @@ import { Logbook } from './game/logbook.js';
 import { logView } from './ui/logView.js';
 import { Axe } from './game/axe.js';
 import { Save } from './game/save.js';
+import { Islands, asSeed } from './game/islands.js';
 import { Interact } from './game/interact.js';
 import { FireHands } from './game/fireHands.js';
 import { CookHands } from './game/cookHands.js';
@@ -88,10 +89,12 @@ import { Doings } from './sound/doings.js';
 import { Theme } from './sound/theme.js';
 
 const params = new URLSearchParams(location.search);
-const SEED = Number(params.get('seed') ?? 1701);
-// your own island, to come back to from the main menu: not the one a friend's game took this tab to
-if (!params.has('join')) sessionStorage.setItem('camping.home', String(SEED));
-const HOME = Number(sessionStorage.getItem('camping.home') ?? 1701);
+const islands = new Islands();
+// the island to build: the one in the address (a friend's, on the way into their game), or your own, the last one you were on
+const SEED = asSeed(params.get('seed')) ?? islands.home;
+const ARRIVE = 'camping.arrive';          // set while the page loads again for an island picked on the title screen: straight onto it then
+const arriving = !params.has('join') && sessionStorage.getItem(ARRIVE) === String(SEED);
+sessionStorage.removeItem(ARRIVE);
 const options = new Options();
 const opt = options.values;
 // Loading screen: each say() is one stage of start(); the brushstroke under the logo fills a step at a time,
@@ -692,7 +695,7 @@ net.onWelcome = ({ seed, near }) => {
     location.search = new URLSearchParams({ seed, join: net.code, name: net.name }).toString();
     return;
   }
-  history.replaceState(null, '', location.pathname + (SEED !== 1701 ? `?seed=${SEED}` : ''));
+  history.replaceState(null, '', location.pathname);         // loading the page again brings you home, not back here on your own
   const a = Math.random() * Math.PI * 2;
   const within = !!caves?.inside(near.x, near.y, near.z), off = within ? 0 : 3;       // (in a cave: right where they are, or it may be in the rock)
   const x = near.x + Math.cos(a) * off, z = near.z + Math.sin(a) * off;
@@ -860,7 +863,7 @@ const overHost = h('p', { class: 'ui-dim' }, 'Your game will end for everyone in
 const over = ui.menu({
   id: 'over', title: 'Start over?',
   build: (body) => body.append(h('div', { class: 'ui-stack over' },
-    h('p', {}, 'This clears the whole island, friends’ tents included, and empties your pack. Trees and wood grow back as they were. Your logbook is kept.'),
+    h('p', {}, 'This clears the whole island, friends’ tents included, and empties your pack. Trees and wood grow back as they were. Your logbook and your camps on other islands are kept.'),
     h('p', { class: 'ui-dim' }, 'It can’t be undone.'), overHost,
     h('div', { class: 'ui-row' }, button('Keep my camp', () => over.close(), { main: true }), button('Start over', () => { net.leave(true); saves.clear(); location.reload(); })))),
   refresh: () => { overHost.hidden = net.role !== 'host'; },
@@ -869,7 +872,13 @@ const over = ui.menu({
 function toTitle() {
   if (started && !away) saves.write();
   net.leave(true);
-  location.href = location.pathname + (HOME !== 1701 ? `?seed=${HOME}` : '');
+  location.href = location.pathname;
+}
+/** To another island of your own: the page again, building that one, and straight onto it. */
+function sailTo(seed) {
+  islands.settle(seed);
+  sessionStorage.setItem(ARRIVE, String(seed));
+  location.href = location.pathname;
 }
 const leaveSays = h('p', {});
 const leave = ui.menu({
@@ -878,7 +887,7 @@ const leave = ui.menu({
     h('div', { class: 'ui-row' }, button('Stay', () => leave.close(), { main: true }), button('Main menu', toTitle)))),
   refresh: () => { leaveSays.textContent = net.role === 'host' ? 'Your game will end for everyone in it. Your camp is saved.' : 'You’ll leave your friend’s game and go back to your own island.'; },
 });
-const pause = pauseMenu(ui, { net, options: optionsMenu, toTitle: () => (net.role === 'solo' ? toTitle() : leave.show({ back: pause })) });
+const pause = pauseMenu(ui, { net, seed: SEED, options: optionsMenu, toTitle: () => (net.role === 'solo' ? toTitle() : leave.show({ back: pause })) });
 ui.onEsc = () => { if (started && !sleep.asleep) pause.show({ mouse: true }); };
 
 // ---------------------------------------------------------------- the loop
@@ -1019,9 +1028,10 @@ function quietBehind(on) { for (const el of document.body.children) if (el.id !=
 document.addEventListener('keydown', (e) => { if (title.up) e.stopPropagation(); });
 const theme = new Theme(sound);           // the theme song, until you step in
 const title = new Title({
-  ready, net, options: optionsMenu, hiker: hiker.menu, join: params.get('join'), name: params.get('name'), heard: opt.sound ? theme.allowed : null,
+  ready, net, islands, seed: SEED, sailTo, home: toTitle, arriving, options: optionsMenu, hiker: hiker.menu, join: params.get('join'), name: params.get('name'), heard: opt.sound ? theme.allowed : null,
   enter: () => {
     started = true;
+    if (!away) islands.visit(SEED);
     quietBehind(false);
     endLoad();
     theme.leave();

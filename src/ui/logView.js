@@ -40,7 +40,7 @@ export function logView({ ui, log, pool, seed }) {
     if (!e) return h('li', { class: 'log-page none' }, pic, h('div', {}, h('h3', { class: 'ui-title' }, f.name), h('p', { class: 'ui-dim' }, 'Not caught yet'), h('p', { class: 'ui-dim ui-small' }, f.hint)));
     const b = e.best, home = b.seed === seed;
     return h('li', { class: 'log-page' }, pic,
-      h('div', {}, h('h3', { class: 'ui-title' }, f.name), h('p', { class: 'log-size' }, sizeWords(kind, b.kg)), h('p', {}, b.place + (home ? '' : ', on another island')),
+      h('div', {}, h('h3', { class: 'ui-title' }, f.name), h('p', { class: 'log-size' }, sizeWords(kind, b.kg)), h('p', {}, b.place + (home ? '' : `, on island ${b.seed}`)),
         h('p', { class: 'ui-dim ui-small' }, `Day ${b.day + 1}, ${clock(b.hour)}${b.friends.length ? `, with ${names(b.friends)}` : ''}`),
         h('p', { class: 'ui-dim ui-small' }, e.n === 1 ? 'The only one so far' : `Best of ${e.n}`)),
       home && chart(b));

@@ -11,6 +11,7 @@
 // Two tabs saving over each other would lose things, so only the first one open saves.
 
 const VERSION = 1;
+export const CAMP = 'camping.island.';   // an island's save is kept under this and its seed (islands.js lists them)
 const EVERY = 5;                        // s between saves (and always on leaving the page)
 const WAIT = 2000;                      // ms to wait for another tab to let go: one being reloaded takes a moment
 
@@ -24,7 +25,7 @@ export class Save {
   /** island(), pack(), log(): what to write down now. home(): are we on our own island? say(text): something to tell the player. */
   constructor({ seed, island, pack, log = null, home, say, store = localStorage, locks = navigator.locks }) {
     Object.assign(this, { island, pack, log, home, say, store, locks });
-    this.names = { island: `camping.island.${seed}`, pack: 'camping.pack', ...(log ? { log: 'camping.log' } : {}) };
+    this.names = { island: `${CAMP}${seed}`, pack: 'camping.pack', ...(log ? { log: 'camping.log' } : {}) };
     this.last = {};                     // what each held when last written, so as not to write it again
     this.on = false;                    // are we the one that saves?
     this.timer = 0;
