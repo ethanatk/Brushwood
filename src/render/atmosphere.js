@@ -637,6 +637,10 @@ export class SkyEnvironment {
   constructor(renderer) {
     this.pmrem = new THREE.PMREMGenerator(renderer);
     this.scene = new THREE.Scene();
+    // Not a color or a texture, and not null: with either a color or null, PMREMGenerator (r170) first fills the view
+    // with a material it makes and throws away on each call, so a shader was built and deleted at every update (~6 ms).
+    // The sky's sphere covers the whole view, so there is nothing to fill.
+    this.scene.background = {};
     const mat = new THREE.ShaderMaterial({
       uniforms: atmos,
       side: THREE.BackSide, depthWrite: false,
