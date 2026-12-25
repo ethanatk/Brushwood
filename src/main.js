@@ -27,6 +27,7 @@ import { Terrain } from './render/terrain.js';
 import { Ocean, oceanUniforms, groundMap, seaLevel, swell } from './render/ocean.js';
 import { Flora, floraUniforms } from './render/flora.js';
 import { Weather, PRESETS, NATURAL } from './render/weather.js';
+import { Rainfall } from './render/rainfall.js';
 import { Controls } from './controls.js';
 import { findViewpoints } from './viewpoints.js';
 import { COLORS, Net, modeName } from './net/net.js';
@@ -261,7 +262,8 @@ function shadowed(mat) {
 const island = createIsland(SEED);
 const pool = new WorkerPool(SEED);
 const env = new SkyEnvironment(renderer);
-const weather = new Weather(scene, SEED, renderer);
+const weather = new Weather(SEED, renderer);
+const rainfall = new Rainfall(camera, () => scenePass.depth, () => (taa.jittered ? taa.cleanProj : camera.projectionMatrix));      // over the finished picture, or the brush would wipe it out
 const ocean = new Ocean(scene);
 let terrain, flora, waterfalls;
 
@@ -1000,8 +1002,10 @@ function frame(dt) {
   if (started) minimap.update();
   if (started) { soundscape.update(dt, time); doings.update(dt); }
   updateShadows();
+  rainfall.update(time, w);
   taa.begin(time);
   composer.render(dt);
+  rainfall.draw(renderer);
   taa.end();
 
   if (!drawnOnce && terrain.drawn > 0 && (terrain.loading < 4 || drawn - opened > 12000)) {
@@ -1051,6 +1055,7 @@ function bench(n = 40) {
     const t0 = performance.now();
     updateShadows();
     composer.render(1 / 60);
+    rainfall.draw(renderer);
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
     times.push(performance.now() - t0);
     calls = renderer.info.render.calls; tris = renderer.info.render.triangles;
@@ -1064,4 +1069,4 @@ function bench(n = 40) {
 function play(s) { for (let i = 0; i < s * 30; i++) { tick(1 / 30); frame(1 / 30); } }
 
 // for checking from the console
-Object.assign(window, { app: { bench, play, pace, shadowTurns, csm, lighting, renderer, scene, camera, composer, atmosPass, taa, controls, state, weather, island, ground, caving, get caves() { return caves; }, get caveView() { return caveView; }, net, ui, saves, minimap, pack, loose, fires, cooking, get cook() { return cook; }, get cookView() { return cookView; }, felling, tents, sleep, tentView, get tentHands() { return tentHands; }, vehicles, atvView, boatView, bigfoot, bigfootView, ufo, ufoView, ufoPass, get rideHands() { return rideHands; }, Net, looseView, get snagView() { return snagView; }, get axe() { return axe; }, get swimView() { return swimView; }, get fishing() { return fishing; }, get fishingView() { return fishingView; }, get flashlights() { return flashlights; }, fireView, firePass, get fireShadows() { return fireShadows; }, get hands() { return hands; }, get avatars() { return avatars; }, get terrain() { return terrain; }, get flora() { return flora; }, get waterfalls() { return waterfalls; }, paint, sound, theme, soundscape, get doings() { return doings; }, setLook, goTo, bring, weatherClock, HALF } });
+Object.assign(window, { app: { bench, play, pace, shadowTurns, csm, lighting, renderer, scene, camera, composer, atmosPass, taa, controls, state, weather, rainfall, island, ground, caving, get caves() { return caves; }, get caveView() { return caveView; }, net, ui, saves, minimap, pack, loose, fires, cooking, get cook() { return cook; }, get cookView() { return cookView; }, felling, tents, sleep, tentView, get tentHands() { return tentHands; }, vehicles, atvView, boatView, bigfoot, bigfootView, ufo, ufoView, ufoPass, get rideHands() { return rideHands; }, Net, looseView, get snagView() { return snagView; }, get axe() { return axe; }, get swimView() { return swimView; }, get fishing() { return fishing; }, get fishingView() { return fishingView; }, get flashlights() { return flashlights; }, fireView, firePass, get fireShadows() { return fireShadows; }, get hands() { return hands; }, get avatars() { return avatars; }, get terrain() { return terrain; }, get flora() { return flora; }, get waterfalls() { return waterfalls; }, paint, sound, theme, soundscape, get doings() { return doings; }, setLook, goTo, bring, weatherClock, HALF } });

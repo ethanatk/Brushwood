@@ -2,7 +2,7 @@
 // fronts that can be watched coming in over the sea. A picture of it 96 km wide is kept round the camera for the
 // shaders (the cloud deck and the high cloud in the sky, cloud shadows on the land, veils of rain and snow, fog
 // banks, cloud lying on the hills: atmosphere.js), and the weather where the camera is becomes the few numbers the
-// rest of the game reads (`now`). The presets can still be forced, from the dev panel or the address.
+// rest of the game reads (`now`); the rain and snow falling round it are in rainfall.js. The presets can still be forced, from the dev panel or the address.
 //
 // The picture is laid out on the air, not on the ground: it drifts with the clouds' shapes, every frame, so a front's
 // edge comes over as one with its clouds. (Fixed to the ground, the edge stood still while the clouds slid through it,
@@ -12,9 +12,6 @@ import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { atmos } from './atmosphere.js';
 import { updateTendrils } from './fogTendrils.js';
-import { MOTION_OUT, MOTION_NONE } from './motion.js';
-import { SHELTER, SHELTER_PARS, shelter } from './tentView.js';
-import { CAVE_GLSL, caveUniforms } from './caveDark.js';
 import { WeatherModel, CLOUD_BASE, dayHour } from '../world/weatherModel.js';
 
 export const NATURAL = 'Natural';
@@ -50,7 +47,7 @@ const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t *
 const lerp = (a, b, t) => a + (b - a) * t;
 
 export class Weather {
-  constructor(scene, seed, renderer) {
+  constructor(seed, renderer) {
     this.model = new WeatherModel(seed);
     this.name = NATURAL;
     this.forced = null; this.forceK = 0;
@@ -64,8 +61,6 @@ export class Weather {
     this.flash = 0; this.nextFlash = 5;
     this.onBolt = () => {};          // ({ far: m off, side: -1 left .. 1 right }): lightning, just now
     this.slot = null;
-    this.rain = makePrecip(scene, 9000, false);
-    this.snow = makePrecip(scene, 9000, true);
     // the picture of the weather round the camera: r rain or snow, g fog on the ground, b low cloud, a high cloud
     this.renderer = renderer;
     this.pictures = [0, 1, 2].map(() => {                    // the one fading out, the one fading in, the one being painted
@@ -175,8 +170,6 @@ export class Weather {
     }
     this.flash = Math.max(0, this.flash - dt * 2.5);
     atmos.uFlash.value = this.flash > 0 ? this.flash * (0.6 + 0.4 * Math.sin(time * 60)) : 0;
-    this.rain.update(camera, time, n.rain, n.wind);
-    this.snow.update(camera, time, n.snow, n.wind);
     this.words = this.say();
     return moving;
   }
@@ -316,81 +309,3 @@ export class Weather {
 
 /** Between two sets of weather numbers. */
 function lerpNow(a, b, k) { const o = {}; for (const key of Object.keys(a)) o[key] = lerp(a[key], b[key] ?? a[key], k); return o; }
-
-/** m/s the wind carries rain or snow sideways. */
-const windSpeed = (k, flakes) => 1.1 * k * (0.6 + 0.4 * k) * (flakes ? 0.9 : 1.6);
-
-/** Rain as streaks, snow as flakes, in a box round the camera that they fall through and wrap. */
-function makePrecip(scene, count, flakes) {
-  const BOX = flakes ? 40 : 34;
-  const WIND_K = `1.1 * uWindK * (0.6 + 0.4 * uWindK) * ${flakes ? '0.9' : '1.6'}`;
-  const pos = new Float32Array(count * 2 * 3), seed = new Float32Array(count * 2 * 4);
-  for (let i = 0; i < count; i++) {
-    const s = [Math.random(), Math.random(), Math.random(), Math.random()];
-    for (let e = 0; e < 2; e++) {
-      pos.set([0, e, 0], (i * 2 + e) * 3);
-      seed.set(s, (i * 2 + e) * 4);
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setAttribute('aSeed', new THREE.BufferAttribute(seed, 4));
-  const u = { uCam: { value: new THREE.Vector3() }, uT: { value: 0 }, uWindK: { value: 1 }, uBox: { value: BOX }, uDrift: { value: new THREE.Vector2() }, uAmbient: atmos.uAmbient, uSunColor: atmos.uSunColor, uFlash: atmos.uFlash, uWindDir: atmos.uWindDir, ...shelter, ...caveUniforms };
-  const mat = new THREE.ShaderMaterial({
-    uniforms: u, transparent: true, depthWrite: false,
-    vertexShader: /* glsl */ `
-      #include <common>
-      #include <logdepthbuf_pars_vertex>
-      attribute vec4 aSeed; uniform vec3 uCam; uniform float uT, uWindK, uBox; uniform vec2 uWindDir, uDrift; varying float vA; ${SHELTER_PARS} ${CAVE_GLSL}
-      void main() {
-        float speed = ${flakes ? '1.3 + aSeed.w * 0.8' : '9.0 + aSeed.w * 3.0'};
-        vec3 wind = vec3(uWindDir.x, 0.0, uWindDir.y) * ${WIND_K};   // in a gale, nearly sideways
-        vec3 p = aSeed.xyz * uBox;
-        p.y -= uT * speed;
-        p.xz += uDrift;                                              // how far the wind has carried them
-        ${flakes ? 'p.x += sin(uT * 1.3 + aSeed.w * 30.0) * 0.4; p.z += cos(uT * 1.1 + aSeed.x * 30.0) * 0.4;' : ''}
-        p = mod(p - uCam + uBox * 0.5, uBox) + uCam - uBox * 0.5;   // wrap round the camera
-        vec3 fall = normalize(vec3(wind.x, -speed, wind.z));
-        p += fall * position.y * ${flakes ? '0.0' : '0.55'};
-        vec4 mv = viewMatrix * vec4(p, 1.0);
-        gl_Position = projectionMatrix * mv;
-        ${flakes ? 'gl_PointSize = clamp(38.0 / -mv.z, 1.0, 4.5);' : ''}
-        vA = smoothstep(uBox * 0.5, uBox * 0.2, length(p - uCam));
-        ${SHELTER}
-        if (uCave.w > 0.5) vA *= smoothstep(0.5, 0.75, caveDay(p));
-        #include <logdepthbuf_vertex>
-      }`,
-    fragmentShader: /* glsl */ `
-      #include <common>
-      #include <logdepthbuf_pars_fragment>
-      uniform vec3 uAmbient, uSunColor; uniform float uFlash; varying float vA;
-      ${MOTION_OUT}
-      void main() {
-        #include <logdepthbuf_fragment>
-        ${flakes ? 'vec2 c = gl_PointCoord - 0.5; if (dot(c, c) > 0.25) discard;' : ''}
-        vec3 col = (uAmbient * 0.9 + uSunColor * 0.15 + vec3(uFlash)) * ${flakes ? '1.2' : '0.8'};
-        gl_FragColor = vec4(col, clamp(vA, 0.0, 1.0) * ${flakes ? '0.85' : '0.32'});   // multisampling can push vA past 1 on thin streaks
-        ${MOTION_NONE}   // zero alpha: blending leaves the motion behind the rain alone
-      }`,
-  });
-  const obj = flakes ? new THREE.Points(g, mat) : new THREE.LineSegments(g, mat);
-  let last = null;
-  obj.frustumCulled = false;
-  obj.renderOrder = 3;
-  obj.visible = false;
-  scene.add(obj);
-  return {
-    update(camera, t, k, wind) {
-      obj.visible = k > 0.01;
-      if (!obj.visible) return;
-      u.uCam.value.copy(camera.position);
-      const dt = last === null ? 0 : Math.min(Math.max(t - last, 0), 0.25);
-      last = t;
-      u.uT.value = t;
-      u.uWindK.value = wind;
-      const w = windSpeed(wind, flakes) * dt, d = u.uDrift.value;     // carried on, a frame at a time: a turning wind turns them
-      d.set((d.x + atmos.uWindDir.value.x * w) % BOX, (d.y + atmos.uWindDir.value.y * w) % BOX);
-      g.setDrawRange(0, Math.floor(count * Math.min(k, 1)) * 2);
-    },
-  };
-}

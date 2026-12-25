@@ -1,5 +1,5 @@
 // How much of the day gets to a spot in or about a cave: 1 out in the open, grading to 0 a little way in. Everything that is
-// lit goes by it (fireLight.js), and so do the haze in the air (atmosphere.js) and the rain and snow (weather.js).
+// lit goes by it (fireLight.js), and so do the haze in the air (atmosphere.js) and the rain and snow (rainfall.js).
 //
 // Caves lie hundreds of meters apart, so only the nearest matters at any moment. The rock itself knows how deep it is, corner
 // by corner (caveView.js); for all else, a friend, a rod, a fish, it's worked out here from where it is in the cave's frame:
