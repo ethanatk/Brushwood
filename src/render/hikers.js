@@ -11,6 +11,7 @@
 // in the water they tread it, or swim breaststroke or a front crawl by speed;
 // in a tent they sit, or crawl when moving; on an ATV they ride; in the air they're posed by how fast they're
 // rising or falling; on rock they climb, the clip going round as far as they go up it (backward, going down);
+// binoculars go up to the eyes whatever else they're at: no clip has that, so the head and arms are turned to it here (spyglass());
 // a chop plays over whatever else, and eating over the arm and the head alone, whatever the legs are doing.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -22,10 +23,17 @@ const STROKES = ['breast', 'swim'];
 const LOOPS = ['idle', ...GAITS, 'sit', 'crawl', 'ride', 'helm', 'bench', 'tread', ...STROKES, 'jump', 'climb', 'fish', 'benchfish'];
 const BLEND = 7;                 // 1/s: how fast one way of moving gives way to another
 const SPRING = 16;               // 1/s: and how fast leaving the ground and coming down are
+const LIFT = 6;                  // 1/s: how fast binoculars come up
 const CRAWL = 0.4;               // m/s a crawl is drawn at, at its own pace
 const LEAN = 0.35;               // rad: the most that what's clipped to a strap leans back with the chest
 const EATING = /^(clavicleR|upperArmR|foreArmR|handR|fingersR|neck|head)\./;       // the bones that eating moves
 const GRIP_LEAN = 0.45;         // rad a handle leans from square across the fist toward the fingertips, as in a real grip
+
+const HELD = 0.032;              // m from the middle of a pair of binoculars to the middle of each barrel (blender/binoculars.py)
+const TWIST = 1.9;               // rad: how far round one can look, sitting (in a boat they turn on their bench, boatView.js)
+const SPINE = [['spine', 0.18, 0], ['chest', 0.22, 0.16], ['neck', 0.25, 0.34], ['head', 0.35, 0.5]];       // how that's shared out, going round and going up or down
+const CURL = [-0.264, 0.108, 0.497, 0.819];                 // the fingers of a right fist round something as thick as that (a left one's: y and z the other way)
+const _v = new THREE.Vector3(), _u = new THREE.Vector3(), _q = new THREE.Quaternion(), _r = new THREE.Quaternion(), _s = new THREE.Quaternion();
 
 export class HikerKit {
   /** shadowed(material): lets the game's shadows reach it (main.js). */
@@ -84,6 +92,7 @@ export class Figure {
     this.w = Object.fromEntries(LOOPS.map((n) => [n, n === 'idle' ? 1 : 0]));
     this.actions.idle.setEffectiveWeight(1);
     this.actions.idle.time = Math.random() * this.actions.idle.getClip().duration;
+    this.gaze = null; this.up = 0;                   // looking through binoculars: which way, [yaw, pitch] in the world; and how far they've come up, 0..1
     this.stride = this.stroke = this.reach = 0; this.chopT = null; this.meal = null;
     this.mixer.update(0);
     this.setLook(look);
@@ -150,6 +159,76 @@ export class Figure {
   gripAt(out) {
     if (!this.gripIn) { const sk = this.meshes[0].skeleton; this.gripIn = new THREE.Vector3(...this.info.hand.grip).applyMatrix4(sk.boneInverses[sk.bones.indexOf(this.hand)]); }
     return out.copy(this.gripIn).applyMatrix4(this.hand.matrixWorld);
+  }
+
+  /** A pair of binoculars of their own (their eyecups at its origin, looking to -Z), out of sight till they're looked through. */
+  spy(pair) {
+    const sk = this.meshes[0].skeleton, bone = (n) => this.root.getObjectByName(n), rest = (b) => sk.boneInverses[sk.bones.indexOf(b)], v = (a, s = 1) => new THREE.Vector3(a[0] * s, a[1], a[2]);
+    // where the eyes are, at rest: the front of the face, as high as they look from
+    if (!this.info.face) {
+      const body = new THREE.Mesh(this.meshes.find((m) => m.name.startsWith('hiker')).userData.src), ray = new THREE.Raycaster(new THREE.Vector3(HELD, this.info.eye, -1), new THREE.Vector3(0, 0, 1));
+      this.info.face = (ray.intersectObject(body)[0]?.point.z ?? -0.1) - 0.012;
+    }
+    const head = bone('head'), g = this.info.hand;
+    new THREE.Matrix4().multiplyMatrices(rest(head), new THREE.Matrix4().setPosition(0, this.info.eye, this.info.face)).decompose(pair.position, pair.quaternion, pair.scale);
+    pair.visible = false;
+    head.add(pair);
+    this.pair = pair;
+    this.arms = [['R', 1], ['L', -1]].map(([k, s]) => {
+      const hand = bone(`hand${k}`), into = rest(hand), dir = (a) => v(a, s).transformDirection(into);
+      const across = dir(g.across), along = dir(g.along); along.addScaledVector(across, -along.dot(across)).normalize();
+      return {
+        side: s, upper: bone(`upperArm${k}`), fore: bone(`foreArm${k}`), hand, fingers: bone(`fingers${k}`), grip: v(g.grip, s).applyMatrix4(into),
+        turn: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(across, along, across.clone().cross(along))).invert(),       // from the hand's own axes to those of a fist: past the thumb, and along the fingers
+      };
+    });
+  }
+
+  /** Every frame there's a pair up, over whatever the clips have them do: the head turned the way they look, and both hands to the barrels. */
+  spyglass(dt) {
+    this.up = Math.min(Math.max(this.up + (this.gaze ? dt : -dt) * LIFT * 0.5, 0), 1);
+    this.pair.visible = this.up > 0.55;
+    if (this.up <= 0) return;
+    if (this.gaze) this.looked = this.gaze;
+    const w = this.up * this.up * (3 - 2 * this.up), [yaw, pitch] = this.looked, bone = (n) => (this.bones ??= {})[n] ??= this.root.getObjectByName(n);
+    this.root.updateWorldMatrix(true, true);
+    // the head: from where the clip has it look to where it's to look, shared out down the neck and back
+    const head = bone('head'), now = _v.set(0, 0, -1).applyQuaternion(head.getWorldQuaternion(_q).multiply(this.pair.quaternion)), from = Math.atan2(-now.x, -now.z), tip = Math.asin(Math.min(Math.max(now.y, -1), 1));
+    const round = Math.atan2(Math.sin(yaw - from), Math.cos(yaw - from)), turn = Math.min(Math.max(round, -TWIST), TWIST) * w, nod = (Math.min(Math.max(pitch, -0.9), 1.1) - tip) * w;
+    let turned = from;
+    for (const [name, a, b] of SPINE) {
+      turned += turn * a;
+      this.turnBone(bone(name), _r.setFromAxisAngle(_u.set(Math.cos(turned), 0, -Math.sin(turned)), nod * b).multiply(_s.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, turn * a)));
+    }
+    // each hand on its barrel, thumb toward the eyes and fingers over the top, and the arm to follow it, elbow down
+    const size = this.root.getWorldScale(new THREE.Vector3()).x, at = this.pair.getWorldQuaternion(new THREE.Quaternion());
+    for (const { side, upper, fore, hand, fingers, grip, turn: own } of this.arms) {
+      const axis = (x, y, z) => new THREE.Vector3(x, y, z).applyQuaternion(at), back = axis(0, 0, 1), up = axis(-side * 0.42, 0.9, 0).normalize();
+      const want = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(back, up, back.clone().cross(up))).multiply(own);
+      const wrist = this.pair.localToWorld(new THREE.Vector3(side * (HELD + 0.004), 0.002, -0.078)).sub(grip.clone().multiplyScalar(size).applyQuaternion(want));
+      const S = upper.getWorldPosition(new THREE.Vector3()), to = wrist.clone().sub(S), a = fore.position.length() * size, b = hand.position.length() * size, d = Math.min(Math.max(to.length(), Math.abs(a - b) + 0.02), a + b - 0.004);
+      to.normalize();
+      const pole = axis(side * 0.62, -1, 0.1); pole.addScaledVector(to, -pole.dot(to)).normalize();
+      const c = (a * a + d * d - b * b) / (2 * a * d), elbow = S.clone().addScaledVector(to, a * c).addScaledVector(pole, a * Math.sqrt(Math.max(1 - c * c, 0)));
+      this.pointBone(upper, elbow, w); this.pointBone(fore, S.addScaledVector(to, d), w);
+      const p = hand.parent.getWorldQuaternion(_q).invert();
+      hand.quaternion.slerp(want.premultiply(p), w);
+      fingers.quaternion.slerp(_q.set(CURL[0], CURL[1] * side, CURL[2] * side, CURL[3]), w);
+      hand.updateWorldMatrix(false, true);
+    }
+  }
+
+  /** Turn a bone by q, in the world, and what hangs from it. */
+  turnBone(b, q) {
+    const p = b.parent.getWorldQuaternion(_q);
+    b.quaternion.premultiply(p).premultiply(q).premultiply(p.invert());
+    b.updateWorldMatrix(false, true);
+  }
+
+  /** Point a bone (they lie along their own +Y) at `to`, in the world, w of the way. */
+  pointBone(b, to, w) {
+    const at = b.getWorldPosition(new THREE.Vector3()), now = new THREE.Vector3(0, 1, 0).applyQuaternion(b.getWorldQuaternion(new THREE.Quaternion()));
+    this.turnBone(b, new THREE.Quaternion().slerp(new THREE.Quaternion().setFromUnitVectors(now, to.clone().sub(at).normalize()), w));
   }
 
   /** Wear something clipped to the left strap of the pack, on the chest (its back at its origin, facing -Z). */
@@ -237,6 +316,7 @@ export class Figure {
       if (m.t >= m.secs) { m.food.mesh.removeFromParent(); this.meal = null; this.actions.eat.setEffectiveWeight(0); }
     }
     this.mixer.update(dt);
+    if (this.pair && (this.gaze || this.up > 0)) this.spyglass(dt);
   }
 
   dispose() {

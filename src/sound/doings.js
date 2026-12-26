@@ -48,7 +48,7 @@ export function also(o, name, then, first = () => undefined) {
 
 export class Doings {
   /** scape: the Soundscape, for where your ears are. The rest are the game's own (main.js). */
-  constructor({ engine, scape, island, ground, weather, controls, avatars, net, ui, pack, loose, fires, cooking, cookView, felling, snags, tents, sleep, swimView, steps, vehicles, rides, atvView, boatView, bigfoot, bigfootView, deer, deerView, eagles, eagleView, ravenView, gullView, thrushView, wrenView, chickadeeView, ufo, ufoView, fishing, fishingView }) {
+  constructor({ engine, scape, island, ground, weather, controls, avatars, net, ui, pack, loose, fires, cooking, cookView, felling, snags, tents, sleep, swimView, steps, vehicles, rides, atvView, boatView, bigfoot, bigfootView, deer, deerView, eagles, eagleView, ravenView, gullView, thrushView, wrenView, chickadeeView, ufo, ufoView, fishing, fishingView, glass }) {
     Object.assign(this, { engine, scape, island, ground, weather, controls, avatars, net });
     this.feet = new Map();                // who → how far they've gone since their last step, and whether they were in the air
     this.sliding = engine.loop('slide', 'places');
@@ -59,6 +59,7 @@ export class Doings {
     this.camp({ fires, felling, snags, tents, sleep, steps });
     this.water(swimView);
     this.menus({ ui, pack, net });
+    if (glass) also(glass, 'onTurn', (on) => { this.mine('pack', 'cloth', { gain: 0.7, rate: on ? 1.2 : 1.05 }); });
     const all = { doings: this, engine, scape, island, ground, weather };
     this.motors = new Motors({ ...all, vehicles, rides, views: { atv: atvView, boat: boatView } });
     this.strangers = new Strangers({ ...all, bigfoot, bigfootView, ufo, ufoView });

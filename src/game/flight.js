@@ -324,7 +324,7 @@ export class Flyers {
     if (all) { this.told.clear(); this.toldAll = now; this.tellAll = 1; }
     const friends = this.K.TELL ? this.people().filter((p) => p.id !== 'host') : null;
     for (const f of this.flocks.values()) for (const d of f.birds) {
-      if (friends && !friends.some((p) => Math.hypot(p.x - d.x, p.z - d.z) < this.K.TELL)) continue;
+      if (friends && !friends.some((p) => Math.hypot(p.x - d.x, p.z - d.z) < this.K.TELL * (p.glass ? 2 : 1))) continue;
       const s = [d.id, this.K.KINDS.indexOf(d.kind), d.size, r(d.x), r(d.y), r(d.z), r(d.yaw), r(d.pitch), r(d.bank), d.act, r(d.fish)], is = s.join();
       if (this.told.get(d.id) === is) continue;
       this.told.set(d.id, is); s.push(r(d.since)); out.push(s);

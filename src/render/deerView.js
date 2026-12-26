@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { ACT, SIZE } from '../game/deer.js';
+import { lens } from './lens.js';
 import { carried } from './motion.js';
 
 const FAR = 280, COAT = 30;             // m: not drawn beyond the one, nor with its hair beyond the other
@@ -107,11 +108,12 @@ export class DeerView {
     const fx = this.w.x, fz = this.w.z;
     for (const d of all) {
       const far = Math.hypot(d.x - c.x, d.z - c.z);
-      if (far > FAR) continue;
+      const near = far / (lens.takes(d.x - c.x, d.z - c.z, 2, 0.1) ? lens.zoom : 1);         // how near it looks: through binoculars (lens.js), nearer than it is
+      if (near > FAR) continue;
       here.add(d.id);
       let r = this.rigs.get(d.id);
       if (!r) this.rigs.set(d.id, (r = this.take(d)));
-      this.pose(r, d, far, dt, who, far < 12 || (d.x - c.x) * fx + (d.z - c.z) * fz > -6);
+      this.pose(r, d, near, dt, who, far < 12 || (d.x - c.x) * fx + (d.z - c.z) * fz > -6);
       if (lamps.length && far < SHINES) this.shine(r, c, lamps);
     }
     for (const [id, r] of this.rigs) if (!here.has(id)) { r.root.visible = false; this.spare[r.sex].push(r); this.rigs.delete(id); }

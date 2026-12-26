@@ -19,7 +19,7 @@ const SEND_HZ = 15;
 const MODES = { walk: 0, fly: 1, tent: 2, atv: 3, swim: 4, climb: 5, boat: 6, aboard: 7, bed: 8 };      // how someone is getting about (boat: at its helm; aboard: on its bench; bed: in the bedroll in their tent)
 /** The name of a way of getting about, from its number in a track. */
 export const modeName = (n) => Object.keys(MODES).find((k) => MODES[k] === n) ?? 'walk';
-/** Which way someone's flashlight shines, [yaw, pitch], as it came over the network; null if it's off, or makes no sense. */
+/** Which way someone's flashlight shines, or they look through their binoculars, [yaw, pitch], as it came over the network; null if they don't, or it makes no sense. */
 const beam = (l) => (Array.isArray(l) && l.length === 2 && l.every(Number.isFinite) ? l : null);
 /** Someone's fishing rod, as it comes over the network (game/fishingHands.js, `tell`): what they're doing with it, where the float or the fish
  *  is, and how the rod is held. Null if it's away, or makes no sense. */
@@ -133,8 +133,8 @@ async function post(path, obj) {
 
 /**
  * The game session: solo, hosting, or joined to someone. The game supplies:
- *   self()        → { x, y, z, yaw, mode, light, rod }  where you are (y at your feet); light: which way your flashlight shines, [yaw, pitch], or null;
- *                 rod: what you're doing with your fishing rod (tackle(), above), or null
+ *   self()        → { x, y, z, yaw, mode, light, rod, glass }  where you are (y at your feet); light: which way your flashlight shines, [yaw, pitch], or null;
+ *                 rod: what you're doing with your fishing rod (tackle(), above), or null; glass: which way you're looking through binoculars, [yaw, pitch], or null
  *   world()       → { hour, timeRuns, dayMinutes, weather }  (host)
  *   setWorld(w)   apply the host's time and weather (when joined)
  *   seed          the island this tab built
@@ -154,7 +154,7 @@ export class Net {
     this.code = null;
     this.myId = null;
     this.name = '';
-    this.players = new Map();   // id → { id, name, color, look, track: [{ t, x, y, z, yaw, mode, light, rod }] }
+    this.players = new Map();   // id → { id, name, color, look, track: [{ t, x, y, z, yaw, mode, light, rod, glass }] }
     this.look = clean(null);    // how you'd like to look (look.js); the game sets it
     this.links = new Map();     // host: peer id → Link
     this.status = '';
@@ -220,7 +220,7 @@ export class Net {
       this.restyle(id, msg.look);
     } else if (msg.t === 'p' && ch === 'pos') {
       const p = this.players.get(id);
-      if (p) push(p.track, { t: this.now(), x: msg.x, y: msg.y, z: msg.z, yaw: msg.yaw, mode: msg.m, light: beam(msg.l), rod: tackle(msg.r) });
+      if (p) push(p.track, { t: this.now(), x: msg.x, y: msg.y, z: msg.z, yaw: msg.yaw, mode: msg.m, light: beam(msg.l), rod: tackle(msg.r), glass: beam(msg.o) });
     }
   }
 
@@ -334,9 +334,9 @@ export class Net {
       // offset seen is the one with the least network delay in it
       const off = msg.time - this.now();
       this.offset = this.offset === null ? off : Math.max(Math.min(this.offset, off), this.offset - 0.002);
-      for (const [id, x, y, z, yaw, mode, light, rod] of msg.p) {
+      for (const [id, x, y, z, yaw, mode, light, rod, glass] of msg.p) {
         const p = this.players.get(id);
-        if (p && !p.me) push(p.track, { t: msg.time, x, y, z, yaw, mode, light: beam(light), rod: tackle(rod) });
+        if (p && !p.me) push(p.track, { t: msg.time, x, y, z, yaw, mode, light: beam(light), rod: tackle(rod), glass: beam(glass) });
       }
       if (this.welcomed) { this.game.bigfoot.hear(msg.time, msg.b); this.game.deer.hear(msg.time, msg.d); this.game.eagles.hear(msg.time, msg.e); this.game.ravens.hear(msg.time, msg.v); this.game.gulls.hear(msg.time, msg.g); this.game.thrushes.hear(msg.time, msg.h); this.game.wrens.hear(msg.time, msg.w); this.game.chickadees.hear(msg.time, msg.c); }
     }
@@ -376,14 +376,14 @@ export class Net {
     if (this.sendTimer < 1 / SEND_HZ) return;
     this.sendTimer %= 1 / SEND_HZ;
     const s = this.game.self();
-    const r = (v) => Math.round(v * 100) / 100, light = s.light?.map((v) => Math.round(v * 1000) / 1000);
+    const r = (v) => Math.round(v * 100) / 100, fine = (a) => a?.map((v) => Math.round(v * 1000) / 1000), light = fine(s.light), glass = fine(s.glass);
     if (this.role === 'client' && this.welcomed) {
-      this.hostLink.send({ t: 'p', x: r(s.x), y: r(s.y), z: r(s.z), yaw: r(s.yaw), m: MODES[s.mode] ?? 0, l: light, r: s.rod ?? undefined }, 'pos');
+      this.hostLink.send({ t: 'p', x: r(s.x), y: r(s.y), z: r(s.z), yaw: r(s.yaw), m: MODES[s.mode] ?? 0, l: light, r: s.rod ?? undefined, o: glass }, 'pos');
     } else if (this.role === 'host' && this.links.size) {
-      const p = [['host', r(s.x), r(s.y), r(s.z), r(s.yaw), MODES[s.mode] ?? 0, light, s.rod]];
+      const p = [['host', r(s.x), r(s.y), r(s.z), r(s.yaw), MODES[s.mode] ?? 0, light, s.rod, glass]];
       for (const pl of this.players.values()) {
         const last = pl.track[pl.track.length - 1];
-        if (!pl.me && last) p.push([pl.id, last.x, last.y, last.z, last.yaw, last.mode, last.light, last.rod?.sent]);
+        if (!pl.me && last) p.push([pl.id, last.x, last.y, last.z, last.yaw, last.mode, last.light, last.rod?.sent, last.glass]);
       }
       this.broadcast({ t: 's', time: this.now(), p, b: this.game.bigfoot.tell(), d: this.game.deer.tell(), e: this.game.eagles.tell(), v: this.game.ravens.tell(), g: this.game.gulls.tell(), h: this.game.thrushes.tell(), w: this.game.wrens.tell(), c: this.game.chickadees.tell() }, null, 'pos');
       if (this.worldTimer > 3) { this.worldTimer = 0; this.worldChanged(); }
@@ -399,8 +399,8 @@ export class Net {
     if (!a || t >= b.t) return b;
     if (t <= a.t) return a;
     const k = (t - a.t) / (b.t - a.t);
-    const light = a.light && b.light ? [turned(a.light[0], b.light[0], k), a.light[1] + (b.light[1] - a.light[1]) * k] : b.light;
-    return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k, yaw: turned(a.yaw, b.yaw, k), mode: b.mode, light, rod: between(a.rod, b.rod, k) };
+    const way = (p, q) => (p && q ? [turned(p[0], q[0], k), p[1] + (q[1] - p[1]) * k] : q);
+    return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k, yaw: turned(a.yaw, b.yaw, k), mode: b.mode, light: way(a.light, b.light), rod: between(a.rod, b.rod, k), glass: way(a.glass, b.glass) };
   }
 }
 

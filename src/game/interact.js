@@ -3,6 +3,7 @@
 //   · T lay out a tent, or its menu (tentHands.js) · E at an ATV or a boat: ride it; V puts yours somewhere (rides.js)
 //   · E at a cooked fish by a fire: help yourself (cookHands.js)
 //   · C the fishing rod (fishingHands.js), and with a fish in hand, E keeps it and Q lets it go
+//   · Z the binoculars (binoculars.js), and with them up the wheel makes things larger
 //   · Q drop one (Shift: the whole stack) · 1–8 or the wheel choose a slot
 import * as THREE from 'three';
 import { caveSpot } from './caving.js';
@@ -20,8 +21,8 @@ const inside = (item, words) => (ITEMS[item].proper ? words : words.toLowerCase(
 
 export class Interact {
   /** joining(): on the way into someone's game, when nothing asked of the host would reach it. */
-  constructor({ camera, canvas, controls, loose, view, pack, ui, island, fire, cook, axe, tent, ride, rod, joining = () => false }) {
-    Object.assign(this, { camera, controls, loose, view, pack, ui, island, fire, cook, axe, tent, ride, rod, joining });
+  constructor({ camera, canvas, controls, loose, view, pack, ui, island, fire, cook, axe, tent, ride, rod, glass, joining = () => false }) {
+    Object.assign(this, { camera, controls, loose, view, pack, ui, island, fire, cook, axe, tent, ride, rod, glass, joining });
     this.target = null;
     this.look = new THREE.Vector3(); this.to = new THREE.Vector3();
     loose.spot = () => this.spot();
@@ -30,6 +31,7 @@ export class Interact {
     addEventListener('keydown', (e) => {
       if (typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
       if (['KeyE', 'KeyQ', 'KeyB'].includes(e.code) && this.waiting()) return;
+      if (glass.k > 0 && (e.code === 'KeyE' || e.code === 'KeyQ')) return;                  // they only put the binoculars down
       if (rod.busy && (e.code === 'KeyE' || e.code === 'KeyQ')) { if (!e.repeat && !ui.busy) rod.use(e.code); return; }
       if (ride.on) { if (e.code === 'KeyE' && !ui.busy) ride.use(e.repeat); return; }        // both hands on the bars, or the tiller
       if (ride.placing && e.code === 'KeyE' && !ui.busy) { ride.use(e.repeat); return; }
@@ -44,7 +46,7 @@ export class Interact {
       const d = /^Digit([1-9])$/.exec(e.code);
       if (d && d[1] <= pack.slots.length) pack.select(d[1] - 1);
     });
-    canvas.addEventListener('wheel', (e) => { if (document.pointerLockElement !== canvas) return; if (ride.placing) ride.turn(Math.sign(e.deltaY)); else pack.select(pack.selected + Math.sign(e.deltaY)); }, { passive: true });
+    canvas.addEventListener('wheel', (e) => { if (document.pointerLockElement !== canvas) return; if (glass.on) glass.wheel(Math.sign(e.deltaY)); else if (ride.placing) ride.turn(Math.sign(e.deltaY)); else pack.select(pack.selected + Math.sign(e.deltaY)); }, { passive: true });
     ride.onBegin = () => { tent.stop(); if (fire.placing) fire.stop(); };
   }
 
@@ -124,6 +126,12 @@ export class Interact {
     if (this.tent.placing && this.fire.placing) this.fire.stop();
     if (this.ride.placing && (this.tent.placing || this.fire.placing)) this.ride.stop();      // (begun after it)
     if (this.ride.on) { this.tent.stop(); if (this.fire.placing) this.fire.stop(); }
+    if (this.glass.on) {                                     // both hands are on the binoculars
+      this.target = this.ride.target = this.fire.target = this.axe.target = this.tent.target = null;
+      this.view.light(null);
+      this.ui.prompt.hide();
+      return;
+    }
     if (this.ui.busy || this.tent.placing || this.tent.inside || (this.ride.on && !this.rod.busy)) {        // (fishing from the boat: below)
       this.target = this.ride.target = this.fire.target = this.axe.target = this.tent.target = null;
       this.view.light(null);

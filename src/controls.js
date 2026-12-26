@@ -53,11 +53,13 @@ export class Controls {
     this.tilt = null;          // a quaternion: how far what we're riding leans the view
     this.sens = 1;             // mouse speed, times the usual (Options)
     this.invert = false;       // mouse up looks down (Options)
+    this.zoom = 1;             // how much binoculars magnify: the mouse turns the view by that much less (game/binoculars.js)
+    this.most = Infinity;      // m/s: and no faster than this on foot, with them up
 
     canvas.addEventListener('click', () => { if (document.pointerLockElement !== canvas) canvas.requestPointerLock(); });
     document.addEventListener('mousemove', (e) => {
       if (document.pointerLockElement !== canvas) return;
-      const k = 0.0022 * this.sens;
+      const k = (0.0022 * this.sens) / this.zoom;
       this.yaw -= e.movementX * k;
       this.pitch = Math.max(-1.5, Math.min(1.5, this.pitch - e.movementY * k * (this.invert ? -1 : 1)));
     });
@@ -163,6 +165,7 @@ export class Controls {
     if (this.climbing) this.stillOn(p, dt);
     if (this.climbing && this.jump.want > 0) this.release();
     let land = running ? RUN * this.lift : WALK;
+    land = Math.min(land, this.most);
     if (foot && !this.climbing && !this.jump.on && !this.swimming) land *= this.scramble(p, dir);
     const speed = fly ? (shift ? 260 : 45) : this.swim ? this.swim.pace(land, running, want.dot(fwd)) * (this.swimming ? this.lift : 1) : land;
     if (this.climbing) this.climb(dir, dt);

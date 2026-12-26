@@ -138,6 +138,14 @@ body:has(#map:not([hidden])) .lil-gui.root { max-height: calc(100% - var(--map) 
 /* on an ATV: both hands are on the bars, and its display is down there */
 body.riding .ui-bar { display: none; }
 
+/* looking through binoculars (src/game/binoculars.js): one round field, dark all round it. --r: its radius */
+#glass { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+#glass.field { background: radial-gradient(circle at center, transparent calc(var(--r) * 0.80), rgb(4 5 6 / 0.16) calc(var(--r) * 0.92), rgb(4 5 6 / 0.6) calc(var(--r) * 0.985), #040506 calc(var(--r) + 1px)); }
+#glass[hidden] { display: none; }
+.glass-veil { position: absolute; inset: 0; background: #040506; }
+.glass-zoom { position: absolute; left: 50%; bottom: calc(50% - var(--r) + 28px); transform: translateX(-50%); font: 600 var(--ui-l)/1 var(--ui-display); color: var(--ui-paper); text-shadow: 0 1px 6px rgb(0 0 0 / 0.8); }
+body.glassing :is(.ui-bar, #map, #tags, .ui-prompt) { display: none; }
+
 /* the tent */
 .tent-acts { margin-top: var(--ui-2); }
 .tent-acts .ui-button { flex: 1; }

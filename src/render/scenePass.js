@@ -9,6 +9,8 @@ export class ScenePass extends Pass {
     super();
     this.scene = scene; this.camera = camera;
     this.needsSwap = false;
+    this.field = 0;             // through binoculars (game/binoculars.js): the round field's radius, next to the height of the view. Only a square round that is drawn: the rest is dark anyway
+    this.blank = new THREE.Scene();
     this.target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples, count: 2 });
     this.target.depthTexture = new THREE.DepthTexture(1, 1);
   }
@@ -28,8 +30,16 @@ export class ScenePass extends Pass {
   }
 
   render(renderer) {
-    renderer.setRenderTarget(this.target);
+    const t = this.target, r = Math.ceil(this.field * t.height) + 4, part = this.field > 0;
+    t.scissorTest = false;
+    renderer.setRenderTarget(t);
     renderer.clear();
+    if (part) {
+      if (!this.part) renderer.render(this.blank, this.camera);          // (what was there before mustn't stay round it, and glow into it)
+      t.scissor.set(Math.max(Math.floor(t.width / 2) - r, 0), Math.max(Math.floor(t.height / 2) - r, 0), Math.min(2 * r, t.width), Math.min(2 * r, t.height)); t.scissorTest = true;
+      renderer.setRenderTarget(t);
+    }
+    this.part = part;
     renderer.render(this.scene, this.camera);
   }
 

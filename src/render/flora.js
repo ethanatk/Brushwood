@@ -6,12 +6,14 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { atmos } from './atmosphere.js';
+import { lens } from './lens.js';
 import { patchGround, terrainUniforms } from './terrainMaterial.js';
 import { SPECIES } from '../world/trees.js';
 import { motion, MOTION_VERTEX_PARS, MOTION_FRAGMENT_PARS, MOTION_WRITE, motionVertex } from './motion.js';
 
 const SCATTER_TILE = 128, GRASS_TILE = 24;
 const NEAR = 125;                  // full trees within this distance (m)
+const LENS_FAR = 520, LENS_WIDE = 0.12;       // through binoculars (lens.js), and as far out as this (m), and this far (rad) to either side of what they show
 const IMP_FAR = 2600;              // impostors out to here
 // Impostors cast shadows only this close. Past it a tree's shadow is a few pixels, yet drawing all
 // ~50,000 distant impostors into the shadow maps cost about 3 ms a frame (measured in the forest).
@@ -496,6 +498,9 @@ export class Flora {
         });
       }
     }
+    // binoculars up or down, or turned nearly to where the full trees end
+    const L = (this.lens ??= { zoom: 1, x: 0, z: -1 });
+    if (L.zoom !== lens.zoom || (lens.zoom > 1 && L.x * lens.x + L.z * lens.z < Math.cos(LENS_WIDE * 0.55))) { Object.assign(L, { zoom: lens.zoom, x: lens.x, z: lens.z }); this.nearDirty = true; }
     if (this.dirty) { this.nearDirty = this.farDirty = true; this.lastFarAt = -1e9; this.dirty = false; }
     if (this.settings.grass) this.askGrass(c);
     if (this.settings.brush) this.askBrush(c);
@@ -553,7 +558,8 @@ export class Flora {
   /** The trees and boulders round about: full ones, then pictures with shadows, then without. */
   rebuild(c) {
     this.nearDirty = false; this.last.copy(c);
-    const near2 = this.settings.near ** 2, rock2 = ROCK_FAR * ROCK_FAR, shadow2 = IMP_SHADOW * IMP_SHADOW, far2 = this.settings.impostorFar ** 2;
+    const near = this.settings.near ** 2, magnified = Math.min(this.settings.near * lens.zoom, LENS_FAR) ** 2, full = (x, z, d2) => d2 < near || (d2 < magnified && lens.takes(x, z, 5, LENS_WIDE));
+    const rock2 = ROCK_FAR * ROCK_FAR, shadow2 = IMP_SHADOW * IMP_SHADOW, far2 = this.settings.impostorFar ** 2;
     const showTrees = this.settings.trees;
     let nearN = [0, 0, 0], midN = [0, 0, 0], ringN = [0, 0, 0], rockN = [0, 0, 0];
     const lists = [];
@@ -562,7 +568,7 @@ export class Flora {
       lists.push(s);
       for (let t = 0; t < s.trees.length; t += 6) {
         const ex = s.trees[t] - c.x, ez = s.trees[t + 2] - c.z, d2 = ex * ex + ez * ez;
-        if (d2 < near2) nearN[s.trees[t + 5]]++; else if (d2 < shadow2) midN[s.trees[t + 5]]++; else if (d2 < far2) ringN[s.trees[t + 5]]++;
+        if (full(ex, ez, d2)) nearN[s.trees[t + 5]]++; else if (d2 < shadow2) midN[s.trees[t + 5]]++; else if (d2 < far2) ringN[s.trees[t + 5]]++;
       }
       for (let t = 0; t < s.rocks.length; t += 6) rockN[s.rocks[t + 5]]++;
     }
@@ -575,7 +581,7 @@ export class Flora {
         if (d2 >= far2) continue;
         const sp = this.species[T[t + 5]];
         const m = matrix(T[t], T[t + 1], T[t + 2], T[t + 3], T[t + 4]);
-        if (d2 < near2) { sp.bark.push(m); sp.foliage.push(m); } else if (d2 < shadow2) sp.imp.push(m); else sp.impRing.push(m);
+        if (full(ex, ez, d2)) { sp.bark.push(m); sp.foliage.push(m); } else if (d2 < shadow2) sp.imp.push(m); else sp.impRing.push(m);
       }
       const B = s.rocks;
       for (let t = 0; t < B.length; t += 6) {

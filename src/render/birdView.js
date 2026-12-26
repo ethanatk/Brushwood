@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { lens } from './lens.js';
 import { carried } from './motion.js';
 
 const RUNS = new Set(['flap', 'soar', 'perch', 'walk', 'float']);      // movements that go round and round, and aren't timed by the host
@@ -103,12 +104,13 @@ export class BirdView {
     this.frame++;
     for (const d of all) {
       const x = d.x - c.x, y = d.y - c.y, z = d.z - c.z, far = Math.hypot(x, y, z);
-      if (far > this.B.FAR) continue;
+      const near = far / (lens.takes(x, z, 1, 0.1) ? lens.zoom : 1);          // how near it looks: through binoculars (lens.js), nearer than it is
+      if (near > this.B.FAR) continue;
       let r = this.rigs.get(d.id);
       if (!r && !this.spare[d.kind].length && built++) continue;            // (a new figure takes some ms to put together: one a frame)
       here.add(d.id);
       if (!r) this.rigs.set(d.id, (r = this.take(d)));
-      this.pose(r, d, far, dt, who, far < 12 || x * f.x + y * f.y + z * f.z > -3);
+      this.pose(r, d, near, dt, who, near < 12 || x * f.x + y * f.y + z * f.z > -3);
     }
     for (const [id, r] of this.rigs) if (!here.has(id)) { r.root.visible = false; for (const m of r.extra) m.visible = false; this.spare[r.kind].push(r); this.rigs.delete(id); }
   }
@@ -123,6 +125,7 @@ export class BirdView {
     return r;
   }
 
+  /** far: m, how far off it looks. */
   pose(r, d, far, dt, who, seen) {
     for (const m of r.all) (m.userData.was ??= new THREE.Matrix4()).copy(m.matrixWorld);
     const p = r.root.position, fresh = r.fresh || Math.hypot(d.x - p.x, d.z - p.z) > 12, before = r.since;

@@ -8,6 +8,7 @@ const PARTS = [
   ['Gathering', [[['E'], 'Pick up; hold to keep going'], [['Q'], 'Drop one'], [['Shift', 'Q'], 'Drop the whole stack'], [['1–8'], 'Choose a slot'], [['Wheel'], 'Next slot'], [['I'], 'Open your pack']]],
   ['Dead trees', [[['E'], 'Chop; hold to keep going']]],
   ['Fishing', [[['C'], 'Take out the rod; again to put it away'], [['Mouse'], 'Hold to swing back, let go to cast'], [['Click'], 'Strike as the float goes under, or, in the sea, as the rod is pulled down'], [['Mouse'], 'Hold to reel; ease off when a fish runs'], [['A', 'D'], 'Lean the rod against it'], [['E'], 'Keep your catch'], [['Q'], 'Let it go'], [['L'], 'Your logbook']]],
+  ['Binoculars', [[['Z'], 'Lift them to your eyes; again to put them down'], [['Wheel'], 'Closer, or a wider view']]],
   ['Campfires', [[['B'], 'Choose a spot; again to stop'], [['E'], 'Build it there'], [['E'], 'At a fire: put wood on'], [['E'], 'With a fish chosen: put it over the fire'], [['E'], 'At a cooked fish: help yourself']]],
   ['Your tent', [[['T'], 'Choose a spot; again to stop'], [['E'], 'Lay it out, then do each job; hold to hammer'], [['E'], 'At the door: crawl in or out'], [['E'], 'Inside, at your bedroll: turn in. Once everyone has, you all sleep for six hours'], [['T'], 'Once it’s laid out: color, door, pack up']]],
   ['Vehicles', [[['V'], 'Choose the ATV or the boat'], [['E'], 'Put it where you’re looking'], [['Wheel'], 'Turn it'], [['V'], 'Again, to stop choosing']]],

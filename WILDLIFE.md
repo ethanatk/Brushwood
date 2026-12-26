@@ -210,3 +210,14 @@ choose places in your sight: about two thirds of the time. If you sit in a clear
 too near; the chickadees' name, and thin high notes between them; a small flutter of wings close by.
 
 **Checks:** `node tools/checkSongbirds.mjs`. **To find them:** the testing tools (;) have a folder for each. **Not reviewed by Ethan yet:** everything here but the design.
+
+## Binoculars (in the game 25DEC2026; asked for by Ethan, details not reviewed by him yet)
+
+Songbirds are true to size, so beyond a few meters they are specks. Z lifts a pair of binoculars and puts them down; everyone has one, and it takes no room in the pack.
+
+- **Magnification is real:** 10 times to begin with, 4 to 16 with the wheel. A thrush 30 m off, about three pixels to the bare eye, shows its orange breast and what it's doing.
+- **What they magnify is drawn finer** (src/render/lens.js), and only that: birds, deer, trees and ground go by how near they *look*. The rest of the island stays as it was, and only the square round the field is drawn, so that they mostly cost less than the bare view. Staring close into leaves is the dear case.
+- **On foot you can only creep** (1.4 m/s), your hands shake a little (not if the system asks for less motion), and jumping, swimming, climbing, driving off or using your hands puts them down. They work from a parked ATV and a drifting boat.
+- **Birds show themselves:** songbirds choose perches in plain view of someone within 40 m, and within 90 m of someone looking through binoculars. Even so leaves hide most of them most of the time, so it pays to stand still at the edge of a clearing.
+- **Friends** see you hold them up, and which way you look. A friend looking through theirs is told of small birds from twice as far.
+- blender/binoculars.py makes the model; tools/checkBinoculars.mjs checks the sums, the lens and what goes over the network.

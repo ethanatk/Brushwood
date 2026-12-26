@@ -24,6 +24,7 @@ import * as THREE from 'three';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { atmos, haze, lighting } from './atmosphere.js';
 import { LAMPS, LIT, fireUniforms } from './fireLight.js';
+import { lens } from './lens.js';
 
 const INKS = 20;                  // the look's 18, and two for grey weather (GREY_INKS)
 const FIRE_INKS = ['#8e1f10', '#d9481c', '#f5862a', '#ffc04a', '#fff0bd'];   // flames, whatever the hour
@@ -92,7 +93,7 @@ export class PaintPass extends Pass {
         uHazeCol: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
         uGain: { value: new THREE.Vector2(1, 1) },
         tFire: { value: null }, uFireOn: { value: 0 }, uDark: { value: 0 }, uFireInk: { value: FIRE_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) },
-        uEmberInk: { value: EMBER_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uFireCount: fireUniforms.uFireCount, uFireAt: fireUniforms.uFireAt, uLens: { value: new THREE.Vector2(1, 1) },
+        uEmberInk: { value: EMBER_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uFireCount: fireUniforms.uFireCount, uFireAt: fireUniforms.uFireAt, uZoom: { value: 1 }, uLens: { value: new THREE.Vector2(1, 1) },
         uCoatInk: { value: COAT_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uPlumeInk: { value: PLUME_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uSongInk: { value: SONG_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uCoat: { value: 0 }, tMotion: { value: null },
         uTorchInk: { value: TORCH_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uTorch: { value: 0 }, uCaveInk: { value: CAVE_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uCamWorld: { value: new THREE.Matrix4() }, ...caveUniforms, uLampCount: fireUniforms.uLampCount, uLampAt: fireUniforms.uLampAt, uLampDir: fireUniforms.uLampDir,
       },
@@ -105,7 +106,7 @@ export class PaintPass extends Pass {
         uniform vec4 uHazeCol[3];           // sRGB, how much
         uniform vec2 uGain;                 // lightness, colourfulness
         uniform sampler2D tFire; uniform float uFireOn, uDark; uniform vec3 uFireInk[5];
-        uniform vec3 uEmberInk[8]; uniform int uFireCount; uniform vec4 uFireAt[${LIT}]; uniform vec2 uLens;   // lens: half the view's width and height, 1 m off
+        uniform vec3 uEmberInk[8]; uniform int uFireCount; uniform vec4 uFireAt[${LIT}]; uniform vec2 uLens; uniform float uZoom;   // zoom: how much binoculars magnify (lens.js); lens: half the view's width and height, 1 m off
         uniform vec3 uTorchInk[${TORCH_INKS.length}]; uniform float uTorch; uniform int uLampCount; uniform vec4 uLampAt[${LAMPS}], uLampDir[${LAMPS}];
         uniform vec3 uCoatInk[${COAT_INKS.length}], uPlumeInk[${PLUME_INKS.length}], uSongInk[${PLUME_INKS.length}]; uniform float uCoat; uniform sampler2D tMotion;
         varying vec2 vUv;
@@ -145,7 +146,7 @@ export class PaintPass extends Pass {
           vec2 px = 1.0 / uSize;
           float zc = viewZ(vUv);
           bool sky = zc > 1e5;
-          float far = sky ? 1.0 : smoothstep(120.0, 2500.0, zc);
+          float far = sky ? 1.0 : smoothstep(120.0, 2500.0, zc / uZoom);
 
           // ---- shapes: Kuwahara over eight wedges; bigger dabs further off
           float spread = clamp(uSize.y / 720.0, 0.75, 2.0) * uBrush * mix(1.1, 2.2, far);
@@ -296,7 +297,7 @@ export class PaintPass extends Pass {
               j = min(j, 0.35 - abs(log2(viewZ(vUv - dk) / zc)) * 3.0 + j);
               jump = max(jump, j);
             }
-            float t0 = mix(1.6, 0.6, smoothstep(60.0, 800.0, zc));
+            float t0 = mix(1.6, 0.6, smoothstep(60.0, 800.0, zc / uZoom));
             float line = smoothstep(t0, t0 + 0.5, jump) * (1.0 - 0.7 * smoothstep(800.0, 6000.0, zc));
             vec3 dark = toSRGB(fromOklab(uInk[0]));
             col = mix(col, mix(col, dark, 0.8), line * uLines * (1.0 - fire));
@@ -355,6 +356,7 @@ export class PaintPass extends Pass {
     u.uCamWorld.value.copy(this.camera.matrixWorld);
     u.uLens.value.set(this.camera.aspect, 1).multiplyScalar(Math.tan((this.camera.fov * Math.PI) / 360));
     u.tFire.value = fire; u.uFireOn.value = fire ? this.fireGain : 0;
+    u.uZoom.value = lens.zoom;
     u.uLines.value = s.lines; u.uPaper.value = s.paper;
     this.pickLook();
     renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);

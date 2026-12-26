@@ -134,7 +134,7 @@ class Songbirds extends Walkers {
   taken(x, z, room = 0.3) { return (this.walls ??= this.blocks()).some((b) => Math.hypot(b.x - x, b.z - z) < b.r + room); }
   /** Limbs within r m of (x, z), lo to hi m up, that are free: the best first, by good(p), and luck. */
   limbs(d, f, x, z, r, lo, hi, good = () => 0) {
-    const eyes = d.from || this.night ? null : f.odd ?? this.near?.find((p) => Math.hypot(p.x - x, p.z - z) < 40);         // out where it can be seen, rather, when someone's about
+    const eyes = d.from || this.night ? null : f.odd ?? this.near?.find((p) => Math.hypot(p.x - x, p.z - z) < (p.glass ? 90 : 40));         // out where it can be seen, rather, when someone's about, or watches from farther off through binoculars
     return this.woods.around(x, z, r, lo, hi).filter((p) => (p.x - d.x) ** 2 + (p.z - d.z) ** 2 + (p.y - d.y) ** 2 > 0.16 && !(p.id && !this.standing(p.id)) && !(p.bush && this.taken(p.x, p.z, 1.6)) && this.off(p.x, p.z) > this.K.CLEAR * 0.6
       && !f.birds.some((o) => o !== d && Math.hypot((o.goal?.perch ?? o.foot ?? o).x - p.x, (o.goal?.perch ?? o.foot ?? o).z - p.z, (o.goal?.perch ?? o.foot ?? o).y - p.y) < 0.35))
       .map((p) => ({ p, w: this.rand() + good(p) })).sort((a, b) => b.w - a.w).slice(0, eyes ? 40 : 10).map((q) => { if (eyes) q.w += (f.odd ? 1.4 : 0.7) * this.woods.shown(q.p, eyes); return q; }).sort((a, b) => b.w - a.w).slice(0, 10).map((q) => q.p)

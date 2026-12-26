@@ -206,7 +206,7 @@ export class TentHands {
   }
 
   /** How close to the eye things are drawn: inside, the canvas is a hand's breadth away; and your own arms, on an ATV or with the axe. */
-  get nearest() { return this.inside ? 0.04 : this.controls.held ? 0.12 : this.controls.swimming ? 0.08 : this.axe.out > 0.02 ? 0.08 : 0.3; }
+  get nearest() { return this.glass?.nearest ?? (this.inside ? 0.04 : this.controls.held ? 0.12 : this.controls.swimming ? 0.08 : this.axe.out > 0.02 ? 0.08 : 0.3); }
 
   // ------------------------------------------------------------ inside: the door or the bedroll
   /** What a key would do in here: { p (where, in the tent's frame; null: at the foot of the screen), what (for the prompt) }, or null for nothing just now. */

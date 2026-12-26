@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { HALF } from '../world/island.js';
 import { FALL } from '../world/rivers.js';
 import { riverMesh } from './riverWater.js';
+import { lens } from './lens.js';
 import { TILE, fallBoxes, touches } from '../world/ground.js';
 
 const N = 64;                  // cells per tile side
@@ -14,6 +15,7 @@ const ROOT = HALF * 2;         // the root tile covers the whole square
 const MIN_SIZE = TILE;         // the finest tiles: CELL (1.5 m) cells (world/ground.js works out the ground as drawn here)
 // (except round a waterfall, where they split once more, to 0.75 m, so the lip and the rock stay crisp)
 const SPLIT = 1.9;             // split when nearer than SPLIT × the tile's size
+const CLOSER = 5;              // at most this many times nearer than it is, for what binoculars magnify (lens.js)
 const KEEP = 900;              // tiles kept in memory, at most
 
 let SHARED_INDEX = null;
@@ -158,7 +160,8 @@ export class Terrain {
     const visit = (t) => {
       t.used = this.frame;
       this.ask(t, cam);
-      const want = (t.size > MIN_SIZE || t.fine) && this.dist(t, cam) < t.size * SPLIT;
+      const k = lens.takes(t.cx - cam.x, t.cz - cam.z, t.size * 0.7072, 0.05) ? Math.min(lens.zoom, CLOSER) : 1;
+      const want = (t.size > MIN_SIZE || t.fine) && this.dist(t, cam) / k < t.size * SPLIT;
       if (want) {
         const kids = [0, 1, 2, 3].map((q) => this.tile(t.level + 1, t.i * 2 + (q & 1), t.j * 2 + (q >> 1)));
         kids.forEach((k) => { k.used = this.frame; this.ask(k, cam); });
