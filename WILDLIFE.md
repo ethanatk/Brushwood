@@ -42,7 +42,7 @@ nesting puffins and no salmon runs.
 | | **Woodland birds, heard more than seen** | | |
 | [x] | Songbirds: varied thrush, Pacific wren, chestnut-backed chickadee | Woods by day, most at dawn | Heard daily, small ones flitting |
 | [ ] | Sooty grouse | Hooting from conifers on the slopes | Heard often, seen rarely |
-| [ ] | Owl | Woods at night | Heard some nights, seen rarely |
+| [x] | Owl | Woods at night | Heard some nights, seen rarely |
 | | **A showpiece** | | |
 | [ ] | The herring spawn | One bay turned milky turquoise, with gulls, eagles, sea lions and whales gathered | One place, for a while |
 
@@ -295,3 +295,34 @@ boughs. `src/game/squirrels.js` is its life; `src/render/squirrelView.js` draws 
 **Sounds** (AMB-18): a bark to each jerk of its body, the rattle, a squeak as it bolts, claws on bark. All made in code, not judged by ear.
 
 **Checks:** `node tools/checkSquirrels.mjs`. **To find one:** the Squirrels folder in the testing tools (;). **Not reviewed by Ethan yet:** everything here but the design.
+
+## The great horned owl (design approved by Ethan 25DEC2026; put in the game after that)
+
+**The bird.** `blender/owl.py` writes `assets/models/owl.glb` and `owl.json`, on the shared bird code (`birds.py`, `birds_moves.py`); `design/owl.html` shows it.
+0.56 m from bill to tail and 1.30 m across the wings: the dark race of this coast (*saturatus*), dark grayish brown, heavily barred, tinged tawny, feathered to the claws. Male and female look alike, so there's one coat.
+45,600 triangles near, 3,200 afar.
+
+**What only it has.** Its head is a ball on its shoulders and turns by itself, as far as 150° in its movements, so it can look straight behind it. Its eyes look ahead. Bones of its own move the ear tufts
+(up when alert, flat in flight), the eyelids (it blinks, and dozes with them all but shut) and the white throat, which swells as it hoots.
+
+**Movements.** Looking about, hooting (five hoots, leaning out with its tail cocked), staring (body still, head slid from side to side, bobbed and tipped), dozing by day, preening, taking off, flapping (three slow
+beats a second), gliding, landing. It has none for the ground: standing, its tail hangs below its feet, so it needs a branch or a stump.
+
+**In the Painted style** (tried on the island from the console, in sun, shade, dusk and night, and by flashlight): the deer's inks turn its throat lavender in the shade, the birds' turn it gray, the squirrel's orange. It needs 14 of its own,
+which were tried in place of the seal's and aren't in `paint.js` yet:
+`#15120f #2b221b #41342a #594838 #735e49 #8f7a62 #a89a85 #c8beab #e2dbcc #f5f1e6 #6e4a30 #93683f #b98a58 #6b645a`. Eyes and claws take the birds' (`plume`), which have the yellow.
+At night the white throat is what's seen first. A flashlight from under 3 m washes it nearly white.
+
+**For when it goes in:** its eyes should shine in a flashlight (`eyeShine.js`); its wings make next to no sound; the hoot needs making (AMB-05 in `SOUNDS.md`).
+
+### How it lives (src/game/owls.js; not reviewed by Ethan yet)
+
+- 29 pairs on seed 1701, at most one to a 900 m square. Awake from about 6:25 PM to 5:40 AM, and never in storms.
+- By day each dozes on one of two boughs close to the trunk of a tall fir (`tools/findRoosts.mjs`), hidden from below. With no direct way home, it circles once and comes down.
+- By night they hoot in bouts, he deep and she higher in answer, about 20 hoots a night from a pair, fewer on quiet nights; between bouts they go from perch to perch.
+- On about half of nights, one comes to a tree near whoever stays in one place, looks, hoots and leaves.
+- People: it stares; walk up to a low one and it goes, creep and it often stays; a flashlight held on it for 14 s sends it off. Eyes shine orange in a beam.
+- It has no strike and no ground pose, so it never catches anything.
+- The hoots (AMB-05) are made in code, timed to the clip; the wings are silent on purpose.
+- In a flashlight it keeps inks of its own, with the glare held back (paint.js): its browns and bars were bleached away within 6 m.
+- Check: `node tools/checkOwls.mjs`. Looked over in the game 26DEC2026: perched, hooting, roosting, gliding, landing, flashlight, eye shine. The voice hasn't been judged by ear.

@@ -22,8 +22,9 @@ const turnTo = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export class BirdView {
   /** B: what sets this kind apart: file (its model) · K (its game's: ACT, ACTS, KINDS, PATHS, SOLE, STANDS …) · FAR, NEAR: m, not drawn beyond the one, nor with all its
-   *  feathers beyond the other · ROUGH: by material · coat(material): is that drawn in the inks for an animal's coat (true), or a black, gray or white bird's ('plume')? · LOOKS: m, it looks at whoever is within this ·
-   *  TILT: how far it lays its head over as it does · EASE: 1/s, how fast each movement takes over from the last (the rest: 6) · FROM: where in a wingbeat it begins, by what it did before · REACH: m, half as wide as it gets */
+   *  feathers beyond the other · ROUGH: by material · coat(material): is that drawn in the inks for an animal's coat (true), or a black, gray or white bird's ('plume' …)? · LOOKS: m, it looks at whoever is within this ·
+   *  TILT: how far it lays its head over as it does · EASE: 1/s, how fast each movement takes over from the last (the rest: 6) · FROM: where in a wingbeat it begins, by what it did before · REACH: m, half as wide as it gets ·
+   *  NECK: how a look round is shared out along it, if not as most have it · TURN: 1/s, how quickly its head comes round (13) */
   /** ground(x, z): as drawn. water(x, z): how high the water stands there now, less its usual level. people(): [{ x, y, z }], everyone as drawn (their eyes).
    *  splash(x, y, z, hard): something hits the water. compile(root): get its shaders ready, without holding anything up. */
   constructor(B, scene, ground, shadowed, { people, water, splash, compile }) {
@@ -210,12 +211,17 @@ export class BirdView {
         yaw = Math.abs(off) > 3 ? r.look : clamp(off, -2.7, 2.7); tip = clamp(Math.atan2(n.y - p.y - 0.25, Math.hypot(n.x - p.x, n.z - p.z)), -1.25, 0.5);
       }
     }
-    const k = 1 - Math.exp(-dt * 13);                                           // (quickly, as birds do)
+    this.turn(r, d, dt, yaw, tip);
+  }
+
+  /** Its head brought round: yaw from the front, tip up. */
+  turn(r, d, dt, yaw, tip) {
+    const k = 1 - Math.exp(-dt * (this.B.TURN ?? 13));                          // (quickly, as birds do)
     r.look += (yaw - r.look) * k; r.tip += (tip - r.tip) * k; r.lean += (r.minds * this.B.TILT - r.lean) * k * 0.6;
     if (Math.abs(r.look) + Math.abs(r.tip) + Math.abs(r.lean) < 0.01) return;
     r.root.updateMatrixWorld();
     let turned = d.yaw;
-    for (const [name, share] of NECK) {
+    for (const [name, share] of this.B.NECK ?? NECK) {
       const b = r.bones[name], up = b.parent.getWorldQuaternion(this.p);
       turned += r.look * share;
       this.q.setFromAxisAngle(this.v.set(Math.cos(turned), 0, -Math.sin(turned)), r.tip * (name === 'head' ? 0.7 : share * 0.5));

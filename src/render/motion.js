@@ -6,7 +6,7 @@
 // and the TAA pass works out where it was from the depth buffer and the camera's movement.
 //
 //   rg  the movement in screen units (0..1 across the screen), this frame minus last frame
-//   a   an animal's coat adds 1 here, and a bird's black, gray or white feathers 2 (a bright small one's 3, a seal's coat 4, a squirrel's 5): a - b tells which of paint.js's inks are for it
+//   a   an animal's coat adds 1 here, and a bird's black, gray or white feathers 2 (a bright small one's 3, a seal's coat 4, a squirrel's 5, an owl's feathers 6): a - b tells which of paint.js's inks are for it
 //   b   1 where a swaying plant wrote it. After multisampling this is the share of the pixel the plant
 //       covers, and rg is scaled by the same share, so rg / b is the plant's own movement.
 //
@@ -48,7 +48,7 @@ export function motionVertex(now, delta) {
 /** Fragment code, after the standard output: this pixel's own movement. */
 export const MOTION_WRITE = 'pc_motion = vec4((vMotionNow.xy / vMotionNow.w - vMotionPrev.xy / vMotionPrev.w) * 0.5, 1.0, 1.0);';
 
-const MARKS = { true: '1.0', plume: '2.0', song: '3.0', seal: '4.0', squirrel: '5.0' };
+const MARKS = { true: '1.0', plume: '2.0', song: '3.0', seal: '4.0', squirrel: '5.0', owl: '6.0' };
 const SEA = `
   float seaDeep = uSea - cameraPosition.y + dot(vViewPosition, viewMatrix[1].xyz);
   if (seaDeep > 0.0) {
@@ -61,7 +61,7 @@ const SEA = `
  *  last frame, from mesh.userData.was, its matrixWorld then. Otherwise it is taken for part of the land, and smears when it
  *  keeps pace with your eyes. One material to a mesh. The matrices are worked out here rather than in the shader, which is
  *  too coarse so near the eye and so far from the island's middle. coat: is it an animal's, to be drawn in the inks for
- *  those? Then true; or 'plume' for the inks of birds that aren't brown, 'song' for the bright small ones', 'seal' or 'squirrel'.
+ *  those? Then true; or 'plume' for the inks of birds that aren't brown, 'song' for the bright small ones', 'seal', 'squirrel' or 'owl'.
  *  sea: { value: how high the water stands about it }, for one that swims: what's under that is seen as through dim green water, less
  *  the deeper it is and the flatter one looks in, and isn't drawn in those inks. (Thinned out by leaving pixels away, which TAA evens
  *  out: the bed shows through as it should, and the water is drawn over both.) */

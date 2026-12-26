@@ -37,7 +37,7 @@ ALONG = A(0, 0.14, 0.32, 0.50, 0.64, 0.76, 0.87, 0.94, 0.98, 1.0)               
 
 
 class Maker:
-    """One species. look: its shapes and colours (raven.py says what it must have)."""
+    """One species. look: its shapes and colours (raven.py says what it must have; lay, also, extra and GAZE, which only some have, are in owl.py)."""
 
     def __init__(self, sp, look):
         self.sp, self.look, self.J = sp, look, sp.J
@@ -69,7 +69,7 @@ class Maker:
             W[:, self.ix[n]] = held * (1 - a)
             held = held * a
         W[:, self.ix["head"]] = held
-        return W
+        return self.look.also(self, P, W) if hasattr(self.look, "also") else W
 
     def melt(self):
         """Head and neck made one surface: each of the two fields gets the other melted into it; build() then keeps the head of the one, the body of the other."""
@@ -196,7 +196,7 @@ class Maker:
 
     def eye(self, kind, far):
         at, r, cols = self.look.eye(kind)                                     # cols: pupil, iris, ring
-        look = unit(A(0.92, 0.38, 0.02))
+        look = unit(A(*getattr(self.look, "GAZE", (0.92, 0.38, 0.02))))
         a = unit(np.cross(look, (0, 0, 1.0)))
         b = np.cross(a, look)
         rings, n = ((0, 0.5, 1.0, 1.6), 7) if far else ((0, 0.40, 0.44, 0.95, 1.00, 1.7), 16)
@@ -218,7 +218,7 @@ class Maker:
     # ------------------------------------------------------------ the whole bird
     def build(self, kind, rig, far=False):
         rng, f, L, sp = np.random.default_rng(41), self.f, self.look, self.sp
-        parts = []
+        parts, small = [], getattr(L, "lay", E.small)
         P, F, n = skinned(f["trunk"], "trunk", L.FACES[0] // 5 if far else L.FACES[0])
         if L.MELT:
             at = (P[F].mean(1) - self.J["head"]) @ self.HR
@@ -228,12 +228,12 @@ class Maker:
         parts.append((P, F, n, mix(root, tip, 0.45) * (0.72 + 0.28 * ao), self.trunk_w(P), PLUME))
         if not far:
             for q, m, d, long, wide, lift, sharp, (a, b) in L.feathers(P, F, f["trunk"], kind, rng):
-                fp, ff, fn, fc, who = E.small(q, m, d, long, wide, a, b, rng, f=f["trunk"], lift=lift, sharp=sharp)
+                fp, ff, fn, fc, who = small(q, m, d, long, wide, a, b, rng, f=f["trunk"], lift=lift, sharp=sharp)
                 parts.append((fp, ff, fn, fc, self.trunk_w(q)[who], PLUME))
             for q, face, aim, long, wide, (a, b), on in L.over(kind, rng):                       # over the roots of wings and tail
                 for e in (1, -1):
                     s = A(e, 1, 1)
-                    fp, ff, fn, fc, who = E.small(q * s, unit(face * s), aim * s, long, wide, a, b, rng, lift=0.012)
+                    fp, ff, fn, fc, who = small(q * s, unit(face * s), aim * s, long, wide, a, b, rng, lift=0.012)
                     W = self.trunk_w(q * s)[who] if on == "trunk" else self.all(len(fp), "tail") * 0.7 + self.all(len(fp), "pelvis") * 0.3
                     parts.append((fp, ff, fn, fc, W, PLUME))
         # head
@@ -249,7 +249,7 @@ class Maker:
         parts.append((self.H(h), F, n @ self.HR.T, col * (0.66 + 0.34 * ao), W, np.where(horn[F].mean(1) > 0.5, beak, PLUME)))
         if not far:
             for q, m, d, long, wide, lift, sharp, (a, b) in L.face_feathers(h, F, f["skull"], kind, rng):
-                fp, ff, fn, fc, who = E.small(q, m, d, long, wide, a, b, rng, lift=lift, f=f["skull"], sharp=sharp)
+                fp, ff, fn, fc, who = small(q, m, d, long, wide, a, b, rng, lift=lift, f=f["skull"], sharp=sharp)
                 k = ramp(0.003, back, q[:, 1])[:, None] * 0.6
                 parts.append((self.H(fp), ff, fn @ self.HR.T, fc, (self.all(len(q), "head") * (1 - k) + self.all(len(q), "neck3") * k)[who], PLUME))
         h, F, n = skinned(f["lower"], "lower", 90 if far else getattr(L, "CHIN_FACES", 700))
@@ -277,7 +277,7 @@ class Maker:
         laid = None if far else L.leg_feathers(P, F, f["leg"], kind, cuff, rng)
         if laid:
             fq, m, d, long, wide, lift, sharp, (a, b) = laid
-            fp, ff, fn, fc, who = E.small(fq, m, d, long, wide, a, b, rng, lift=lift, f=f["leg"], sharp=sharp)
+            fp, ff, fn, fc, who = small(fq, m, d, long, wide, a, b, rng, lift=lift, f=f["leg"], sharp=sharp)
             both.append((fp @ turn, ff, fn @ turn, fc, self.leg_w(fq)[who], PLUME))
         if sp.web:
             for P, F, n, W in self.web(far):
@@ -290,6 +290,8 @@ class Maker:
         for i in range(sp.tail_n):
             at, d, long = sp.tail[f"R{i + 1}"]
             both += self.vane(f"R{i + 1}R", at, d, long, L.TAIL_WIDE, None, far, L.tail_tint(i, kind), stack=0.0005 * (3 - i), roll=-2.0, camber=0.05, pointed=0.35, even=0.5)
+        if hasattr(L, "extra"):                                                   # what only this bird has: the right one of each
+            both += L.extra(self, kind, far, rng)
         for p in both:
             parts += [p, self.mirrored(p)]
         return E.solid(kind + ("Far" if far else ""), parts, self.names, rig)

@@ -198,7 +198,7 @@ priorities count only within this group. Wildlife should go quiet in heavy rain 
 | [x] | AMB-01 | Songbirds: the varied thrush's long note and its chuck, the wren's song and scolding, the chickadees' call and their thin contact notes, and small wings close by | Woods by day | Hit | Place | 1 |
 | [x] | AMB-03 | Gulls: the long call, mewing on the wing, and a short alarm as they go up, with wingbeats close by and a splash as one settles on the water (cloth and swimming recordings) | Coast by day | Hit | Place | 1 |
 | [x] | AMB-04 | Dawn chorus: the thrushes and wrens themselves (AMB-01), who sing most at first light | Woods around sunrise | Hit | Place | 2 |
-| [ ] | AMB-05 | Owl | Woods at night, now and then | Hit ×4 | Place | 2 |
+| [x] | AMB-05 | Great horned owl: five soft hoots, his deep and hers higher | Woods at night, now and then | Hit ×4 each | Place | 2 |
 | [ ] | AMB-06 | Frogs | Lakes and slow streams at dusk and night | Loop | Place | 2 |
 | [ ] | AMB-07 | Loon | Lakes at dusk and dawn, rarely | Hit ×3 | Place | 2 |
 | [x] | AMB-08 | Raven: croaks, a hollow knocking to its mate, and the swish of its wings close by (cloth recording) | Woods and mountains by day | Hit | Place | 2 |
@@ -218,6 +218,7 @@ priorities count only within this group. Wildlife should go quiet in heavy rain 
 - **Wood growing back, and cold fire rings disappearing:** both happen only when nobody is near.
 - **Snow falling and fog:** the island just gets quieter, with the wind turned down.
 - **Flying, viewpoints and the Look test panel:** testing tools, not part of the game.
+- **An owl's wings:** they make no sound in life either.
 - **Bigfoot's voice:** he has none. The far-off light in the sky is silent too: it's kilometers away.
 - **Music:** not a sound effect, so not listed here. (The title screen's fire, heard once the theme song has ended, is FIR-01 to FIR-03 again.)
 

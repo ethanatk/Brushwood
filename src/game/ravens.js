@@ -5,7 +5,7 @@
 // on one side; then on the ground a few yards off, hopping about, looking you over. They touch nothing and want nothing. Go up
 // to one and it hops away; go nearer and it flies, though not far. After a while they've seen enough, and go home.
 import { DEAD, TREE_CELL } from '../world/trees.js';
-import { TAU, air, topOf } from './flight.js';
+import { TAU, air } from './flight.js';
 import { Walkers, clipsOf, level } from './walkers.js';
 
 export const KINDS = ['adult'];
@@ -46,29 +46,6 @@ export class Ravens extends Walkers {
     return null;
   }
 
-  /** Puts in `out` up to `most` trees to sit in, r0 to r1 m from (x, z), the best first by good(top, tree), none within 12 m of another. */
-  * trees(A, x, z, r0, r1, most, tries, out, good, at = {}) {
-    at.y0 = this.island.height(x, z);
-    const found = [], c = Math.floor(x / TREE_CELL), d = Math.floor(z / TREE_CELL), n = Math.ceil(r1 / TREE_CELL);
-    for (let a = c - n; a <= c + n; a++) {
-      for (let b = d - n; b <= d + n; b++) {
-        const t = A.tree(a, b), m = t ? Math.hypot(t.x - x, t.z - z) : 1e9;
-        if (!t || t.kind === 2 || m < r0 || m > r1) continue;
-        const p = topOf(t);
-        found.push({ ...p, id: t.kind === DEAD ? `${a},${b}` : null, low: t.kind === DEAD || t.kind === 1, flat: false, good: good(p, t, m) });
-      }
-      yield;
-    }
-    found.sort((p, q) => q.good - p.good);
-    for (const p of found.slice(0, tries)) {
-      if (out.length >= most) return;
-      if (out.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 12)) continue;
-      const ways = A.lines(p.x, p.y, p.z, false, true);
-      if (ways.length) out.push({ x: p.x, y: p.y, z: p.z, id: p.id, low: p.low, flat: false, ways });
-      yield;
-    }
-  }
-
   /** Puts (x, z) in `out` if it's open, level ground one can fly down to. */
   open(A, x, z, out, apart) {
     const s = this.island.sample(x, z), y = s.h;
@@ -92,7 +69,6 @@ export class Ravens extends Walkers {
       } else this.sit(d, q[Math.floor(this.rand() * q.length)], this.any(4, 40));
     });
   }
-  free(f, d, list) { return list.filter((p) => (!p.id || this.standing(p.id)) && !f.birds.some((o) => o !== d && (o.perch === p || o.goal?.perch === p))); }
 
   // ------------------------------------------------------------ what they've noticed
   step(dt, drawn) {

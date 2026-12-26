@@ -1,9 +1,10 @@
-// What the ravens and the gulls have in common beyond flying (flight.js): being at home on the ground. They walk about on it, turn on
+// What the ravens, the gulls and the owls have in common beyond flying (flight.js): being at home on the ground. They walk about on it, turn on
 // the spot, move off from whoever comes a little too near, and take wing from whoever comes nearer still.
 //
 // Where they can be is a list of places: { x, y, z, id (the dead tree it is, if one), low, flat (on the ground), wet (on the water),
-// ways (which ways one can come and go) }.
-import { Flyers, clamp, endOf, heading, smooth, turnTo, yawOf } from './flight.js';
+// ways (which ways one can come and go), outs (which ways one can go, if they're others), calm (how much nearer it lets people come there: × so much) }.
+import { DEAD, TREE_CELL } from '../world/trees.js';
+import { Flyers, clamp, endOf, heading, smooth, topOf, turnTo, yawOf } from './flight.js';
 
 const TURNS = 5;                        // rad/s, on the spot
 const JUMP = 0.27;                      // s into taking off that it's in the air: until then it can turn the way it's going
@@ -39,6 +40,32 @@ export const level = (isl, x, z, r = 2, most = 0.5) => Math.abs(isl.height(x + r
 export class Walkers extends Flyers {
   step(dt, drawn) { this.busy = 0; super.step(dt, drawn); }
 
+  /** Puts in `out` up to `most` trees to sit in, r0 to r1 m from (x, z), the best first by good(top, tree), none within 12 m of another. */
+  * trees(A, x, z, r0, r1, most, tries, out, good, at = {}) {
+    at.y0 = this.island.height(x, z);
+    const found = [], c = Math.floor(x / TREE_CELL), d = Math.floor(z / TREE_CELL), n = Math.ceil(r1 / TREE_CELL);
+    for (let a = c - n; a <= c + n; a++) {
+      for (let b = d - n; b <= d + n; b++) {
+        const t = A.tree(a, b), m = t ? Math.hypot(t.x - x, t.z - z) : 1e9;
+        if (!t || t.kind === 2 || m < r0 || m > r1) continue;
+        const p = topOf(t);
+        found.push({ ...p, id: t.kind === DEAD ? `${a},${b}` : null, low: t.kind === DEAD || t.kind === 1, flat: false, good: good(p, t, m) });
+      }
+      yield;
+    }
+    found.sort((p, q) => q.good - p.good);
+    for (const p of found.slice(0, tries)) {
+      if (out.length >= most) return;
+      if (out.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 12)) continue;
+      const ways = A.lines(p.x, p.y, p.z, false, true);
+      if (ways.length) out.push({ x: p.x, y: p.y, z: p.z, id: p.id, low: p.low, flat: false, ways });
+      yield;
+    }
+  }
+
+  /** Those of these places nobody has, nor is on the way to. */
+  free(f, d, list) { return list.filter((p) => (!p.id || this.standing(p.id)) && !f.birds.some((o) => o !== d && (o.perch === p || o.goal?.perch === p))); }
+
   /** One of them, new. */
   hatch(home, b, n) {
     return { id: `${home.key}:${n}`, ...b, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, bank: 0, v: 0, slope: 0, act: 0, since: 0, fish: 0, worry: 0, fright: 0, face: null, shy: null, said: -1e9, perch: null, goal: null, leg: null, ring: null };
@@ -57,7 +84,7 @@ export class Walkers extends Flyers {
 
   live(d, f, dt) {
     const { ACT } = this.K;
-    if ((d.act === ACT.takeoff || d.act === ACT.rise) && d.since < JUMP) d.yaw = d.turn[0] + d.turn[1] * smooth(0, JUMP, d.since + dt);
+    if ((d.act === ACT.takeoff || d.act === ACT.rise) && d.since < (this.K.JUMP ?? JUMP)) d.yaw = d.turn[0] + d.turn[1] * smooth(0, this.K.JUMP ?? JUMP, d.since + dt);
     super.live(d, f, dt);
   }
   doing(d, f) {
@@ -70,7 +97,7 @@ export class Walkers extends Flyers {
   // ------------------------------------------------------------ people
   /** What it makes of them. d.shy: someone a little nearer than it likes, whom it would walk away from. */
   nerves(d, dt) {
-    const R = this.K.REACH, by = d.perch.flat || d.perch.wet ? R.ground : R.tree;
+    const R = this.K.REACH, by = (d.perch.flat || d.perch.wet ? R.ground : R.tree) * (d.perch.calm ?? 1);
     let fear = 0, near = R.shy;
     d.shy = null;
     for (const p of this.near) {
@@ -111,13 +138,13 @@ export class Walkers extends Flyers {
   }
 
   // ------------------------------------------------------------ off, and down again
-  /** Off from where it is, if there's somewhere to go. fled: because it was made to. */
+  /** Off from where it is, if there's somewhere to go. fled: because it was made to. (K.TURNING: how much it would rather not turn round to go.) */
   leave(d, f, fled) {
     if (this.busy >= BUSY) return false;
     const wet = d.perch.wet, name = wet ? 'rise' : 'takeoff', E = wet ? this.K.RISES : this.K.LEAVES, [a, u] = this.K.PATHS[name](this.K.LONG[name]), now = heading(d.yaw), [wx, wz] = this.wind();
     const away = fled && d.from ? Math.atan2(d.foot.z - d.from.z, d.foot.x - d.from.x) : null;
     const bank = (h) => d.perch.flat && !wet && [0.7, 1.6, 2.8, 4.2].some((m) => this.island.height(d.foot.x + Math.cos(h) * m, d.foot.z + Math.sin(h) * m) > d.foot.y + 0.05 + 0.12 * m);      // (it may have walked to the foot of one)
-    const list = d.perch.ways.filter((h) => !bank(h)).map((h) => [h, 0.35 * Math.abs(turnTo(h - now)) - (away === null ? 0 : 1.6 * Math.cos(h - away)) + 0.12 * (Math.cos(h) * wx + Math.sin(h) * wz) + 0.6 * this.rand()]).sort((p, q) => p[1] - q[1]);
+    const list = (d.perch.outs ?? d.perch.ways).filter((h) => !bank(h)).map((h) => [h, (this.K.TURNING ?? 0.35) * Math.abs(turnTo(h - now)) - (away === null ? 0 : 1.6 * Math.cos(h - away)) + 0.12 * (Math.cos(h) * wx + Math.sin(h) * wz) + 0.6 * this.rand()]).sort((p, q) => p[1] - q[1]);
     for (const [h] of list.slice(0, 2)) {
       this.busy++;
       const goal = this.choose(d, f, { x: d.foot.x + Math.cos(h) * a, y: d.foot.y + u * d.size, z: d.foot.z + Math.sin(h) * a, h, v: E.v, slope: E.slope }, fled);

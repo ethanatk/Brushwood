@@ -726,6 +726,26 @@ function tsip(r) {
   return [fade(o, 0.03)];
 }
 
+// A great horned owl's five hoots, "hoo, hoo-hoo, hoo, hoo": [when each begins, s into its movement, how long it lasts] (the hoot in blender/owl.py; tools/checkOwls.mjs compares them)
+export const OWL_NOTES = [[0.85, 0.42], [1.575, 0.2], [1.975, 0.43], [2.65, 0.46], [3.35, 0.5]];
+export const OWL_FROM = 0.75;           // s into its movement that the sound begins
+/** Deep and soft, hardly more than one pure tone with breath about it, each swelling and sinking away; and the woods giving back a little of it. He's the bigger voice of the two, though she's the bigger bird. */
+const hooting = (f0) => (r) => {
+  const n = len(4.6), o = new Float32Array(n), f = f0 * between(r, 0.97, 1.03), air = filt(filt(white(n, r), 'bp', f * 1.1, 1.6), 'lp', f * 3);
+  OWL_NOTES.forEach(([t, long], k) => {
+    const at = len(t - OWL_FROM), m = len(long), short = long < 0.3, g = [0.72, 0.62, 1, 0.92, 0.86][k] * between(r, 0.94, 1.04), v = f * (short ? 1.03 : 1) * (1 - 0.008 * k);
+    let ph = 0;
+    for (let i = 0; i < m; i++) {
+      const u = i / m, s = i / RATE, e = g * smooth(0, short ? 0.35 : 0.24, u) * (1 - smooth(short ? 0.4 : 0.5, 1, u));
+      ph += (TAU * v * (0.955 + 0.06 * Math.sin(Math.PI * Math.min(u * 1.35, 1)) - 0.035 * smooth(0.6, 1, u))) / RATE;
+      o[at + i] += e * (1 + 0.05 * Math.sin(TAU * 11 * s)) * (Math.sin(ph) + 0.15 * Math.sin(2 * ph + 0.5) + 0.035 * Math.sin(3 * ph)) + 0.5 * e * air[at + i];
+    }
+  });
+  const back = filt(Float32Array.from(o), 'lp', f * 2.2);                          // off the trunks round about, duller and later
+  for (const [late, g] of [[0.083, 0.14], [0.151, 0.12], [0.237, 0.10], [0.352, 0.075], [0.49, 0.05], [0.66, 0.03]]) { const d = len(late * between(r, 0.92, 1.08)); for (let i = d; i < n; i++) o[i] += g * back[i - d]; }
+  return [fade(o, 0.1)];
+};
+
 /** A red squirrel's bark at whoever is under its tree: short, sharp and hoarse, falling as it goes. One to each jerk of its body (the scold in blender/squirrel_moves.py). */
 function chk(r) {
   const o = new Float32Array(len(0.2)), v = between(r, 0.93, 1.08), T = between(r, 0.055, 0.075), n = len(T);
@@ -889,6 +909,9 @@ export const SOUNDS = {
   timp: H('AMB-01', 'A wren scolds', 4, timp, 0.6),
   chickadee: H('AMB-01', 'A chickadee calls', 5, chickadee, 0.6),
   tsip: H('AMB-01', 'Chickadees keeping together', 6, tsip, 0.5),
+
+  hoot: H('AMB-05', 'A great horned owl hoots: he', 4, hooting(262), 0.7),
+  hootHer: H('AMB-05', 'A great horned owl hoots: she', 4, hooting(345), 0.7),
 
   chk: H('AMB-18', 'A red squirrel scolds', 6, chk, 0.65),
   rattle: H('AMB-18', 'A red squirrel’s rattle', 4, rattling, 0.6),

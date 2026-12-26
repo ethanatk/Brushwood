@@ -5,23 +5,26 @@
 // The songbirds sing as they're seen to, and further off than they're drawn: the thrush its one long note, the wren without a breath; the chickadees talk all day long.
 // The seals blow as they come up, grunt at one another on the beach, slap along over the stones, and go in with a splash.
 // The red squirrel barks at whoever comes near its tree, as its whole body jerks; rattles, to tell the others whose woods these are; and its claws are heard on the bark.
+// The great horned owls hoot, he deep and she higher, and are heard far off through the woods at night. Their wings make no sound, as in life.
 import { ACT } from '../game/deer.js';
 import { ACT as SEAL } from '../game/seals.js';
 import { ACT as DOING, BARKS } from '../game/squirrels.js';
 import { ACT as DOES, TOUCH } from '../game/eagles.js';
+import { ACT as OWL } from '../game/owls.js';
+import { OWL_FROM } from './synth.js';
 import { underfoot } from './underfoot.js';
 import { also, GROUND } from './doings.js';
 
 const any = (a, b) => a + (b - a) * Math.random(), clamp = (x, a = 0, b = 1) => Math.min(Math.max(x, a), b);
-const FAR = { puff: 48, grunt: 85, slap: 34, dip: 60, snort: 170, stamp: 45, step: 16, run: 75, chatter: 480, wings: 45, strike: 150, croak: 420, tok: 130, gull: 330, kek: 90, settle: 40, thrush: 215, wren: 125, dee: 75, tsip: 42, scold: 45, flutter: 11, bark: 85, rattle: 150, squeak: 40, claws: 15 };               // m
+const FAR = { puff: 48, grunt: 85, slap: 34, dip: 60, snort: 170, stamp: 45, step: 16, run: 75, chatter: 480, wings: 45, strike: 150, croak: 420, tok: 130, gull: 330, kek: 90, settle: 40, thrush: 215, wren: 125, dee: 75, tsip: 42, scold: 45, flutter: 11, bark: 85, rattle: 150, squeak: 40, claws: 15, hoot: 640 };               // m
 const STAMP = 1.65;                     // s into the clip that the foot comes down (blender/deer_moves.py)
 /** When hooves land in each gait, as shares of a stride: those that come down as good as together are one sound. */
 const LANDS = { walk: [0, 0.25, 0.5, 0.75], trot: [0, 0.5], bound: [0.02], gallop: [0, 0.14, 0.42, 0.55] };
 
 export class AnimalSounds {
   /** deer: Deer; view: DeerView; the rest: the birds' views. */
-  constructor({ doings, scape, island, ground, weather, deer, view, sealView, eagleView, ravenView, gullView, squirrelView, singers }) {
-    Object.assign(this, { doings, scape, island, ground, weather, view, sealView, eagleView, ravenView, gullView, squirrelView, singers });
+  constructor({ doings, scape, island, ground, weather, deer, view, sealView, eagleView, ravenView, gullView, squirrelView, owlView, singers }) {
+    Object.assign(this, { doings, scape, island, ground, weather, view, sealView, eagleView, ravenView, gullView, squirrelView, owlView, singers });
     also(gullView, 'onSplash', (x, y, z) => this.doings.at('gull', 'slosh', x, y, z, { size: 2, far: FAR.settle, gain: 0.45, rate: 1.7 }));
     also(sealView, 'onSplash', (x, y, z, hard) => { if (hard > 0.4) this.doings.at('seal', 'plunge', x, y, z, { size: 3, far: FAR.dip * 1.6, gain: 0.9 * hard, rate: 1.35 }); this.doings.at('seal', 'slosh', x, y, z, { size: 3, far: FAR.dip, gain: 0.4 + 0.5 * hard, rate: 1.15, wait: hard > 0.4 ? 0.15 : 0 }); });
     also(sealView, 'onBreath', (x, y, z, size) => this.doings.at('seal', 'puff', x, y, z, { size: 3.5, far: FAR.puff, gain: 0.35 + 0.65 * Math.min(size, 1), rate: size < 0.8 ? 1.2 : 1, vary: 0.05 }));
@@ -29,7 +32,7 @@ export class AnimalSounds {
     also(eagleView, 'onSplash', (x, y, z) => { const D = this.doings, how = { size: 4, far: FAR.strike }; D.at('eagle', 'plunge', x, y, z, { ...how, gain: 1.1, rate: 1.75 }); D.at('eagle', 'slosh', x, y, z, { ...how, gain: 0.9, rate: 1.3, wait: 0.12 }); });
     this.forget();
   }
-  forget() { this.was = new Map(); this.birds = new Map(); this.others = new Map(); this.small = new Map(); this.seals = new Map(); this.squirrels = new Map(); this.cried = {}; }
+  forget() { this.was = new Map(); this.birds = new Map(); this.others = new Map(); this.small = new Map(); this.seals = new Map(); this.squirrels = new Map(); this.owls = new Map(); this.cried = {}; }
 
   /** One blows, and now and then again as it goes. */
   snort({ x, z }) {
@@ -52,6 +55,7 @@ export class AnimalSounds {
     for (const kind in this.singers) if (this.singers[kind].ready) this.sing(kind, this.singers[kind], small);
     this.small = small;
     if (this.squirrelView.ready) this.chatterers();
+    if (this.owlView.ready) this.hooters();
     if (!this.view.ready) return;
     const D = this.doings, now = new Map();
     for (const [id, r] of this.view.rigs) {
@@ -165,6 +169,17 @@ export class AnimalSounds {
       }
     }
     this.squirrels = now;
+  }
+
+  /** The owls: from where the game has them, as they're heard much further off than they're drawn. */
+  hooters() {
+    const S = this.scape, now = new Map();
+    for (const q of this.owlView.about) {
+      const was = this.owls.get(q.id), d = Math.hypot(q.x - S.x, q.y - S.y, q.z - S.z);
+      now.set(q.id, q.act);
+      if (q.act === OWL.hoot && was !== undefined && was !== OWL.hoot && q.since < OWL_FROM) this.doings.at('owl', q.size > 1 ? 'hootHer' : 'hoot', q.x, q.y, q.z, { size: 26, far: FAR.hoot, vary: 0.01, wait: d / 343 + OWL_FROM - q.since });
+    }
+    this.owls = now;
   }
 
   hoof(p, hard, far) {

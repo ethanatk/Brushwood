@@ -66,14 +66,14 @@ export function topOf(t) {
 /** What there is to run into: tree(a, b), looked up once each; clear() and lines(), below. */
 export function air(isl) {
   const seen = new Map(), tree = (a, b) => { const k = `${a},${b}`; let t = seen.get(k); if (t === undefined) seen.set(k, (t = treeAt(isl, a, b))); return t; };
-  /** Is the air clear from (x, y, z), along heading h (from m m on, to n), at y + rise(m)? */
-  const clear = (x, y, z, h, n, rise) => {
+  /** Is the air clear from (x, y, z), along heading h (from m m on, to n), at y + rise(m)? own: the tree it's in, which is no hindrance. */
+  const clear = (x, y, z, h, n, rise, own = null) => {
     for (let m = 3; m <= n; m += 5) {
       const px = x + Math.cos(h) * m, pz = z + Math.sin(h) * m, py = y + rise(m), c = Math.floor(px / TREE_CELL), d = Math.floor(pz / TREE_CELL);
       if (isl.height(px, pz) > py - 0.8 && m > 8) return false;
       for (let a = c - 1; a <= c + 1; a++) for (let b = d - 1; b <= d + 1; b++) {
         const t = tree(a, b);
-        if (!t) continue;
+        if (!t || (own && t.x === own.x && t.z === own.z)) continue;
         const f = SHAPE[t.kind], over = t.y + f.high * t.scale + 0.4 - py, off = Math.hypot(t.x - x, t.z - z);
         if (over > 0 && off > 0.8 && Math.hypot(t.x - px, t.z - pz) < f.wide * t.scale * Math.min(1, over / (f.high * t.scale * 0.8)) + 1.1) return false;
       }
