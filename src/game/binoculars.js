@@ -27,10 +27,10 @@ const RAD = Math.PI / 180;
 /** The angle of view, in degrees, that makes things `zoom` times as large as at `fov`. */
 export const through = (fov, zoom) => (2 * Math.atan(Math.tan((fov * RAD) / 2) / zoom)) / RAD;
 
-/** The arms as modeled (blender/binoculars.py), and the shoulders they run to. */
+/** The arms as modeled (blender/binoculars.py), and the elbows they run to. */
 const ARMS = {
-  handR: { wrist: V(0.066, -0.036, -0.062), back: V(0.30, -0.86, 0.42).normalize(), shoulder: V(0.21, -0.36, 0.10) },
-  handL: { wrist: V(-0.066, -0.036, -0.062), back: V(-0.30, -0.86, 0.42).normalize(), shoulder: V(-0.21, -0.36, 0.10) },
+  handR: { wrist: V(0.0959, -0.0749, -0.0860), back: V(0.5073, -0.8618, 0), elbow: V(0.50, -0.90, -0.10) },
+  handL: { wrist: V(-0.0959, -0.0749, -0.0860), back: V(-0.5073, -0.8618, 0), elbow: V(-0.50, -0.90, -0.10) },
 };
 const LOW = [V(0.02, -0.30, -0.36), -0.6], EYES = [V(0, -0.004, -0.058), 0];      // where they are before your eyes (m), and how far tipped up (rad)
 
@@ -58,9 +58,9 @@ export class Binoculars {
   }
 
   async load(shadowed) {
-    const root = (await new GLTFLoader().loadAsync('assets/models/binoculars.glb')).scene, rubber = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 }), glass = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.08 });
-    shadowed(rubber); shadowed(glass);
-    root.traverse((o) => { if (o.isMesh) { o.material = o.name === 'lenses' ? glass : rubber; o.receiveShadow = true; } });
+    const root = (await new GLTFLoader().loadAsync('assets/models/binoculars.glb')).scene, rubber = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 }), glass = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.08 }), skin = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82 });
+    for (const m of [rubber, glass, skin]) shadowed(m);
+    root.traverse((o) => { if (o.isMesh) { o.material = o.name === 'lenses' ? glass : ARMS[o.name] ? skin : rubber; o.receiveShadow = true; } });
     const pair = new THREE.Group(); pair.name = 'binoculars held';
     for (const n of ['binoculars', 'lenses']) { const m = root.getObjectByName(n).clone(); m.castShadow = n === 'binoculars'; pair.add(m); }
     root.traverse((o) => { o.frustumCulled = false; });

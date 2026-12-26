@@ -1,6 +1,6 @@
 """Dead standing trees (snags) to fell for firewood, and the axe that fells them.
 
-    blender -b --factory-startup -P blender/snags.py [-- preview]      (preview: pictures only, to $SNAG_PREVIEW)
+    blender -b --factory-startup -P blender/snags.py [-- preview | axe]      (preview: pictures only, to $SNAG_PREVIEW; axe: only that)
 
 Writes
   assets/models/snags.glb    for each look 0..2:  stump_<i>  from the roots up to the cut (CUT m)
@@ -9,7 +9,7 @@ Writes
                              COLOR_0: R occlusion, G bare wood (0 bark .. 1 bare), B moss on bark, or
                              silvering on bare wood (0: freshly cut). The same as wood.glb.
   assets/models/snags.json   their sizes, checked against src/world/trees.js by tools/checkFelling.mjs
-  assets/models/axe.glb      axe, and the hands that hold it: head up (+Y in the game), edge forward (-Z), the origin where the hand holds it
+  assets/models/axe.glb      axe, and handR and handL, the hands that hold it (arms.py): head up (+Y in the game), edge forward (-Z), the origin where the hand holds it
 """
 import json
 import math
@@ -18,6 +18,7 @@ import random
 import sys
 
 import bpy
+import numpy as np
 from mathutils import Vector, noise
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -276,37 +277,11 @@ def axe(mat):
     return ob
 
 
-SKIN, CUFF, SLEEVE = (0.50, 0.33, 0.25), (0.2, 0.17, 0.115), (0.28, 0.235, 0.15)
-
-
-def hands(mat):
-    """Two fists round the handle and the sleeves running back from them, for the player's own view."""
-    mb = MB()
-
-    def blob(c, r, color, squash=(1, 1, 1)):
-        rows = []
-        for i in range(7):
-            p = math.pi * i / 6
-            rows.append([mb.vert(Vector(c) + Vector((math.sin(p) * math.cos(a) * squash[0], math.sin(p) * math.sin(a) * squash[1], math.cos(p) * squash[2])) * r, (0, 0), color,
-                                 (math.sin(p) * math.cos(a), math.sin(p) * math.sin(a), math.cos(p))) for a in (TAU * k / 10 for k in range(10))])
-        for a, b in zip(rows, rows[1:]):
-            for k in range(10):
-                mb.face(a[k], b[k], b[(k + 1) % 10], a[(k + 1) % 10])
-
-    for z, side, back in ((-0.085, -1, Vector((-0.34, -0.8, -0.42))), (0.13, 1, Vector((0.3, -0.85, -0.36)))):
-        y = 0.022 * math.sin((z + 0.16) * 6.0)
-        for k in range(4):                     # fingers wrapped over the front
-            blob((0.006 * side, y + 0.02, z + (k - 1.5) * 0.0215), 0.0155, SKIN, (1.7, 1.25, 0.8))
-        blob((side * 0.012, y - 0.018, z), 0.04, SKIN, (0.85, 0.8, 1.1))                    # the back of the hand
-        blob((-side * 0.022, y + 0.002, z + 0.042), 0.0165, SKIN, (0.9, 1.6, 0.9))          # the thumb
-        d = back.normalized()
-        wrist = Vector((side * 0.014, y - 0.035, z))
-        pts = [wrist, wrist + d * 0.05, wrist + d * 0.052, wrist + d * 0.085, wrist + d * 0.09, wrist + d * 0.6]
-        rad, col = [0.027, 0.029, 0.038, 0.04, 0.037, 0.058], [SKIN, SKIN, CUFF, CUFF, SLEEVE, SLEEVE]
-        tube(mb, pts, rad, 10, lambda i: col[i], cap=False)
-    ob = mb.build("hands", mat, custom_normals=True)
-    print("hands", sum(len(f) - 2 for f in mb.f), "triangles")
-    return ob
+def hands(mat, show=None):
+    """The player's own hands round the handle, for their own view (arms.py): the right one above, the left below."""
+    import arms
+    on = lambda z0: lambda P: P + np.stack([0 * P[:, 0], 0.022 * np.sin((np.clip(P[:, 2] + z0, -0.2, 0.3) + 0.16) * 6.0), 0 * P[:, 0] + z0], axis=1)  # noqa: E731  along the handle's curve
+    return [arms.arm("handR", mat, arms.axe(0.0155, 20, 1), 1, place=on(0.13), show=show), arms.arm("handL", mat, arms.axe(0.0175, 0, 2), -1, place=on(-0.085), show=show)]
 
 
 def preview(obs, ax, folder):
@@ -336,9 +311,6 @@ def preview(obs, ax, folder):
     n.link(b.outputs[0], n.out.inputs["Surface"])
     for o in obs:
         o.data.materials.clear(); o.data.materials.append(m)
-    fists = bpy.data.objects["hands"]
-    fists.location = (0, 0, 100)
-    fists.data.materials.clear(); fists.data.materials.append(paint)
     ax.data.materials.clear(); ax.data.materials.append(paint)
     sun = bpy.data.lights.new("sun", "SUN"); sun.energy = 3.2
     so = bpy.data.objects.new("sun", sun); so.rotation_euler = (0.8, -0.4, 0.5)
@@ -355,14 +327,15 @@ def preview(obs, ax, folder):
 
 if __name__ == "__main__":
     C.reset()
-    mat = bpy.data.materials.new("wood")
-    obs = [o for s in SNAGS for o in build(s, mat)]
     tool = bpy.data.materials.new("axe")
-    ax, fists = axe(tool), hands(tool)
-    if "preview" in sys.argv:
-        preview(obs, ax, os.environ["SNAG_PREVIEW"])
-        sys.exit()
-    C.export_glb(os.path.join(C.MODEL_OUT, "snags.glb"), obs)
-    C.export_glb(os.path.join(C.MODEL_OUT, "axe.glb"), [ax, fists])
-    with open(os.path.join(C.MODEL_OUT, "snags.json"), "w") as f:
-        json.dump({"cut": CUT, "notch": NOTCH, "looks": [{"height": s.height, "radius": s.radius} for s in SNAGS]}, f, indent=1)
+    ax = axe(tool)
+    if "axe" not in sys.argv:
+        mat = bpy.data.materials.new("wood")
+        obs = [o for s in SNAGS for o in build(s, mat)]
+        if "preview" in sys.argv:
+            preview(obs, ax, os.environ["SNAG_PREVIEW"])
+            sys.exit()
+        C.export_glb(os.path.join(C.MODEL_OUT, "snags.glb"), obs)
+        with open(os.path.join(C.MODEL_OUT, "snags.json"), "w") as f:
+            json.dump({"cut": CUT, "notch": NOTCH, "looks": [{"height": s.height, "radius": s.radius} for s in SNAGS]}, f, indent=1)
+    C.export_glb(os.path.join(C.MODEL_OUT, "axe.glb"), [ax, *hands(tool)], attributes=True)

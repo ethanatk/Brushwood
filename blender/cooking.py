@@ -2,12 +2,13 @@
 
     blender -b --factory-startup -P blender/cooking.py
     blender -b --factory-startup -P blender/cooking.py -- preview       pictures only, in $COOKING_PREVIEW
+    blender -b --factory-startup -P blender/cooking.py -- hand          only the hand, the rest of cooking.glb staying as it is
 
 Writes assets/models/cooking.glb
   each fish          the stick, its foot going into the ground at the origin, +Y up along it (three.js axes), the fire toward -Z;
                      on it the fish of blender/fishing.py, nose up, its middle HOLD m along
   piece              a helping, in the fist at the origin, sticking up out of it (+Y)
-  handE              the hand that holds it, and its sleeve
+  handE              the hand that holds it, and its sleeve (arms.py)
 
 Colored in the vertices (COLOR_0), as a raw fish is; the game browns and chars them (render/cookingView.js). What each point is,
 is in its UV:  u  = what it's made of (WOOD, SKIN, FLESH, BONE) * 8 + which helping it goes with (1..4 from the head; 0 stays)
@@ -25,7 +26,7 @@ from mathutils import Vector, noise
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common as C  # noqa: E402
 import fishing as F  # noqa: E402
-from snags import CUFF, SKIN as HAND, SLEEVE, tube  # noqa: E402
+from snags import tube  # noqa: E402
 from trees import MB, ortho_camera, render_to  # noqa: E402
 
 TAU = math.tau
@@ -265,37 +266,13 @@ def piece(mat):
     return mb.build("piece", mat, custom_normals=True)
 
 
-def hand(mat):
-    """The hand round it: the fingers across the far side, the thumb up along the near one."""
-    mb = MB()
-
-    def blob(c, r, squash=(1, 1, 1), turn=0.0):
-        rows, co, si = [], math.cos(turn), math.sin(turn)
-        spin = lambda v: Vector((v[0] * co - v[2] * si, v[1], v[0] * si + v[2] * co))  # noqa: E731
-        for i in range(8):
-            p = math.pi * i / 7
-            row = []
-            for k in range(12):
-                a = TAU * k / 12
-                n = Vector((math.sin(p) * math.cos(a), math.sin(p) * math.sin(a), math.cos(p)))
-                row.append(mb.vert(Vector(c) + spin([n[j] * squash[j] for j in range(3)]) * r, (0, 0), HAND, spin([n[j] / squash[j] for j in range(3)]).normalized()))
-            rows.append(row)
-        for a, b in zip(rows, rows[1:]):
-            for k in range(12):
-                mb.face(a[k], b[k], b[(k + 1) % 12], a[(k + 1) % 12])
-
-    for k in range(4):                                         # the fingers, curling round from the right
-        z = 0.022 - k * 0.0205
-        blob((-0.004 - 0.001 * k, 0.0225 - 0.002 * k, z), 0.0138, (1.95, 0.95, 0.80), 0.10)
-        blob((-0.027, 0.006 - 0.001 * k, z + 0.002), 0.0118, (0.90, 1.25, 0.82))
-    blob((0.022, -0.004, -0.012), 0.036, (0.72, 0.86, 1.15))
-    blob((0.012, -0.022, 0.010), 0.0165, (1.05, 0.90, 1.55), 0.55)
-    blob((-0.001, -0.0225, 0.036), 0.0125, (1.0, 0.85, 1.75), 0.35)
-    wrist, d = Vector((0.026, -0.014, -0.040)), Vector((0.3, -0.35, -0.9)).normalized()
-    pts = [wrist - d * 0.012, wrist + d * 0.05, wrist + d * 0.052, wrist + d * 0.085, wrist + d * 0.09, wrist + d * 0.6]
-    rad, col = [0.026, 0.028, 0.038, 0.04, 0.037, 0.058], [HAND, HAND, CUFF, CUFF, SLEEVE, SLEEVE]
-    tube(mb, pts, rad, 14, lambda i: col[i], cap=False)
-    return mb.build("handE", mat, custom_normals=True)
+def hand(mat, show=None):
+    """Your own hand round it (arms.py): the fingers across the far side, the thumb on the near one."""
+    import arms
+    g = arms.Grip((0.0220, 0.0335), 20, rise=0.20, back=(0.284, -0.780, -0.56), nail=None, seed=7, high=[z - 0.0072 for z in arms.HIGH],
+                  fingers=[((-14 + a, 0.0180), (40 + a, 0.0170 - b), (75 + a, 0.0115), (108 + a, 0.0085)) for a, b in ((0, 0.0005), (0, 0), (-1, 0.0008), (-3, 0.0030))],
+                  thumb=[(-82, 0.0155, 0.034), (-120, 0.0118, 0.046), (-148, 0.0103, 0.051)])
+    return arms.arm("handE", mat, g, show=show)
 
 
 # ---------------------------------------------------------------- pictures
@@ -347,4 +324,13 @@ if __name__ == "__main__":
     if "preview" in sys.argv:
         preview(made, os.environ["COOKING_PREVIEW"])
         sys.exit()
-    C.export_glb(os.path.join(C.MODEL_OUT, "cooking.glb"), list(made.values()))
+    path = os.path.join(C.MODEL_OUT, "cooking.glb")
+    if "hand" in sys.argv:                     # only the hand: the fish in it stay as they are, to the byte
+        import tempfile
+
+        import graft
+        with tempfile.TemporaryDirectory() as d:
+            C.export_glb(os.path.join(d, "hand.glb"), [made["handE"]], attributes=True)
+            graft.mesh(os.path.join(d, "hand.glb"), path, "handE")
+        sys.exit()
+    C.export_glb(path, list(made.values()), attributes=True)

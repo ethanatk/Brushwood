@@ -32,10 +32,10 @@ const POSE = {
   fight: [V(0.19, -0.35, -0.56), V(-0.05, 0.62, -0.78)],
   show: [V(0.20, -0.36, -0.52), V(-0.09, 0.90, -0.40)],
 };
-/** The arms as modeled (blender/fishing.py), and the shoulders they run to. */
+/** The arms as modeled (blender/fishing.py), and the elbows they run to. */
 const ARMS = {
-  handR: { wrist: V(0.014, -0.030, 0.026), back: V(0.3, -0.9, 0.35).normalize(), shoulder: V(0.21, -0.36, 0.12) },
-  handL: { wrist: V(-0.024, -0.030, 0.012), back: V(-0.3, -0.9, 0.35).normalize(), shoulder: V(-0.19, -0.36, 0.12) },
+  handR: { wrist: V(0.0600, -0.0473, 0.0569), back: V(0.4214, -0.8030, 0.4215), elbow: V(0.60, -0.50, 0.10) },
+  handL: { wrist: V(-0.0506, -0.0756, 0.0290), back: V(-0.7068, -0.6648, 0.2419), elbow: V(-0.50, -0.60, 0) },
 };
 
 /** How a point t of the way up what bends (0..1) moves aside, and how far down it comes, both in lengths of that; a: how hard it's bent. */
@@ -163,7 +163,7 @@ class Tackle {
     for (const m of Object.values(this.fish)) m.castShadow = true;
     if (arms) {
       this.hands = {}; this.sleeves = {};
-      for (const k of ['handR', 'handL']) { this.hands[k] = make(geo[k].clone()); this.sleeves[k] = new Sleeves(this.hands[k], [ARMS[k]]); }
+      for (const k of ['handR', 'handL']) { this.hands[k] = make(geo[k].clone()); this.hands[k].material.roughness = 0.82; this.sleeves[k] = new Sleeves(this.hands[k], [ARMS[k]]); }
     }
     this.line = new Line(scene);
     this.meshes = [this.rod, this.crank, this.float, ...Object.values(this.fish), ...Object.values(this.hands ?? {})];

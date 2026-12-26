@@ -92,7 +92,8 @@ export const bitten = (t) => BITES.filter((b) => t > b + 0.06).length;
 
 /** Your own hand before the eyes (x right, y up, -z ahead), and which way the food sticks up out of it. */
 const POSE = { away: [V(0.24, -0.85, -0.42), V(-0.1, 0.9, -0.3)], low: [V(0.155, -0.335, -0.56), V(-0.22, 0.95, -0.10)], mouth: [V(0.045, -0.262, -0.475), V(-0.20, 0.86, 0.42)] };
-const ARM = { wrist: V(0.026, -0.040, 0.014), back: V(0.3, -0.9, 0.35).normalize(), shoulder: V(0.21, -0.36, 0.12) };
+/** Its arm as modeled (blender/cooking.py), and the elbow it runs to. */
+const ARM = { wrist: V(0.0717, -0.0305, 0.0764), back: V(0.5329, -0.5593, 0.6350), elbow: V(0.60, -0.50, -0.30) };
 
 export class CookingView {
   /** fires: the CampfireView. me(): your id. */
@@ -117,7 +118,7 @@ export class CookingView {
     // your own hand, and what's in it: a good piece, turned so that some of its crisp skin shows
     geo.piece.rotateY(1.75).scale(1.25, 1.22, 1.25);
     this.mine = this.helping(true);
-    const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 });
+    const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82 });
     this.hand = new THREE.Mesh(geo.handE.clone(), m);
     this.own(this.hand);
     this.sleeves = new Sleeves(this.hand, [ARM]);

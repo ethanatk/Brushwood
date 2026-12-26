@@ -28,12 +28,15 @@ const POSE = {
 /** Driving a peg: how far the handle is tipped up from level, and how far the hand is (m up, m back) from where it is as the blow lands. */
 const DRIVE = { poised: [0.75, 0.10, 0.03], raised: [1.65, 0.34, 0.06], tap: [-0.06, 0, 0] };
 for (const k in DRIVE) POSE[k] = [V(0, 0, 0), new THREE.Quaternion()];
-/** The sleeves as modeled (blender/snags.py): where each wrist is, and which way the arm runs back from it; and the shoulders they should run to. */
-const ARMS = [
-  { wrist: V(-0.014, -0.085, 0.046), back: V(-0.34, -0.42, 0.8).normalize(), shoulder: V(-0.19, -0.34, 0.12) },
-  { wrist: V(0.014, 0.13, 0.013), back: V(0.3, -0.36, 0.85).normalize(), shoulder: V(0.21, -0.34, 0.12) },
-];
+/** Your hands as modeled (blender/arms.py prints these): where each wrist is, and which way the arm runs back from it. `grip`: the middle of the
+ *  handle where it holds on. `elbow`: where the arm runs to, before the camera: chopping, and driving a peg. There the axe is the other way
+ *  round, so the hands are half a turn round the handle, or the wrists would have to bend double. */
+const ARMS = {
+  handR: { wrist: V(0.0563, 0.1039, 0.0446), back: V(0.4547, -0.7068, 0.5420), grip: V(0, 0.13, -0.0217), elbow: [V(0.6, -0.7, -0.35), V(0.35, -0.7, -0.35)] },
+  handL: { wrist: V(-0.0311, -0.1122, 0.0795), back: V(-0.2419, -0.7068, 0.6648), grip: V(0, -0.085, -0.0096), elbow: [V(0.1, -0.7, 0.1), V(-0.2, -0.8, -0.05)] },
+};
 const HEAD = 0.49;              // m from the hand to the head
+const UP = V(0, 1, 0), _p = V(0, 0, 0), _q = new THREE.Quaternion(), _r = new THREE.Quaternion();
 const ease = (t) => t * t * (3 - 2 * t);
 
 export class Axe {
@@ -43,6 +46,7 @@ export class Axe {
     this.t = SWING;             // s into the swing
     this.out = 0;               // 0 put away .. 1 in hand
     this.hold = 0;              // s to keep it in hand
+    this.round = 0;             // how far round the handle the hands are: 0 to chop .. 1 to drive a peg
     this.model = null;
     this.look = new THREE.Vector3();
   }
@@ -50,13 +54,14 @@ export class Axe {
   /** model: the axe and the hands on it. */
   give(model) {
     this.model = model; model.visible = false; this.camera.add(model);
-    const hands = model.getObjectByName('hands');
-    hands.frustumCulled = false;
-    this.sleeves = new Sleeves(hands, ARMS);
+    this.hands = Object.entries(ARMS).map(([name, a]) => {
+      const mesh = model.getObjectByName(name), arm = { wrist: a.wrist, back: a.back, elbow: V(0, 0, 0) };
+      return { ...a, mesh, sleeves: new Sleeves(mesh, [arm]), at: arm.elbow };
+    });
   }
 
   /** Color the arms as your hiker's are. */
-  wear(look) { this.sleeves.wear(look); }
+  wear(look) { for (const h of this.hands) h.sleeves.wear(look); }
 
   /** The dead tree in front of the player, within reach: { tree, off } (off: radians from the middle of the view), or null. */
   find(look) {
@@ -122,6 +127,19 @@ export class Axe {
     }
   }
 
+  /** The hands where they go on the handle, and the arms run back from them. */
+  grasp(dt) {
+    const m = this.model;
+    this.round += ((this.peg ? 1 : 0) - this.round) * (this.out < 0.3 ? 1 : 1 - Math.exp(-dt * 14));
+    const turn = _q.setFromAxisAngle(UP, Math.PI * this.round);
+    for (const { mesh, sleeves, grip, elbow, at } of this.hands) {
+      mesh.quaternion.copy(turn);
+      mesh.position.copy(grip).applyQuaternion(turn).negate().add(grip);
+      at.lerpVectors(...elbow, this.round);
+      sleeves.reach(_p.copy(mesh.position).applyQuaternion(m.quaternion).add(m.position), _r.copy(m.quaternion).multiply(turn));
+    }
+  }
+
   update(dt) {
     this.controls.kneel = this.peg !== null && this.hold > 0.35;
     if (this.t < SWING) {
@@ -152,6 +170,6 @@ export class Axe {
     else if (s < 0.46) to(hit, 1);                        // bites, and sticks a moment
     else if (s < SWING) to(hit, 1 - ease((s - 0.46) / (SWING - 0.46)));
     to('away', 1 - ease(Math.min(this.out, 1)));
-    this.sleeves.reach(m.position, m.quaternion);
+    this.grasp(dt);
   }
 }

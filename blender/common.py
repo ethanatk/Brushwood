@@ -195,14 +195,14 @@ def save_png(arr, path):
 
 # ---------------------------------------------------------------- export
 
-def export_glb(path, objects, colors=True, materials="PLACEHOLDER"):
-    """materials: "PLACEHOLDER" keeps only the slots; "EXPORT" also keeps their names (and settings)."""
+def export_glb(path, objects, colors=True, materials="PLACEHOLDER", attributes=False):
+    """materials: "PLACEHOLDER" keeps only the slots; "EXPORT" also keeps their names (and settings). attributes: those named _LIKE_THIS too."""
     bpy.ops.object.select_all(action="DESELECT")
     for o in objects:
         o.select_set(True)
     bpy.context.view_layer.objects.active = objects[0]
     kw = dict(filepath=path, use_selection=True, export_format="GLB", export_apply=True,
-              export_yup=True, export_texcoords=True, export_normals=True, export_materials=materials)
+              export_yup=True, export_texcoords=True, export_normals=True, export_materials=materials, export_attributes=attributes)
     if colors:
         kw["export_vertex_color"] = "ACTIVE"
     try:

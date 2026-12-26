@@ -2,11 +2,12 @@
 
     blender -b --factory-startup -P blender/fishing.py
     blender -b --factory-startup -P blender/fishing.py -- preview       pictures only, in $FISHING_PREVIEW
+    blender -b --factory-startup -P blender/fishing.py -- models        everything but the icons
 
 Writes
   assets/models/fishing.glb     rod         along +Z, held at the origin, its reel hanging toward +Y. The game bends it
                                 crank       the reel's handle, turning about X through its origin (at CRANK on the rod)
-                                handR       a fist round the grip, and its sleeve; handL: the same, on the crank's knob
+                                handR       your own hand round the grip, and its sleeve; handL: the same, on the crank's knob (arms.py)
                                 float       standing in the water, the waterline at the origin
                                 cutthroat, dolly, steelhead, rockfish, lingcod, halibut, char
                                             a fish 1 m long, its nose toward +Y, its middle at the origin (the halibut
@@ -27,7 +28,7 @@ from mathutils import Vector, noise
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common as C  # noqa: E402
 import wood as W  # noqa: E402
-from snags import CUFF, SKIN, SLEEVE, tube  # noqa: E402
+from snags import tube  # noqa: E402
 from trees import MB, ortho_camera, render_to  # noqa: E402
 
 TAU = math.tau
@@ -91,37 +92,15 @@ def rod(mat):
     return ob, mb.build("crank", mat, custom_normals=True)
 
 
-def fists(mat):
-    """As the ones on the axe (snags.py): a fist, and the sleeve running back from it, which the game turns toward the shoulder."""
-    def blob(mb, c, r, squash=(1, 1, 1)):
-        rows = []
-        for i in range(7):
-            p = math.pi * i / 6
-            rows.append([mb.vert(Vector(c) + Vector((math.sin(p) * math.cos(a) * squash[0], math.sin(p) * math.sin(a) * squash[1], math.cos(p) * squash[2])) * r, (0, 0), SKIN,
-                                 (math.sin(p) * math.cos(a), math.sin(p) * math.sin(a), math.cos(p))) for a in (TAU * k / 10 for k in range(10))])
-        for a, b in zip(rows, rows[1:]):
-            for k in range(10):
-                mb.face(a[k], b[k], b[(k + 1) % 10], a[(k + 1) % 10])
-
-    def sleeve(mb, wrist, back):
-        d = back.normalized()
-        pts = [wrist, wrist + d * 0.05, wrist + d * 0.052, wrist + d * 0.085, wrist + d * 0.09, wrist + d * 0.6]
-        rad, col = [0.027, 0.029, 0.038, 0.04, 0.037, 0.058], [SKIN, SKIN, CUFF, CUFF, SLEEVE, SLEEVE]
-        tube(mb, pts, rad, 12, lambda i: col[i], cap=False)
-
-    right = MB()                              # on the grip, the reel's stem between the middle fingers
-    for k in range(4):
-        blob(right, (0.004, 0.020, (k - 1.5) * 0.0225 + (0.004 if k > 1 else -0.004)), 0.0150, (1.75, 1.1, 0.8))
-    blob(right, (0.012, -0.018, 0.0), 0.038, (0.85, 0.75, 1.15))
-    blob(right, (-0.004, -0.019, 0.050), 0.0155, (0.85, 0.85, 1.9))          # the thumb lies along the top
-    sleeve(right, Vector((0.014, -0.026, -0.030)), Vector((0.3, -0.35, -0.9)))
-    left = MB()                               # a loose fist about the knob
-    for k in range(4):
-        blob(left, (0.004 - k * 0.0025, 0.017 - 0.004 * k, 0.018 - k * 0.0170), 0.0135, (1.5, 1.05, 0.8))
-    blob(left, (-0.018, -0.002, -0.010), 0.034, (0.75, 0.80, 1.05))
-    blob(left, (0.006, -0.006, 0.024), 0.0140, (1.5, 0.9, 0.85))
-    sleeve(left, Vector((-0.024, -0.012, -0.030)), Vector((-0.3, -0.35, -0.9)))
-    return right.build("handR", mat, custom_normals=True), left.build("handL", mat, custom_normals=True)
+def fists(mat, show=None):
+    """Your own hands (arms.py): the right one on the grip, the reel's stem between its middle fingers and the thumb up along the top; the left on
+    the crank's knob, as on a handlebar."""
+    import arms
+    grip = arms.Grip((0.0118, 0.0118), 25, rise=0.42, back=(0.203, -0.558, -0.80), high=(0.0237, 0.0045, -0.0256, -0.0433),
+                     thumb=[(-80, 0.0150, 0.036), (-104, 0.0118, 0.066), (-112, 0.0102, 0.092)], nail=None, seed=3)
+    knob = arms.Grip((0.0105, 0.0105), sizes=[(0.0105, 0.0105)] * 2 + [(0.0060, 0.0060)] * 2, high=[z - 0.0262 for z in arms.HIGH],
+                     thumb=[(-74, 0.0158, 0.0160), (-148, 0.0118, 0.0185), (170, 0.0238, 0.0110)], seed=4)
+    return [arms.arm("handR", mat, grip, 1, show=show), arms.arm("handL", mat, knob, -1, frame=((0, 1, 0), (0, 0, 1), (1, 0, 0)), show=show)]
 
 
 def bobber(mat):
@@ -459,10 +438,12 @@ if __name__ == "__main__":
     if "preview" in sys.argv:
         preview(made, os.environ["FISHING_PREVIEW"])
         sys.exit()
-    C.export_glb(os.path.join(C.MODEL_OUT, "fishing.glb"), list(made.values()))
+    C.export_glb(os.path.join(C.MODEL_OUT, "fishing.glb"), list(made.values()), attributes=True)
     three = lambda v: [round(v.x, 4), round(v.z, 4), round(-v.y, 4)]  # noqa: E731
     with open(os.path.join(C.MODEL_OUT, "fishing.json"), "w") as f:
         json.dump({"length": LENGTH, "crank": three(CRANK), "knob": three(KNOB)}, f, indent=1)
+    if "models" in sys.argv:
+        sys.exit()
     C.cycles(96)
     lit(made.values(), "print")
     for k in LOOKS:

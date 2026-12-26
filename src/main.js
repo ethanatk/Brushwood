@@ -498,9 +498,9 @@ async function start() {
   await avatars.load();
   axe = new Axe({ camera, controls, felling, view: snagView });
   const tool = (await new GLTFLoader().loadAsync('assets/models/axe.glb')).scene;
-  const steel = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 });
-  shadowed(steel);
-  tool.traverse((o) => { if (o.isMesh) { o.material = steel; o.receiveShadow = true; o.frustumCulled = false; } });
+  const steel = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), skin = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82 });
+  shadowed(steel); shadowed(skin);
+  tool.traverse((o) => { if (o.isMesh) { o.material = o.name === 'axe' ? steel : skin; o.receiveShadow = true; o.frustumCulled = false; } });
   avatars.axe = tool.getObjectByName('axe').clone();
   avatars.axe.castShadow = true;
   axe.give(tool);

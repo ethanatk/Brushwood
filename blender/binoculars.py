@@ -5,7 +5,7 @@
 Writes
   assets/models/binoculars.glb   binoculars  the two barrels, the hinge between them and the focus wheel, colored by vertex
                                  lenses      the glass at the front and at the eyes
-                                 handR handL the player's own fists on the barrels, with sleeves the game runs back to the shoulders
+                                 handR handL the player's own hands on the barrels (arms.py), with sleeves the game runs back to the elbows
                                  The origin is midway between the eyecups, where the eyes go; they look forward (-Z in the game), up is +Y.
 """
 import math
@@ -18,7 +18,7 @@ from mathutils import Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common as C  # noqa: E402
 from fishing import turned  # noqa: E402
-from snags import CUFF, SKIN, SLEEVE, tube  # noqa: E402
+from snags import tube  # noqa: E402
 from trees import MB, ortho_camera, render_to  # noqa: E402
 
 TAU = math.tau
@@ -55,32 +55,13 @@ def binoculars(mat):
     return body, lenses
 
 
-def fists(mat):
-    """The fingers over the top of each barrel and the thumb under it, as the fists on the rod are made (fishing.py)."""
-    def blob(mb, c, r, squash=(1, 1, 1)):
-        rows = []
-        for i in range(7):
-            p = math.pi * i / 6
-            rows.append([mb.vert(Vector(c) + Vector((math.sin(p) * math.cos(a) * squash[0], math.sin(p) * math.sin(a) * squash[1], math.cos(p) * squash[2])) * r, (0, 0), SKIN,
-                                 (math.sin(p) * math.cos(a), math.sin(p) * math.sin(a), math.cos(p))) for a in (TAU * k / 10 for k in range(10))])
-        for a, b in zip(rows, rows[1:]):
-            for k in range(10):
-                mb.face(a[k], b[k], b[(k + 1) % 10], a[(k + 1) % 10])
-
-    out = []
-    for s, name in ((1, "handR"), (-1, "handL")):
-        mb = MB()
-        for k in range(4):                       # over the top, the forefinger toward the wheel
-            blob(mb, (s * (APART + 0.004 - 0.003 * (3 - k)), 0.048 + 0.0195 * k, 0.0255 - 0.001 * abs(k - 1.5)), 0.0135, (1.75, 0.76, 0.85))
-            blob(mb, (s * (APART + 0.0255), 0.046 + 0.0195 * k, 0.012), 0.0145, (0.95, 0.76, 1.35))
-        blob(mb, (s * (APART + 0.027), 0.073, -0.014), 0.034, (0.62, 1.18, 0.86))      # the hand itself, down the outside
-        blob(mb, (s * (APART - 0.004), 0.056, -0.0270), 0.0145, (1.7, 0.95, 0.80))    # the thumb, underneath
-        wrist, d = Vector((s * (APART + 0.034), 0.062, -0.036)), Vector((s * 0.30, -0.42, -0.86)).normalized()
-        pts = [wrist, wrist + d * 0.05, wrist + d * 0.052, wrist + d * 0.085, wrist + d * 0.09, wrist + d * 0.6]
-        rad, col = [0.027, 0.029, 0.038, 0.04, 0.037, 0.058], [SKIN, SKIN, CUFF, CUFF, SLEEVE, SLEEVE]
-        tube(mb, pts, rad, 12, lambda i: col[i], cap=False)
-        out.append(mb.build(name, mat, custom_normals=True))
-    return out
+def fists(mat, show=None):
+    """Your own hands (arms.py): the fingers over the top of each barrel, the first by the wheel, and the thumb under it."""
+    import arms
+    g = lambda seed: arms.Grip((0.0238, 0.0238), 15, rise=0.0, back=(0.267, -0.964, 0.0), nail=None, seed=seed,  # noqa: E731
+                               fingers=[((-20 + a, 0.0190), (37 + a, 0.0185 - b), (77 + a, 0.0115), (113 + a, 0.0085)) for a, b in ((0, 0.0005), (0, 0), (-1, 0.0008), (-3, 0.0030))],
+                               thumb=[(-70, 0.0165, 0.036), (-104, 0.0125, 0.046), (-133, 0.0105, 0.042)])
+    return [arms.arm(name, mat, g(5 + s), s, frame=((1, 0, 0), (0, 0, 1), (0, -1, 0)), at=(s * APART, 0.082, 0), show=show) for s, name in ((1, "handR"), (-1, "handL"))]
 
 
 def preview(obs, path):
@@ -113,4 +94,4 @@ if __name__ == "__main__":
     if "preview" in sys.argv:
         preview(made, os.environ["BINOCULARS_PREVIEW"])
         sys.exit()
-    C.export_glb(os.path.join(C.MODEL_OUT, "binoculars.glb"), made)
+    C.export_glb(os.path.join(C.MODEL_OUT, "binoculars.glb"), made, attributes=True)
