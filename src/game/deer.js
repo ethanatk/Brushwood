@@ -14,6 +14,7 @@
 // They face (-sin yaw, -cos yaw), as players do. How they look and move their limbs is render/deerView.js.
 import { Net, push } from '../net/net.js';
 import { TREE_CELL, treeAt, trunk } from '../world/trees.js';
+import { seems } from './canoe.js';
 
 // where they live
 const CELL = 440, HERDS = 0.85;         // m: there's at most one band to a square this wide, and in how many there would be one, if it suits
@@ -223,7 +224,7 @@ export class Deer {
 
   /** How someone is taken: 'still', 'walk', 'run' or 'engine'; null: not at all. */
   manner(p) {
-    const v = this.pace.get(p.id)?.v ?? 0;
+    const v = seems(p.mode, this.pace.get(p.id)?.v ?? 0);
     if (p.mode === 'atv' || p.mode === 'boat' || p.mode === 'aboard') return v > 0.5 ? 'engine' : 'still';
     if (p.mode === 'tent' || p.mode === 'bed') return null;
     return v < 0.5 ? 'still' : v < 4.6 ? 'walk' : 'run';

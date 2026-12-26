@@ -94,6 +94,26 @@
     "eat": {
      "seconds": 6.0,
      "speed": 0
+    },
+    "paddle": {
+     "seconds": 1.3333,
+     "speed": 0
+    },
+    "paddleL": {
+     "seconds": 1.3333,
+     "speed": 0
+    },
+    "drift": {
+     "seconds": 8.0,
+     "speed": 0
+    },
+    "driftL": {
+     "seconds": 8.0,
+     "speed": 0
+    },
+    "canoefish": {
+     "seconds": 6.0,
+     "speed": 0
     }
    }
   },
@@ -189,6 +209,26 @@
      "speed": 0
     },
     "eat": {
+     "seconds": 6.0,
+     "speed": 0
+    },
+    "paddle": {
+     "seconds": 1.3333,
+     "speed": 0
+    },
+    "paddleL": {
+     "seconds": 1.3333,
+     "speed": 0
+    },
+    "drift": {
+     "seconds": 8.0,
+     "speed": 0
+    },
+    "driftL": {
+     "seconds": 8.0,
+     "speed": 0
+    },
+    "canoefish": {
      "seconds": 6.0,
      "speed": 0
     }
@@ -288,6 +328,26 @@
     "eat": {
      "seconds": 6.0,
      "speed": 0
+    },
+    "paddle": {
+     "seconds": 1.3333,
+     "speed": 0
+    },
+    "paddleL": {
+     "seconds": 1.3333,
+     "speed": 0
+    },
+    "drift": {
+     "seconds": 8.0,
+     "speed": 0
+    },
+    "driftL": {
+     "seconds": 8.0,
+     "speed": 0
+    },
+    "canoefish": {
+     "seconds": 6.0,
+     "speed": 0
     }
    }
   },
@@ -383,6 +443,26 @@
      "speed": 0
     },
     "eat": {
+     "seconds": 6.0,
+     "speed": 0
+    },
+    "paddle": {
+     "seconds": 1.3333,
+     "speed": 0
+    },
+    "paddleL": {
+     "seconds": 1.3333,
+     "speed": 0
+    },
+    "drift": {
+     "seconds": 8.0,
+     "speed": 0
+    },
+    "driftL": {
+     "seconds": 8.0,
+     "speed": 0
+    },
+    "canoefish": {
      "seconds": 6.0,
      "speed": 0
     }

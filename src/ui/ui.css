@@ -40,6 +40,7 @@
 .ui-row { display: flex; align-items: center; gap: var(--ui-2); }
 .ui-stack { display: grid; gap: var(--ui-2); }
 .ui-columns { display: grid; width: min(660px, 84vw); grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--ui-2) var(--ui-4); }
+.ui-columns.one { width: min(540px, 84vw); grid-template-columns: 1fr; }
 [hidden] { display: none !important; }
 
 /* a dock: a panel at the side that leaves the game running */

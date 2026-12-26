@@ -1,10 +1,11 @@
 // Checks the vehicles without the game: how the ATV drives and the boat runs, on made-up ground and water and on the
-// island, and the rules of their seats: the ATV's one, the boat's helm and two benches.
+// island, and the rules of their seats: the ATV's one, the boat's helm and two benches, the canoe's stern and bow.
 //   node tools/checkVehicles.mjs
 import assert from 'node:assert/strict';
 import { createIsland } from '../src/world/island.js';
 import { Vehicles } from '../src/game/vehicles.js';
 import { Float, TOP as BOAT_TOP, unfit } from '../src/game/boat.js';
+import { CANOE, Paddled, Paddler, oar, seems, unfit as unfitCanoe } from '../src/game/canoe.js';
 import { Drive, TOP, lie, sea } from '../src/game/drive.js';
 
 // ------------------------------------------------------------ driving, on ground of any shape: h(x, z)
@@ -108,6 +109,47 @@ assert(Math.hypot(fat(1 / 120).x - fat(1 / 20).x, fat(1 / 120).z - fat(1 / 20).z
 // where it may be put
 assert.equal(unfit(bottom(deep), 0, 0, 0), null); assert.equal(unfit(bottom(() => -0.2), 0, 0, 0), 'shallow'); assert.equal(unfit(bottom(() => 3), 0, 0, 0), 'shallow');
 
+// ------------------------------------------------------------ the canoe: paddled, by one or by two
+const paddles = (c, s, stern, bow = null, dt = 1 / 60, each = () => {}) => {
+  c.ends ??= [new Paddler(1), new Paddler(-1)]; c.load = bow ? 2 : 1;
+  for (let t = 0; t < s; t += dt) { c.ends[0].ask(...stern); c.ends[0].step(dt); if (bow) { c.ends[1].ask(...bow); c.ends[1].step(dt); } c.step(dt, c.ends[0], bow ? c.ends[1] : null); each(c); }
+  return c;
+};
+const canoe = (h = deep, solids = null) => new Paddled(bottom(h), { x: 0, z: 0, yaw: 0 }, solids), GO = [1, 0], REST = [0, 0];
+const pace = (c, ...who) => { paddles(c, 30, ...who); const z = c.z; paddles(c, 13.5, ...who); return Math.abs(c.z - z) / 13.5; };
+const alone = pace(canoe(), GO), both = pace(canoe(), GO, GO), quiet = pace(canoe(), [1, 0, true]), backward = pace(canoe(), [-1, 0]);
+assert(alone > 2.2 && alone < 2.8 && both > alone + 0.6 && both < 3.8 && quiet > 1 && quiet < 1.7 && backward > 1 && backward < alone);
+{ // it goes by strokes, straight on, and glides
+  let lo = 9, hi = 0; const c = paddles(canoe(), 20, GO); paddles(c, 5, GO, null, 1 / 60, (q) => { lo = Math.min(lo, q.speed); hi = Math.max(hi, q.speed); });
+  assert(hi - lo > 0.15 && hi - lo < 0.9 && Math.abs(c.x) < 0.01);
+  const z = c.z; paddles(c, 40, REST); assert(z - c.z > 10 && z - c.z < 22 && Math.abs(c.speed) < 0.05 && c.ends[0].dir === 0);
+}
+{ // turning: to the right with D, on the spot or under way, the paddle on the other side; a friend in the bow helps
+  let c = paddles(canoe(), 4, [0, 1]); assert(c.yaw < -0.8 && Math.hypot(c.x, c.z) < 3 && c.ends[0].side === -1); const slow = c.yaw;
+  c = paddles(canoe(), 4, [0, -1]); assert(Math.abs(c.yaw + slow) < 0.05 && c.ends[0].side === 1);
+  c = paddles(canoe(), 4, [0, 1], [0, 1]); assert(c.yaw < slow * 1.2);
+  c = paddles(canoe(), 4, REST, [1, 1]); assert(c.yaw < -0.2 && c.z < -2);                                      // the bow alone can take it along too
+}
+{ // it floats level to its waterline with two aboard, higher with one; goes where the boat can't, but not up the beach; and drifts with a current
+  assert(Math.abs(paddles(canoe(), 4, REST, REST).y) < 0.02 && Math.abs(paddles(canoe(), 4, REST).y - 0.028) < 0.01);
+  assert.equal(unfitCanoe(bottom(() => -0.3), 0, 0, 0), null); assert.equal(unfit(bottom(() => -0.3), 0, 0, 0), 'shallow'); assert.equal(unfitCanoe(bottom(() => -0.1), 0, 0, 0), 'shallow');
+  const c = paddles(canoe((x, z) => -2 - z * 0.05), 60, GO, GO); assert(c.aground && bottom((x, z) => -2 - z * 0.05).height(c.x, c.z) < 0.1);
+}
+{ // frame rate, two frames at once, and a post in the way
+  const end = (dt) => paddles(canoe(), 12, [1, 0.4], GO, dt), p = end(1 / 120), q = end(1 / 20); assert(Math.hypot(p.x - q.x, p.z - q.z) < 3);
+  q.step(0, q.ends[0]); assert([q.x, q.y, q.z, q.yaw, q.pitch, q.roll].every(Number.isFinite));
+  let nearest = 1e9; const post = { update() {}, push(o, r) { const dx = o.x, dz = o.z + 15, k = Math.hypot(dx, dz), R = r + 0.3; if (k >= R) return false; o.x = (dx / k) * R; o.z = -15 + (dz / k) * R; return true; } };
+  paddles(canoe(deep, post), 20, GO, null, 1 / 60, (c) => { nearest = Math.min(nearest, Math.hypot(c.x, c.z + 15)); }); assert(nearest > 0.6);
+}
+// what's told of a paddle over the network is what a friend's shows; nonsense is a paddle at rest
+for (const go of [-1, 0, 1]) for (const turn of [-1, 0, 1]) for (const easy of [false, true]) for (const side of [-1, 1]) {
+  const p = new Paddler(side), q = new Paddler(-side); p.ask(go, turn, easy); assert(oar(p.told)); q.hear(JSON.parse(JSON.stringify(p.told)));
+  assert.deepEqual(q.want, p.want); q.step(0.01); p.step(0.01); assert(q.dir === p.dir && q.side === p.side);
+}
+for (const bad of [0, 37, 2.5, NaN, 'x', null, undefined, [3]]) { const q = new Paddler(); q.hear(bad); q.step(0.1); assert(!oar(bad) && q.dir === 0); }
+// the animals take easy strokes for someone sitting still, and hard ones for a slow walk; nobody else's pace is changed
+assert(seems('canoe', quiet) < 0.5 && seems('bow', both) > 0.5 && seems('bow', both) < 1.45 && seems('boat', 9) === 9 && seems('walk', 2) === 2);
+
 // all over the real island, at full tilt: never through the ground, never nonsense, never faster than falling explains
 const isl = createIsland(1701);
 isl.useWater(isl.planWater());
@@ -142,6 +184,19 @@ for (let k = 0; boatRuns < 30; k++) {
     assert(isl.height(q.x, q.z) < 0.6 || q.on.least > -0.6, `aground on land at ${q.x}, ${q.z}`);
   }
   boatSum += Math.hypot(q.x - x, q.z - z) / 15;
+}
+
+// and the canoe on every kind of water it can be put on, rivers among them
+let canoeRuns = 0;
+for (let k = 0; canoeRuns < 40; k++) {
+  const x = (isl.hash(k, 1, 98) - 0.5) * 7000, z = (isl.hash(k, 2, 98) - 0.5) * 7000, yaw = isl.hash(k, 3, 98) * 6.28;
+  if (unfitCanoe(isl, x, z, yaw)) continue;
+  canoeRuns++;
+  const q = new Paddled(isl, { x, z, yaw });
+  paddles(q, 20, [1, Math.sign(Math.sin(k))], k % 2 ? GO : null, 1 / 60, () => {
+    assert([q.x, q.y, q.z, q.yaw, q.pitch, q.roll].every(Number.isFinite) && Math.abs(q.pitch) < 0.6 && Math.abs(q.roll) <= 0.6);
+    assert(isl.height(q.x, q.z) < 0.6 || q.on.least > -0.6, `the canoe is aground on land at ${q.x}, ${q.z}`);
+  });
 }
 
 assert(sum / runs > 6 && fastest < 75);
@@ -231,6 +286,24 @@ late.vs.restore(null); assert.equal(late.vs.all.size, 0);
   assert.deepEqual([...back.vs.all.values()].map((v) => [v.kind, v.crew.length]), [['boat', 2], ['atv', 0]]);      // one of each, older ones without kind an ATV
 }
 
+// ------------------------------------------------------------ the canoe's two seats
+{
+  for (const k of Object.keys(people)) delete people[k];
+  const host = player('host'), a = player('p1'), b = player('p2'), c = player('p3');
+  let W = null;
+  for (let k = 0; !W; k++) { const x = (isl.hash(k, 1, 96) - 0.5) * 7000, z = (isl.hash(k, 2, 96) - 0.5) * 7000; if (!host.vs.refuse('canoe', x, z, 0)) W = { x, z }; }
+  a.vs.bring({ kind: 'canoe', ...W, rot: 0 }); flush();
+  const it = host.vs.all.get(a.vs.mine('canoe').id); assert(it.kind === 'canoe' && it.crew.length === 1);
+  for (const q of [a, b, c]) { q.vs.getOn(it.id, W.x, W.z); flush(); }
+  assert(it.by === 'p1' && it.crew[0] === 'p2' && c.no.at(-1) === 'taken');
+  host.vs.idle = () => true; b.vs.takeHelm(it.id); flush(); assert.equal(it.by, 'p1'); host.vs.idle = () => false;          // fishing in the stern isn't leaving it
+  a.vs.getOff(it.id, W.x, W.z, 0); flush(); b.vs.takeHelm(it.id); flush(); assert(it.by === 'p2' && it.crew[0] === null);
+  host.vs.bring({ kind: 'canoe', x: W.x + 6, z: W.z, rot: 0 }); flush();
+  const mine = host.vs.mine('canoe'); if (mine) { const later = player('p9'); later.vs.load(host.vs.save()); assert.equal([...later.vs.all.values()][0].kind, 'canoe'); }
+  assert.equal(CANOE.hull.length, 8);
+}
+
 console.log(`0 to ${mph(in4)} in 4 s, ${mph(TOP)} flat out, ${mph(uphill)} up 30 degrees, stops in ${stop.toFixed(0)} m, jumps ${high.toFixed(1)} m for ${air.toFixed(1)} s, paddles at ${mph(paddle)}.`);
 console.log(`${runs} blind runs over the island: ${mph(sum / runs)} as the crow flies, ${mph(fastest)} at most, ${leaps} with a leap; ${us.toFixed(0)} µs a frame. PASS`);
 console.log(`The boat: 0 to ${mph(boat5)} in 5 s, ${mph(BOAT_TOP)} flat out, ${mph(-astern)} astern; turns in ${slowR.toFixed(1)} m slow, ${fastR.toFixed(0)} m flat out; ${boatRuns} runs round the island at ${mph(boatSum / boatRuns)} as the crow flies. PASS`);
+console.log(`The canoe: ${(alone * 2.237).toFixed(1)} mph alone, ${(both * 2.237).toFixed(1)} with two, ${(quiet * 2.237).toFixed(1)} on easy strokes, ${(backward * 2.237).toFixed(1)} back; ${canoeRuns} runs on the island's water. PASS`);

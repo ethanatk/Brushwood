@@ -290,7 +290,7 @@ for (const [size, kind, kg, places] of [['usual rockfish', 'rockfish', 1.1, coas
 // ------------------------------------------------------------ the logbook
 {
   let day = 2; const log = new Logbook({ now: () => ({ seed: 1701, day, hour: 18.25, friends: ['Ada'] }) }), rocks = { ...river(...(() => { const c = coast.find((q) => q.rocky > 0.6); return [c.x + c.dx * 15, c.z + c.dz * 15]; })()), x: 10.4, z: -3.6 };
-  assert.equal(log.add('lingcod', 5, rocks, false), 'first'); day = 3; assert.equal(log.add('lingcod', 4, rocks, true), null); assert.equal(log.add('lingcod', 6, rocks, true), 'best');
+  assert.equal(log.add('lingcod', 5, rocks, false), 'first'); day = 3; assert.equal(log.add('lingcod', 4, rocks, 'boat'), null); assert.equal(log.add('lingcod', 6, rocks, 'boat'), 'best');
   assert.deepEqual(log.get('lingcod'), { n: 3, best: { kg: 6, x: 10, z: -4, place: 'At sea, from the boat', seed: 1701, day: 3, hour: 18.25, friends: ['Ada'] } });
   const kept = JSON.parse(JSON.stringify(log.save())), other = new Logbook({ now: () => ({}) }); other.load(kept); assert.deepEqual(other.save(), log.save());
   other.load({ fish: { lingcod: { n: 'x' }, trout: kept.fish.lingcod, halibut: { n: 1, best: { kg: 1e9, x: 0, z: 0, place: 'x', seed: 1, day: 0, hour: 1, friends: [7] } } } });

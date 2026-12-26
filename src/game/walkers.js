@@ -5,6 +5,7 @@
 // ways (which ways one can come and go), outs (which ways one can go, if they're others), calm (how much nearer it lets people come there: × so much) }.
 import { DEAD, TREE_CELL } from '../world/trees.js';
 import { Flyers, clamp, endOf, heading, smooth, topOf, turnTo, yawOf } from './flight.js';
+import { seems } from './canoe.js';
 
 const TURNS = 5;                        // rad/s, on the spot
 const JUMP = 0.27;                      // s into taking off that it's in the air: until then it can turn the way it's going
@@ -101,7 +102,7 @@ export class Walkers extends Flyers {
     let fear = 0, near = R.shy;
     d.shy = null;
     for (const p of this.near) {
-      const m = Math.hypot(p.x - d.x, p.z - d.z, p.y - 1 - d.y), v = this.pace.get(p.id)?.v ?? 0;
+      const m = Math.hypot(p.x - d.x, p.z - d.z, p.y - 1 - d.y), v = seems(p.mode, this.pace.get(p.id)?.v ?? 0);
       if (m > 60) continue;
       const motor = (p.mode === 'atv' || p.mode === 'boat') && v > 1, on = v < 3.6 ? R.still + (R.walk - R.still) * clamp((v - 0.3) / 3.3) : R.walk + (R.run - R.walk) * clamp((v - 3.6) / 2), r = (motor ? R.engine : on) * by;
       if (m < r) { fear = Math.max(fear, m < r * 0.5 ? 9 : 0.9 + 2.4 * (1 - m / r)); d.from = { x: p.x, z: p.z }; }

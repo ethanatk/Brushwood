@@ -12,7 +12,7 @@ const TRUNK = 1.5, BOULDER = 2.4;       // m to keep from the middle of these
 export const WHY = {
   cave: 'Not in a cave’s mouth', wall: 'Too close to the rock', low: 'The roof is too low here',
   steep: 'Too steep here', wet: 'Too wet here', near: 'Too close to another fire', tent: 'Too close to a tent', tree: 'Too close to a tree', stump: 'Too close to a stump', rock: 'Too close to a boulder', high: 'Too high up',
-  atv: 'Too close to an ATV', boat: 'Too close to a boat',
+  atv: 'Too close to an ATV', boat: 'Too close to a boat', canoe: 'Too close to a canoe',
 };
 const BACK = {                          // what the host says when it's no after all
   ...WHY, full: 'That fire has all the wood it can take', gone: 'That fire is gone', kindling: 'It takes sticks or driftwood to light',

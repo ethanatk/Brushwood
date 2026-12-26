@@ -1,5 +1,5 @@
 """How the hikers move: standing about, walking, jogging and running, chopping, sitting and crawling in a tent,
-riding the ATV, sitting in the boat, fishing, swimming, in the air and climbing rock, worked out from where the feet and hands must be.
+riding the ATV, sitting in the boat, paddling a canoe, fishing, swimming, in the air and climbing rock, worked out from where the feet and hands must be.
 
 The same scheme as bigfoot_moves.py: each gait says where the feet touch and lift, the legs are bent to reach
 (so a planted foot stays put) and the rest follows. A hiker isn't Bigfoot, though: they stand at their full height,
@@ -37,6 +37,20 @@ ATV_GRIP = Vector((0.335, 0.215, 1.10))      # the right grip,
 # in the boat (boat.py), from the sole under the hips: the hips on a bench, and the tiller's grip for the one at the helm
 BOAT_HIP = 0.41
 BOAT_TILLER = Vector((0.30, 0.14, 0.685))
+# in the canoe (canoe.py), from the sole under the hips: the hips on a seat, and a stroke of the paddle on the right. When in the
+# stroke (0..1), where the hand on the grip is and which way from it the blade lies. In the water till PULL (src/game/canoe.js)
+CANOE_HIP = 0.385
+STROKE, PULL = 1.35, 0.44       # s
+SHAFT = 0.58                    # m from the upper hand to the lower
+STROKES = (
+    (0.00, (0.13, 0.33, 1.10), (0.26, 0.42, -0.60)),        # the catch: reaching ahead, the blade just going in
+    (0.11, (0.16, 0.37, 1.10), (0.20, 0.21, -0.73)),
+    (0.27, (0.17, 0.39, 1.06), (0.19, -0.07, -0.75)),       # past the knees, upright
+    (0.42, (0.15, 0.38, 0.98), (0.26, -0.40, -0.58)),       # and out by the hip
+    (0.54, (0.06, 0.36, 0.90), (0.60, -0.34, -0.34)),
+    (0.72, (0.01, 0.32, 0.88), (0.70, 0.08, -0.32)),        # swung forward low over the water
+    (0.88, (0.06, 0.31, 1.00), (0.52, 0.32, -0.42)),
+)
 SWIMS = {                       # v: m/s; T: s for a full stroke
     "breast": dict(v=1.2, T=1.8),
     "swim": dict(v=2.1, T=1.15),
@@ -346,17 +360,17 @@ class Poser:
             self.reach(out, P, s, grip, Vector((0.7 * s, -0.4, -0.6)), hand=rot(Y, 90 * s) @ rot(X, -10), curl=85)
         return out, P - J["pelvis"]
 
-    def bench(self, u, helm=False):
+    def bench(self, u, helm=False, hip=BOAT_HIP, feet=(0.15, 0.38)):
         """Sitting on a bench in the boat, feet on the sole, hands on the thighs, looking about; at the helm, the right
         hand on the tiller and the eyes ahead."""
         J, out = self.J, {}
         br = sin(u * 2)
         hip0 = (J["hip"] - J["pelvis"]) * Vector((0, 1, 1))
-        P = Vector((0, 0, BOAT_HIP)) - hip0 + Vector((0, 0, 0.003 * br))
+        P = Vector((0, 0, hip)) - hip0 + Vector((0, 0, 0.003 * br))
         Qp = rot(X, 8)
         out["pelvis"] = Qp
         for s, tag in ((1, "R"), (-1, "L")):
-            heel = Vector((0.15 * s, 0.38 + (0.05 if s < 0 else 0), 0.0))
+            heel = Vector((feet[0] * s, feet[1] + (0.05 if s < 0 else 0), 0.0))
             ank = heel + (self.at("ankle", s) - self.at("heel", s)) * Vector((0, 1, 1))
             self.leg(out, s, tag, P, Qp, ank, rot(Z, -10 * s), 12)
         if helm:
@@ -389,9 +403,72 @@ class Poser:
             self.reach(out, P, s, Vector(at) * k + Vector((0, 0, 0.004 * br)), Vector((0.75 * s, -0.5, -0.7)), hand=rot(Y, 70 * s) @ rot(X, 10) if s > 0 else rot(Z, 20) @ rot(X, 60) @ rot(Y, -50), curl=80)
         return out, P - J["pelvis"]
 
-    def benchfish(self, u):
+    def grip(self, out, P, s, at, fingers, thumb, pole, curl=78):
+        """One hand round something at `at`, the fingers and the thumb pointing so."""
+        f0, t0 = (Vector((v.x * s, v.y, v.z)) for v in HELD)
+        Q = aim(f0, t0, Vector(fingers), Vector(thumb))
+        size = self.J["neck"].z / 1.48
+        self.reach(out, P, s, Vector(at) - Q @ ((f0 * 0.068 + t0.cross(f0) * s * 0.022) * size), Vector(pole), hand=Q, curl=curl)
+
+    def seated(self, out, br):
+        """On a canoe's seat, low, the feet close together ahead on its narrow floor."""
+        J = self.J
+        P = Vector((0, 0, CANOE_HIP)) - (J["hip"] - J["pelvis"]) * Vector((0, 1, 1)) + Vector((0, 0, 0.002 * br))
+        Qp = rot(X, 6)
+        out["pelvis"] = Qp
+        for s, tag in ((1, "R"), (-1, "L")):
+            heel = Vector((0.075 * s, 0.47 * self.k + (0.03 if s < 0 else 0), 0.0))
+            ank = heel + (self.at("ankle", s) - self.at("heel", s)) * Vector((0, 1, 1))
+            self.leg(out, s, tag, P, Qp, ank, rot(Z, -2 * s) @ rot(X, 8), 16)
+        return P
+
+    def paddle(self, u):
+        """A stroke of the paddle on the right: the back turns into it, the lower arm all but straight, the upper hand pushing over."""
+        out = {}
+        P = self.seated(out, 0)
+        turn = through([(0.0, (18, 0, 0)), (0.42, (-9, 0, 0)), (0.70, (5, 0, 0))], u).x          # degrees round to the left
+        lean = through([(0.0, (20, 0, 0)), (0.42, (10, 0, 0)), (0.70, (10, 0, 0))], u).x
+        self.torso(out, rot(Z, turn * 0.4) @ rot(X, -lean * 0.6), rot(Z, turn * 0.6) @ rot(X, -lean * 0.4), rot(Z, -turn * 0.5) @ rot(X, lean * 0.35), rot(Z, -turn * 0.45) @ rot(X, lean * 0.35))
+        size = self.J["neck"].z / 1.48
+        up = through([(t, g) for t, g, _ in STROKES], u)
+        line = through([(t, d) for t, _, d in STROKES], u).normalized()
+        up = Vector((up.x, up.y * size, up.z - (1 - size) * 0.55))
+        low = up + line * SHAFT * size
+        out["clavicleR"], out["clavicleL"] = rot(Z, 7), rot(Z, -8) @ rot(Y, 5)
+        # the lower hand round the shaft, thumb up it, fingers out round its far side; the upper over the grip, knuckles ahead
+        ahead = Vector((0.55, 0.80, 0.0))
+        self.grip(out, P, 1, low, ahead - line * ahead.dot(line), -line, (0.75, -0.35, -0.75))
+        over = (Vector((0.25, 0.75, 0.0)) + line * 0.75)
+        self.grip(out, P, -1, up, over, Vector((0.85, -0.35, 0.25)), (-0.95, -0.15, -0.45), curl=66)
+        return out, P - self.J["pelvis"]
+
+    def drift(self, u):
+        """Resting: the paddle across the thighs, a hand on it either side, looking about."""
+        out, br = {}, sin(u * 2)
+        P = self.seated(out, br)
+        look = 24 * (smooth(0.12, 0.22, u) - smooth(0.40, 0.50, u)) - 20 * (smooth(0.58, 0.68, u) - smooth(0.85, 0.95, u))
+        self.torso(out, rot(X, -7 + 0.4 * br), rot(X, -4 + 1.0 * br), rot(Z, look * 0.35) @ rot(X, 5), rot(Z, look * 0.65) @ rot(X, 4 - 0.8 * br))
+        size = self.J["neck"].z / 1.48
+        for s, tag, at in ((1, "R", (0.33, 0.30, 0.565)), (-1, "L", (-0.32, 0.27, 0.585))):
+            out["clavicle" + tag] = rot(Z, s * 3)
+            self.grip(out, P, s, Vector((at[0], at[1] * size, at[2] - (1 - size) * 0.12)), (0.10 * s, 0.88, -0.45), (-1.0 * s, 0.05, 0.0), (0.85 * s, -0.55, -0.35), curl=72)
+        return out, P - self.J["pelvis"]
+
+    def mirrored(self, fn):
+        """The same on the left."""
+        def turned(u):
+            out, shift = fn(u)
+            swap = lambda n: n[:-1] + "RL"["LR".index(n[-1])] if n[:-1] in ("clavicle", "upperArm", "foreArm", "hand", "fingers", "thigh", "shin", "foot", "toes") else n  # noqa: E731
+            return {swap(n): Quaternion((q.w, q.x, -q.y, -q.z)) for n, q in out.items()}, Vector((-shift.x, shift.y, shift.z))
+        return turned
+
+    def canoefish(self, u):
+        """Fishing from a canoe's seat."""
+        return self.benchfish(u, hip=CANOE_HIP, feet=(0.075, 0.47 * self.k))
+
+    def benchfish(self, u, **how):
         """The same sitting on a bench in the boat: feet braced a little apart, leaning in to it."""
-        out, shift = self.bench(u)
+        out, shift = self.bench(u, **how)
         P = shift + self.J["pelvis"]
         br = sin(u * 2)
         k = self.J["neck"].z / 1.48
@@ -612,6 +689,11 @@ class Poser:
         yield "fish", 6 * FPS, self.fish
         yield "benchfish", 6 * FPS, self.benchfish
         yield "eat", round(EAT * FPS), self.eat
+        yield "paddle", round(STROKE * FPS), self.paddle
+        yield "paddleL", round(STROKE * FPS), self.mirrored(self.paddle)
+        yield "drift", 8 * FPS, self.drift
+        yield "driftL", 8 * FPS, self.mirrored(self.drift)
+        yield "canoefish", 6 * FPS, self.canoefish
 
 
 def rig(name, parents, heads, tails):

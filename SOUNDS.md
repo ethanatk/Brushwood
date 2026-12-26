@@ -141,7 +141,7 @@ Soft, natural sounds (paper, canvas, wood) would suit the park poster look bette
 | [x] | UI-10 | You're in: joined a game | The host lets you in | Hit ×1 | You | 3 |
 | [x] | UI-11 | Connection lost or game ended | The host leaves or the link drops | Hit ×1 | You | 2 |
 
-## 7. ATV and boat
+## 7. ATV, boat and canoe
 
 Made in code. Each engine is three loops, ticking over, pulling and flat out, and is always between two of them.
 
@@ -159,6 +159,7 @@ Made in code. Each engine is three loops, ticking over, pulling and flat out, an
 | [x] | VEH-13 | Water off the hull | Under way | Loop | Place | 1 |
 | [x] | VEH-14 | Running aground: a thud and a scrape | The keel hits the bottom | Hit | Place | 2 |
 | [x] | VEH-15 | Getting on and off, in and out | Anyone does | Hit | Place | 3 |
+| [x] | VEH-16 | Canoe paddle: the blade going in, then drips as it comes out | Each stroke; a whisper on easy strokes | Hit | Place | 1 |
 
 ## 8. Bigfoot and the UFO
 
@@ -251,6 +252,8 @@ priorities count only within this group. Wildlife should go quiet in heavy rain 
 - **Engines:** [motors.js](src/sound/motors.js) decides how fast each fires and how hard it works, and blends its loops.
   The boat's motor is off while its driver fishes, and is pulled to life again after. A friend's throttle isn't sent, so it's worked out from how their speed changes. `node tools/checkMotors.mjs` drives
   both and checks this. [strangers.js](src/sound/strangers.js) has Bigfoot and the saucer.
+- **Canoe:** no engine, only the water along it (VEH-13, a murmur) and what it bumps into, also in `motors.js`. The paddles are
+  `stroke()` in [doings.js](src/sound/doings.js), told by the canoe's drawing when each blade goes in and comes out.
 - **Fishing:** [tackle.js](src/sound/tackle.js). The reel, the line under strain, the float and the line snapping are made in
   code; the splashes are the swimming recordings, played faster. AMB-12 uses those too, where fish rise in lakes and steelhead leap in rivers (`fish.js`).
 - **Cooking:** [supper.js](src/sound/supper.js). Frying, spitting, biting and chewing are made in code; the stick going in is a

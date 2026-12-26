@@ -8,6 +8,8 @@
 //
 // Only the helmsman's own machine runs this; everyone else is sent where it went (net.js, mode 'boat').
 //
+// What it's like is its `shape`: the canoe (canoe.js) floats and knocks about just as this does, and goes by its paddles.
+//
 // yaw is as everywhere: it looks toward (-sin yaw, -cos yaw). pitch: bow up; roll: right side up; steer: to the right.
 import { waterAt } from './swim.js';
 
@@ -36,36 +38,40 @@ const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const mean = (a, k) => k.reduce((s, i) => s + a[i], 0) / k.length;
 
-/** The water under the hull, standing at (x, z) facing yaw: for each point of HULL, its surface (or the ground's, plus
+/** What a hull is like in the water. half: m from its middle at which it's struck at the ends, and at each side there and amidships;
+ *  arms: m between the points it's held level by, fore and aft and across; sink(n): m lower it sits with n aboard. */
+export const SKIFF = { hull: HULL, draft: DRAFT, touch: AGROUND, arms: [3.2, 1.4], heave: HEAVE, nod: NOD, bounce: BOUNCE, ends: [[1.25, 0.55], [0, 0.72], [-1.3, 0.55]], sink: (n) => 0.02 * Math.max(n - 1, 0), fits: { least: 0.2, rough: 0.45, current: 1.6 } };
+
+/** The water under the hull, standing at (x, z) facing yaw: for each point of it, its surface (or the ground's, plus
  *  the keel, where there's too little water to float in), how deep the water is, and how high the ground is.
  *  { y, pitch, roll, top: [..], depth: [..], ground: [..], fx, fz: the current, least: the shallowest water under it }. */
-export function floatAt(island, x, z, yaw, out = { top: [], depth: [], ground: [], w: {} }) {
+export function floatAt(island, x, z, yaw, out = { top: [], depth: [], ground: [], w: {} }, { hull, touch, arms } = SKIFF) {
   const s = Math.sin(yaw), c = Math.cos(yaw);
   let fx = 0, fz = 0, wet = 0, turn = 0, arm = 0;
   out.least = Infinity;
-  HULL.forEach(([r, f, keel], i) => {
+  hull.forEach(([r, f, keel], i) => {
     const w = waterAt(island, x + c * r - s * f, z - s * r - c * f, out.w);
     out.depth[i] = w.depth; out.ground[i] = w.ground;
-    out.top[i] = Math.max(w.depth > 0 ? w.level : -Infinity, w.ground + keel - AGROUND);
+    out.top[i] = Math.max(w.depth > 0 ? w.level : -Infinity, w.ground + keel - touch);
     out.least = Math.min(out.least, w.depth - keel);
     if (w.depth > keel) { fx += w.fx; fz += w.fz; wet++; }
     const ox = c * r - s * f, oz = -s * r - c * f, k = w.depth > keel ? 1 : 0;
     turn += k * (oz * w.fx - ox * w.fz); arm += k * (ox * ox + oz * oz);
   });
-  out.eddy = wet === HULL.length ? turn / arm : 0;             // radians/s the water itself is turning, as yaw does
+  out.eddy = wet === hull.length ? turn / arm : 0;             // radians/s the water itself is turning, as yaw does
   out.fx = wet ? fx / wet : 0; out.fz = wet ? fz / wet : 0;
-  out.y = HULL.reduce((a, _, i) => a + out.top[i], 0) / HULL.length;
-  out.pitch = Math.atan((mean(out.top, BOW) - mean(out.top, STERN)) / 3.2);
-  out.roll = Math.atan((mean(out.top, STARBOARD) - mean(out.top, PORT)) / 1.4);
+  out.y = hull.reduce((a, _, i) => a + out.top[i], 0) / hull.length;
+  out.pitch = Math.atan((mean(out.top, BOW) - mean(out.top, STERN)) / arms[0]);
+  out.roll = Math.atan((mean(out.top, STARBOARD) - mean(out.top, PORT)) / arms[1]);
   return out;
 }
 
 export class Float {
   /** solids: solids.js, or null. load: how many are aboard (it sits lower). */
-  constructor(island, { x, z, yaw }, solids = null) {
-    Object.assign(this, { island, solids, x, z, yaw });
+  constructor(island, { x, z, yaw }, solids = null, shape = SKIFF) {
+    Object.assign(this, { island, solids, x, z, yaw, shape });
     this.v = [0, 0];                    // m/s over the ground, x and z
-    this.on = floatAt(island, x, z, yaw);
+    this.on = floatAt(island, x, z, yaw, undefined, shape);
     this.y = this.on.y; this.vy = 0;
     this.pitch = this.on.pitch; this.roll = this.on.roll; this.dp = 0; this.dr = 0;
     this.throttle = 0;                  // -1 astern .. 1 ahead, as the motor has it
@@ -74,21 +80,22 @@ export class Float {
     this.turning = 0;                   // radians/s, to the right
     this.swirl = 0;                     // radians/s the current turns it, to the left
     this.spin = 0;                      // radians the propeller has turned
-    this.load = 1;
+    this.load = 1; this.lift = 0;
     this.aground = false;               // the keel is on the bottom
     this.bump = 0;                      // m/s lost running into something, since last asked
   }
 
-  /** go: 1 ahead .. -1 astern; turn: 1 right .. -1 left. */
-  step(dt, { go = 0, turn = 0 } = {}) {
+  /** By motor. go: 1 ahead .. -1 astern; turn: 1 right .. -1 left. */
+  step(dt, { go = 0, turn = 0 } = {}) { this.run(dt, clamp(go, -1, 1), clamp(turn, -1, 1)); }
+
+  run(dt, ...how) {
     if (!(dt > 0)) return;              // two frames can come at the same moment
     const n = Math.max(1, Math.ceil(dt / 0.025), Math.ceil((Math.hypot(...this.v) * dt) / 0.3));
-    for (let i = 0; i < n; i++) this.move(dt / n, clamp(go, -1, 1), clamp(turn, -1, 1));
+    for (let i = 0; i < n; i++) this.move(dt / n, ...how);
   }
 
-  move(h, go, turn) {
-    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), on = this.on, v = this.v;
-    const F = [-s, -c], R = [c, -s];
+  /** What drives it, for h s: how fast it's going ahead (u) and to the right (w) through the water, from that and what it's told. */
+  drive(h, u, w, F, R, go, turn) {
     // the motor: it takes a moment to open up and to swing over; out of the water it does nothing
     this.throttle += (go - this.throttle) * (1 - Math.exp(-h * 2.6));
     this.steer += (turn - this.steer) * (1 - Math.exp(-h * 5));
@@ -96,15 +103,28 @@ export class Float {
     const bite = smooth(0.12, 0.45, waterAt(this.island, px, pz, this.w ??= {}).depth);
     const thrust = (this.throttle > 0 ? this.throttle * THRUST : this.throttle * ASTERN) * bite;
     this.spin += this.throttle * bite * 160 * h;
-    // through the water, which may itself be going somewhere
-    const wx = v[0] - on.fx, wz = v[1] - on.fz;
-    let u = wx * F[0] + wz * F[1], w = wx * R[0] + wz * R[1];
+    this.lift = 0.012 * Math.max(this.throttle, 0) * bite;
     const swing = this.steer * LOCK;
     u += (thrust * Math.cos(swing) - (DRAG * (u < 0 ? BLUFF : 1) * Math.abs(u) + SLOW) * u - 0.35 * Math.abs(this.turning) * u) * h;
     w += (-(SIDE + SIDE2 * Math.abs(w)) * w) * h;
     // the turn: with way on, the hull follows the motor round; at a standstill the thrust itself swings the stern
     const want = clamp(this.steer * (u / RADIUS + thrust * WASH * Math.sign(this.throttle || 1) * smooth(4, 0, Math.abs(u))), -SPIN, SPIN);
     this.turning += (want - this.turning) * (1 - Math.exp(-h * 2.4));
+    return [u, w];
+  }
+
+  /** How it holds itself, going u m/s: radians bow up, and leaning to the right. */
+  trim(u) {
+    const a = Math.abs(u);
+    return [(this.aground ? 0 : CLIMB * smooth(0.4, 2.2, a) * (1 - smooth(3.5, 7, a)) + PLANE * smooth(3.5, 7, a)) + this.lift, -BANK * clamp((u * this.turning) / (TOP * 0.9), -1, 1)];
+  }
+
+  move(h, ...how) {
+    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), on = this.on, v = this.v, { sink, heave: HEAVE, nod: NOD } = this.shape;
+    const F = [-s, -c], R = [c, -s];
+    // through the water, which may itself be going somewhere
+    const wx = v[0] - on.fx, wz = v[1] - on.fz;
+    const [u, w] = this.drive(h, wx * F[0] + wz * F[1], wx * R[0] + wz * R[1], F, R, ...how);
     this.swirl += (clamp(on.eddy, -0.9, 0.9) - this.swirl) * (1 - Math.exp(-h * 1.6));
     this.yaw += (this.swirl - this.turning) * h;
     this.speed = u;
@@ -114,8 +134,8 @@ export class Float {
     if (this.solids) this.collide();
 
     // afloat: held up and level by the water under it, the bow lifting as it speeds up, leaning into turns
-    const now = (this.on = floatAt(this.island, this.x, this.z, this.yaw, this.on));
-    const sink = 0.02 * (this.load - 1), to = now.y - sink;
+    const now = (this.on = floatAt(this.island, this.x, this.z, this.yaw, this.on, this.shape));
+    const to = now.y - sink(this.load);
     const rise = this.to == null || Math.abs(to - this.to) > 0.5 ? 0 : (to - this.to) / h;      // m/s the water under it is rising
     this.to = to;
     if (to - this.y > 2) { this.y = to; this.vy = rise; }
@@ -123,8 +143,7 @@ export class Float {
     this.vy = Math.max(this.vy, -PLUNGE);               // off a fall, it drops
     this.y += this.vy * h;
     if (this.y < to - 0.25) { if (this.vy < rise - 2.5) this.bump = Math.max(this.bump, rise - this.vy); this.y = to - 0.25; this.vy = Math.max(this.vy, 0); }      // nor ever sinks
-    const a = Math.abs(u), trim = this.aground ? 0 : CLIMB * smooth(0.4, 2.2, a) * (1 - smooth(3.5, 7, a)) + PLANE * smooth(3.5, 7, a);
-    const pitch = now.pitch + trim + 0.012 * Math.max(this.throttle, 0) * bite, roll = now.roll - BANK * clamp((u * this.turning) / (TOP * 0.9), -1, 1);
+    const [up, lean] = this.trim(u), pitch = now.pitch + up, roll = now.roll + lean;
     const fresh = this.tp == null || Math.abs(now.pitch - this.tp) + Math.abs(now.roll - this.tr) > 0.3;
     const dp = fresh ? 0 : (now.pitch - this.tp) / h, dr = fresh ? 0 : (now.roll - this.tr) / h;      // how fast the water is tipping it
     this.tp = now.pitch; this.tr = now.roll;
@@ -135,10 +154,10 @@ export class Float {
 
   /** On the bottom: wherever the keel touches, it's held back from going in any further, and turned about that point. */
   ground() {
-    const on = floatAt(this.island, this.x, this.z, this.yaw, this.on), s = Math.sin(this.yaw), c = Math.cos(this.yaw), v = this.v;
+    const { hull, touch } = this.shape, on = floatAt(this.island, this.x, this.z, this.yaw, this.on, this.shape), s = Math.sin(this.yaw), c = Math.cos(this.yaw), v = this.v;
     this.aground = false;
-    HULL.forEach(([r, f, keel], i) => {
-      const short = keel + AGROUND - on.depth[i];
+    hull.forEach(([r, f, keel], i) => {
+      const short = keel + touch - on.depth[i];
       if (short <= 0) return;
       this.aground = true;
       const px = this.x + c * r - s * f, pz = this.z - s * r - c * f, g = this.island.height.bind(this.island);
@@ -159,27 +178,27 @@ export class Float {
   collide() {
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw), v = this.v;
     this.solids.update(this, 0.02);
-    for (const e of [1.25, 0, -1.3]) {
+    for (const [e, wide] of this.shape.ends) {
       const p = { x: this.x - s * e, z: this.z - c * e }, x = p.x, z = p.z;
-      if (!this.solids.push(p, e ? 0.55 : 0.72, this.y - DRAFT - 0.05)) continue;      // (over what lies deeper than its keel)
+      if (!this.solids.push(p, wide, this.y - this.shape.draft - 0.05)) continue;      // (over what lies deeper than its keel)
       const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz);
       if (d < 1e-5) continue;
       this.x += dx; this.z += dz;
       if (e) this.yaw -= ((dx * c - dz * s) * 0.5) / e;
       const into = (v[0] * dx + v[1] * dz) / d;
       if (into >= 0) continue;
-      v[0] -= (dx / d) * into * (1 + BOUNCE); v[1] -= (dz / d) * into * (1 + BOUNCE);
+      v[0] -= (dx / d) * into * (1 + this.shape.bounce); v[1] -= (dz / d) * into * (1 + this.shape.bounce);
       this.bump = Math.max(this.bump, -into);
     }
   }
 }
 
 /** Why a boat can't be put here (x, z), facing rot, or null if it can. */
-export function unfit(island, x, z, rot) {
-  const on = floatAt(island, x, z, rot);
-  if (on.least < 0.2) return 'shallow';
+export function unfit(island, x, z, rot, shape = SKIFF) {
+  const on = floatAt(island, x, z, rot, undefined, shape), { least, rough, current } = shape.fits;
+  if (on.least < least) return 'shallow';
   const lo = Math.min(...on.top), hi = Math.max(...on.top);
-  if (hi - lo > 0.45) return 'rough';
-  if (Math.hypot(on.fx, on.fz) > 1.6) return 'current';
+  if (hi - lo > rough) return 'rough';
+  if (Math.hypot(on.fx, on.fz) > current) return 'current';
   return null;
 }

@@ -54,6 +54,7 @@ Left out: wolves, black bears, moose, puffins, hummingbirds, crickets and buzzin
   players can learn where to look.
 - **Stages.** Looks up, watches, drifts off, then bolts; settles again later.
 - **How you behave matters.** Running and engines alarm from far off; walking slowly or sitting still gets you close.
+- **A canoe is the quiet way to come.** Animals take it for something going a quarter of its speed (`seems()` in `src/game/canoe.js`), so with easy strokes (**Shift**) it hardly bothers them.
 - **Nerve.** Ravens and seals are curious, eagles barely care, deer and bears are wary.
 - Eyes shine back in a flashlight beam at night.
 - They go quiet and shelter in heavy rain and storms. Their sounds come with them (SOUNDS.md).
@@ -76,6 +77,7 @@ seed, so a band can be found again. Only bands within 270 m of a player exist; n
 | ATV or boat | 104 m | 78 m |
 | Running (W) | 55 m | 35 m |
 | Walking (Shift) | 30 m | 16 m |
+| Canoe along the shore, easy strokes | 6 m | 2 m |
 | Walking only while their heads are down | 9 m | seldom; 6 to 8 m is possible |
 | Sitting still | hardly | no |
 
@@ -227,6 +229,8 @@ loll on their sides and look about. They don't lie down within about 10 m of a f
 | How you come | Heads come up at | All gone by |
 |---|---|---|
 | Boat, motor on | 75 m | 53 m |
+| Canoe, paddling hard | 32 m | 19 m |
+| Canoe, easy strokes | 5 m | 3 m |
 | Running (W) | 51 m | 34 m |
 | Walking (Shift) | 29 m | 13 m |
 | Creeping, and stopping whenever they get uneasy | 10 m | they stay, down to 9 m |

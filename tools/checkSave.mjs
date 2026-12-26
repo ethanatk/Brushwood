@@ -108,7 +108,7 @@ b.run(1.1); assert.equal(b.parts.ground.gone.size, 0);
     tents: [{ id: 't1', x, z, rot: 1, color: '#2f7393', open: false, got: STEPS.map((q) => q.blows), name: 'Ann', key: 'k-ann', mine: true }], fires: [{ id: 'f1', x: x + 4, z: z + 1, rot: 0, fuel: 1, lit: true, cold: 0 }],
     vehicles: [{ id: 'a1', kind: 'atv', x: x - 4, z, rot: 0, name: 'Ann' }, { id: 'a2', kind: 'boat', x: spots[7][0], z: spots[7][1], rot: 0, name: 'Ann' }] };
   const q = game().load(old), m = ashore(q.parts, isl), t = q.parts.tents.all.get('t1'), f = q.parts.fires.all.get('f1'), a = q.parts.vehicles.all.get('a1'), b2 = q.parts.vehicles.all.get('a2'), d = q.parts.ground.drops.get('d1');
-  assert.deepEqual(m, { tent: 1, fire: 1, atv: 1, boat: 1, things: 1 });
+  assert.deepEqual(m, { tent: 1, fire: 1, atv: 1, boat: 1, canoe: 0, things: 1 });
   const wrong = [q.parts.tents.refuse(t.x, t.z, t.rot, 't1'), !q.parts.ground.dry(f.x, f.z) && 'fire', !q.parts.ground.dry(d.x, d.z) && 'log', q.parts.vehicles.refuse('atv', a.x, a.z, a.rot, 'a1'), b2 && q.parts.vehicles.refuse('boat', b2.x, b2.z, b2.rot, 'a2')].filter(Boolean);
   assert.deepEqual(wrong, []);
   assert(Math.hypot(t.x - x, t.z - z) < 120 && [f, a, d].every((o) => Math.hypot(o.x - t.x, o.z - t.z) < 25), 'the camp stays together');

@@ -17,7 +17,7 @@ export const DYES = [
 export const TENT_WHY = {
   cave: 'Not in a cave’s mouth',
   steep: 'Too steep here', rough: 'The ground is too uneven here', wet: 'Too wet here', tent: 'Too close to another tent', fire: 'Too close to a fire', tree: 'Too close to a tree', rock: 'Too close to a boulder', high: 'Too high up', have: 'You already have a tent',
-  atv: 'There’s an ATV in the way', boat: 'There’s a boat in the way',
+  atv: 'There’s an ATV in the way', boat: 'There’s a boat in the way', canoe: 'There’s a canoe in the way',
 };
 const DO = { corner: 'Peg down the corner', side: 'Peg down the side', guy: 'Peg out the guy line', pole: 'Raise the pole' };
 const SIT = [0.02, 0.80, -0.40];        // where your eyes are, sitting inside

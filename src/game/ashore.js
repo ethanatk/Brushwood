@@ -26,9 +26,9 @@ export const standing = (island) => (x, z) => {
   return s.h > 0.8 && !(s.water.depth > -0.1) && Math.hypot(island.height(x + e, z) - s.h, island.height(x, z + e) - s.h) < 0.45;
 };
 
-/** parts: as main.js has them, just loaded. What was moved: { tent, fire, atv, boat, things } (how many of each). */
+/** parts: as main.js has them, just loaded. What was moved: { tent, fire, atv, boat, canoe, things } (how many of each). */
 export function ashore({ tents, fires, vehicles, ground }, island) {
-  const moved = { tent: 0, fire: 0, atv: 0, boat: 0, things: 0 }, shifts = [];
+  const moved = { tent: 0, fire: 0, atv: 0, boat: 0, canoe: 0, things: 0 }, shifts = [];
   /** Put o where ok says it will do, as near as can be to where the tent it stood by has gone. */
   const move = (o, ok, by) => {
     const s = by ?? shifts.find((q) => Math.hypot(q.x - o.x, q.z - o.z) < 25) ?? { dx: 0, dz: 0 }, to = nearest(o.x + s.dx, o.z + s.dz, ok);
@@ -49,7 +49,7 @@ export function ashore({ tents, fires, vehicles, ground }, island) {
   }
   for (const a of [...vehicles.all.values()]) {
     const why = vehicles.refuse(a.kind, a.x, a.z, a.rot, a.id), ok = (x, z) => !vehicles.refuse(a.kind, x, z, a.rot, a.id);
-    if (a.kind === 'boat') { if (why === 'shallow') { if (move(a, ok, { dx: 0, dz: 0 })) moved.boat++; else { vehicles.all.delete(a.id); moved.boat++; } } }
+    if (a.kind !== 'atv') { if (why === 'shallow') { if (!move(a, ok, { dx: 0, dz: 0 })) vehicles.all.delete(a.id); moved[a.kind]++; } }
     else if ((why === 'wet' && underWheels(island, a.x, a.z, a.rot).depth > 0.35) || why === 'steep' || why === 'cave') { if (move(a, ok)) moved.atv++; }
   }
   for (const d of ground.drops.values()) if (d.cave) { if (ground.refuse(d.x, d.z, d.y)) { delete d.cave; Object.assign(d, ground.rest(d.x, d.z)); ground.settle(d); moved.things++; } } else if (!ground.dry(d.x, d.z) && move(d, (x, z) => ground.dry(x, z))) { ground.settle(d); moved.things++; }
@@ -59,7 +59,7 @@ export function ashore({ tents, fires, vehicles, ground }, island) {
 
 /** What to tell the player about it, or null. */
 export function said(m) {
-  const what = [m.tent && (m.tent > 1 ? 'the tents' : 'your tent'), m.fire && (m.fire > 1 ? 'the fires' : 'the fire'), m.atv && 'your ATV', m.boat && 'your boat', m.things && 'some of your things'].filter(Boolean);
+  const what = [m.tent && (m.tent > 1 ? 'the tents' : 'your tent'), m.fire && (m.fire > 1 ? 'the fires' : 'the fire'), m.atv && 'your ATV', m.boat && 'your boat', m.canoe && 'your canoe', m.things && 'some of your things'].filter(Boolean);
   if (!what.length) return null;
   const list = what.length > 1 ? `${what.slice(0, -1).join(', ')} and ${what.at(-1)}` : what[0];
   return `The island has changed. ${list[0].toUpperCase()}${list.slice(1)} had to be moved to a better spot.`;

@@ -16,7 +16,7 @@ const FIRST = 10;                       // (as many birders carry; and a screen 
 const UP = 0.7, DOWN = 0.5;            // s to lift them, and to put them down
 const DARK = 0.42, OPEN = 0.56;         // how far through that it's all dark, and when the view through them begins to come
 const PACE = 1.4;                       // m/s: no faster than this on foot
-const CALM = { atv: 0.6, boat: 1.6 };   // m/s: nor from the bars or the helm of anything going faster
+const CALM = { atv: 0.6, boat: 1.6, canoe: 2.4 };   // m/s: nor from the bars or the helm of anything going faster
 const NEAR = { lifting: 0.05, through: 0.8 };   // m: nothing nearer than this is drawn (nor your own bars or bow, through them)
 const RIM = 0.485;                      // the field's radius, next to the height of the view (or its width, if that's less)
 const SHAKE = [0.0005, 0.0011, 0.0050]; // rad: held steady, just lifted, creeping along
@@ -83,8 +83,8 @@ export class Binoculars {
     if (this.cook.eating) return 'Finish your food first.';
     if (this.rod.busy) return 'Bring your line in first.';
     if (r.atv.on && (r.atv.to || r.atv.from || Math.abs(r.atv.drive?.speed ?? 0) > CALM.atv)) return 'Stop first.';
-    if (r.boat.on && !r.boat.seated) return 'Sit down first.';
-    if (r.boat.on && !r.boat.seat && r.boat.way > CALM.boat) return 'Slow down first.';
+    if (r.craft && !r.craft.seated) return 'Sit down first.';
+    if (r.craft && !r.craft.seat && r.craft.way > CALM[r.craft.K.kind]) return 'Slow down first.';
     return null;
   }
 

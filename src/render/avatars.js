@@ -9,6 +9,7 @@ import { HikerKit } from './hikers.js';
 import { lens } from './lens.js';
 import { leapPose } from '../game/jump.js';
 import { WALL, facing, hang, rock } from '../game/climb.js';
+import { Paddler } from '../game/canoe.js';
 
 const TAG_FAR = 220;            // m: names further away than this are hidden
 const NEAR = 70;                // m: nearer than this they move every frame; further, a few times a second
@@ -28,7 +29,7 @@ export class Avatars {
     this.kit = new HikerKit(shadowed);
     this.figures = new Map();   // player id → { root, fig, look, tag, last, speed, wait }
     this.tags = document.getElementById('tags');
-    this.riding = () => null;   // (id): on an ATV or in a boat, which carries their figure (atvView.js, boatView.js): how they sit ('atv', 'helm' or 'bench'), or null
+    this.riding = () => null;   // (id): on an ATV or in a boat, which carries their figure (atvView.js, boatView.js, canoeView.js): how they sit ('atv', 'helm', 'bench' or 'canoe'), or null
     this.bedOf = () => null;   // (id): their tent's frame (game/tents.js), to lay them down in
     this.afloat = null;         // (x, z): how high someone's feet are, swimming there: the waves are each player's own
     this.ground = null;         // (x, z, y): how high the ground is there, for someone with their feet about y
@@ -48,7 +49,7 @@ export class Avatars {
     tag.querySelector('.name').textContent = p.name;
     this.tags.appendChild(tag);
     this.scene.add(root);
-    const f = { root, fig: null, look: null, tag, last: null, light: null, rod: null, glass: null, bare: false, lie: 0, speed: 0, wait: 0, vy: 0, face: null };
+    const f = { root, fig: null, look: null, tag, last: null, light: null, rod: null, glass: null, oars: null, bare: false, lie: 0, speed: 0, wait: 0, vy: 0, face: null };
     this.dress(f, p);
     return f;
   }
@@ -128,6 +129,7 @@ export class Avatars {
       const mode = modeName(s.mode), bed = mode === 'bed' && !riding ? this.bedOf(p.id) : null, tent = mode === 'tent' || mode === 'bed';
       f.light = s.light ?? null;
       f.glass = tent || mode === 'swim' || mode === 'climb' ? null : s.glass ?? null;
+      if (riding === 'canoe') { const o = (f.oars ??= new Paddler()); o.hear(s.oar); o.step(dt); if (f.fig) f.fig.oar = o; } else if (f.oars) { f.oars = null; if (f.fig) f.fig.oar = null; }
       f.rod = mode === 'walk' || (riding && riding !== 'atv') ? s.rod ?? null : null;
       f.root.position.set(s.x, mode === 'swim' && this.afloat ? this.afloat(s.x, s.z, s.y) : s.y, s.z);
       f.root.rotation.set(0, s.yaw, 0);
@@ -151,7 +153,7 @@ export class Avatars {
         f.wait += dt;
         f.fig.gaze = f.glass;
         const climbing = mode === 'climb' && !riding, speed = climbing ? Math.hypot(f.speed, f.vy) * (f.vy < -0.05 ? -1 : 1) : f.speed;     // climbing: along the rock, and which way
-        if (d / (lens.takes(s.x - this.camera.position.x, s.z - this.camera.position.z, 2, 0.1) ? lens.zoom : 1) < NEAR || f.wait > 0.12 + Math.min(d / 2000, 0.2)) { f.fig.update(f.wait, speed, climbing ? 'climb' : (riding && f.rod ? 'benchfish' : riding) || (f.rod && speed < 0.25 && air === null ? 'fish' : mode), null, air); f.wait = 0; }
+        if (d / (lens.takes(s.x - this.camera.position.x, s.z - this.camera.position.z, 2, 0.1) ? lens.zoom : 1) < NEAR || f.wait > 0.12 + Math.min(d / 2000, 0.2)) { f.fig.update(f.wait, speed, climbing ? 'climb' : (riding && f.rod ? (riding === 'canoe' ? 'canoefish' : 'benchfish') : riding) || (f.rod && speed < 0.25 && air === null ? 'fish' : mode), null, air); f.wait = 0; }
       }
       // the name, over their head
       v.set(s.x, (bed ? s.y : f.root.position.y) + (tent ? 1.35 : (f.fig?.info.height ?? 1.8) + 0.3), s.z);

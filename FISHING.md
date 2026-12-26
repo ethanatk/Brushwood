@@ -143,6 +143,10 @@ Lake fights came out the same as before.
 - The lead swings in under the boat, and the rod points where you look, so it doesn't leave your view as the boat turns.
 - A fish near the surface comes round the hull, not through it. Friends see you turned in your seat toward your line.
 
+**The canoe.** **C** from either seat; the paddle lies across the gunwales meanwhile. In the stern, **W** or **S** puts the rod away and
+paddles on. In the bow, your friend can go on paddling, but nothing bites while the canoe is moving faster than a slow walk. The
+logbook says a fish came "from the canoe".
+
 **The logbook** is **L**. Each of the six fish has a page: a silhouette and a hint until you catch one, then your biggest, how many,
 where, when, who was near, and a small chart. Fish you let go count. It has its own save (`camping.log`), goes with
 you into friends' games, and is kept when you start your camp over.
@@ -166,6 +170,7 @@ the button lands rockfish, but always loses the other two.
 | `src/game/angler.js` | The rules: cast, bite, strike, fight. The tuning numbers are at the top |
 | `src/game/logbook.js`, `src/ui/logView.js` | The logbook: what it keeps, and how it looks |
 | `src/game/boatHands.js` | Fishing at the helm (`fishing()`), and who may take the helm (`spare`) |
+| `src/game/canoeHands.js` | The same in the canoe |
 | `src/game/fishingHands.js` | Keys, messages, the pack, and what friends are sent (`tell`, read by `tackle()` in `net.js`) |
 | `src/render/fishingView.js` | Rod, line, float, fish, rises, for you and for friends |
 | `src/render/sleeves.js` | Your arms on something held, shared with the axe |

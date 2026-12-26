@@ -1,34 +1,37 @@
-// Vehicles: each player has an ATV, with one seat, and a boat, with three: the helm and two benches. Each stands
+// Vehicles: each player has an ATV, with one seat, a boat, with three: the helm and two benches, and a canoe, with two:
+// the stern, where it's steered from, and the bow. Each stands
 // where its owner last put it (V, the vehicle menu: rides.js); anyone may ride one that has room. The host decides who
 // gets which seat, so two people can't both be in one.
 //
 // The same arrangement as tents, fires and loose wood: a player asks, the host decides, everyone applies it.
-// Where a moving one is isn't sent here: it is where whoever is driving it says they are (net.js, modes 'atv' and 'boat').
+// Where a moving one is isn't sent here: it is where whoever is driving it says they are (net.js, modes 'atv', 'boat' and 'canoe').
 //
 //   asks     { t: 'bring', kind, x, z, rot }     yours of that kind, to stand here
 //            { t: 'on', id, x, z }               from where the player stands: the driver's seat if it's free, else a free one
-//            { t: 'helm', id }                   from a bench to the helm: empty, or its driver fishing, who gets the bench
+//            { t: 'helm', id }                   from a bench to the helm: empty, or (a boat's) its driver fishing, who gets the bench
 //            { t: 'off', id, x, z, rot }         leaving it: here, if driving it
 //   events   { t: 'here', v }                    { id, kind, x, z, rot, owner, name, by, crew }: it has come, or moved
-//            { t: 'on', id, by, seat }           seat 0 is the driver's; 1, 2 the boat's benches
+//            { t: 'on', id, by, seat }           seat 0 is the driver's; 1, 2 the boat's benches; 1 the canoe's bow
 //            { t: 'helm', id, by, was, seat }    was: who had it, if anyone, now in that seat
 //            { t: 'off', id, x, z, rot, by }  { t: 'gone', id }
 //            { t: 'no', why }                    to the one who asked
 //
-// by is whoever is driving it, or null; crew, those sitting in it (a boat's benches), each an id or null.
+// by is whoever is driving it, or null; crew, those sitting in it (a boat's benches, a canoe's bow), each an id or null.
 // rot: it faces (-sin rot, -cos rot), as players do.
 import { nextAfter, nums, sound } from './save.js';
 import { inMouth } from '../world/caveSites.js';
 import { ROCK_CELL, TREE_CELL, rockAt, treeAt, trunk } from '../world/trees.js';
 import { lie } from './drive.js';
 import { unfit } from './boat.js';
+import { unfit as unfitCanoe } from './canoe.js';
 import { ROCK } from '../world/rapids.js';
 
-export const KINDS = { atv: { seats: 1, name: 'ATV' }, boat: { seats: 3, name: 'boat' } };
+export const KINDS = { atv: { seats: 1, name: 'ATV' }, boat: { seats: 3, name: 'boat' }, canoe: { seats: 2, name: 'canoe' } };
+const FLOATS = { boat: { unfit, trees: 2.0 }, canoe: { unfit: unfitCanoe, trees: 1.7 } };       // why one can't float there; and m to keep a tree from its middle
 const SLOPE = 0.42;                     // how steep it can be left standing for an ATV (rise over run)
-const REACH = { atv: 4.5, boat: 6 };    // m: no getting on from further off
-const APART = { atv: 2.5, boat: 3.6 };  // m between the middles of two
-const BULK = { atv: { r: 0.6, at: [-0.45, 0.45] }, boat: { r: 0.85, at: [-1.3, -0.45, 0.45, 1.3] } };      // m: the room one takes up, as circles along it
+const REACH = { atv: 4.5, boat: 6, canoe: 6 };    // m: no getting on from further off
+const APART = { atv: 2.5, boat: 3.6, canoe: 2.6 };  // m between the middles of two
+const BULK = { atv: { r: 0.6, at: [-0.45, 0.45] }, boat: { r: 0.85, at: [-1.3, -0.45, 0.45, 1.3] }, canoe: { r: 0.5, at: [-1.95, -1.2, -0.4, 0.4, 1.2, 1.95] } };      // m: the room one takes up, as circles along it
 const round = (v) => Math.round(v * 1000) / 1000;
 
 export class Vehicles {
@@ -70,8 +73,8 @@ export class Vehicles {
   refuse(kind, x, z, rot, id = null) {
     const isl = this.island;
     if (isl.mouths && inMouth(isl.mouths, x, z)) return 'cave';
-    if (kind === 'boat') {
-      const why = unfit(isl, x, z, rot);
+    if (FLOATS[kind]) {
+      const why = FLOATS[kind].unfit(isl, x, z, rot);
       if (why) return why;
     } else {
       const on = lie(isl, x, z, rot);
@@ -81,7 +84,7 @@ export class Vehicles {
     for (const a of this.all.values()) if (a.id !== id && Math.hypot(a.x - x, a.z - z) < Math.max(APART[kind], APART[a.kind])) return 'full';
     for (const o of this.others()) if (Math.hypot(o.x - x, o.z - z) < 2.4) return 'full';
     for (const [cell, fn] of [[TREE_CELL, treeAt], [ROCK_CELL, rockAt]]) {
-      const i0 = Math.round(x / cell), j0 = Math.round(z / cell), wide = kind === 'boat' ? 2.0 : 1.25;
+      const i0 = Math.round(x / cell), j0 = Math.round(z / cell), wide = FLOATS[kind]?.trees ?? 1.25;
       for (let j = j0 - 1; j <= j0 + 1; j++) for (let i = i0 - 1; i <= i0 + 1; i++) {
         const o = fn(isl, i, j);
         if (o && Math.hypot(o.x - x, o.z - z) < wide + (cell === TREE_CELL ? trunk(o) : o.scale * 1.5)) return 'full';
@@ -132,7 +135,7 @@ export class Vehicles {
       if (Math.hypot(m.x - a.x, m.z - a.z) > REACH[a.kind]) return;
       this.net.event({ t: 'on', id: a.id, by: from, seat: a.by ? a.crew.indexOf(null) + 1 : 0 });
     } else if (m.t === 'helm') {
-      if (a.crew.includes(from) && (!a.by || this.idle(a.by))) this.net.event({ t: 'helm', id: a.id, by: from, was: a.by, seat: a.crew.indexOf(from) + 1 });
+      if (a.crew.includes(from) && (!a.by || (a.kind === 'boat' && this.idle(a.by)))) this.net.event({ t: 'helm', id: a.id, by: from, was: a.by, seat: a.crew.indexOf(from) + 1 });
     } else if (m.t === 'off') {
       if (a.by === from && sound && Number.isFinite(m.rot)) this.net.event({ t: 'off', id: a.id, x: m.x, z: m.z, rot: m.rot, by: from });
       else if (a.crew.includes(from)) this.net.event({ t: 'off', id: a.id, by: from });
@@ -144,7 +147,7 @@ export class Vehicles {
   update(dt, day, deciding) {
     const me = this.me();
     for (const a of [...this.all.values()]) {
-      const p = a.by && a.by !== me ? this.driverAt(a.by, a.kind) : null;       // your own is kept by atvHands.js or boatHands.js
+      const p = a.by && a.by !== me ? this.driverAt(a.by, a.kind) : null;       // your own is kept by atvHands.js, boatHands.js or canoeHands.js
       if (p) { a.x = p.x; a.z = p.z; a.rot = p.yaw; }
       if (!deciding) continue;
       if (a.by && !this.here(a.by)) this.net.event({ t: 'off', id: a.id, x: round(a.x), z: round(a.z), rot: round(a.rot), by: a.by });

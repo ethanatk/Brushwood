@@ -13,6 +13,7 @@
 // How they look is render/eagleView.js.
 import { TREE_CELL, DEAD } from '../world/trees.js';
 import { TAU, Flyers, air, clamp, endOf, heading, smooth, topOf, yawOf } from './flight.js';
+import { seems } from './canoe.js';
 export { along, curves, moment } from './flight.js';
 
 const CELL = 620;                       // m: at most one stretch to a square this wide
@@ -180,7 +181,7 @@ export class Eagles extends Flyers {
   nerves(d, dt) {
     let fear = 0;
     for (const p of this.near) {
-      const w = this.pace.get(p.id), m = Math.hypot(p.x - d.x, p.z - d.z, p.y - 1 - d.y), v = w?.v ?? 0;
+      const w = this.pace.get(p.id), m = Math.hypot(p.x - d.x, p.z - d.z, p.y - 1 - d.y), v = seems(p.mode, w?.v ?? 0);
       if (m > 80) continue;
       const motor = (p.mode === 'atv' || p.mode === 'boat') && v > 1, on = v < 3.6 ? REACH.still + (REACH.walk - REACH.still) * clamp((v - 0.3) / 3.3) : REACH.walk + (REACH.run - REACH.walk) * clamp((v - 3.6) / 2);
       const r = (motor ? REACH.engine : on) * (d.perch?.flat ? GROUND : d.y - p.y < 10 ? LOWER : 1);

@@ -93,11 +93,14 @@ part('near', () => {
   const walk = tell('walking straight at them', homes.map((h) => approach(h, () => 3.6)));
   const run = tell('running', homes.map((h) => approach(h, () => 6, { r: 110 })));
   const boat = tell('in a boat, motor on', homes.map((h) => approach(h, () => 6, { mode: 'boat', r: 105 })));
+  const paddled = tell('in a canoe, paddling hard', homes.map((h) => approach(h, () => 2.6, { mode: 'canoe', r: 90 })));
+  const easy = tell('in a canoe, easy strokes', homes.map((h) => approach(h, () => 1.4, { mode: 'canoe', r: 60, long: 120 })));
   const creep = tell('stopping when they look', homes.map((h) => approach(h, (p, g, t, d) => (g.worry < 0.15 && d > 9 ? 1.8 : 0), { long: 300 })));
   const sit = tell('sitting still, 20 m off', homes.map((h) => approach(h, () => 0, { r: 20, long: 200 })));
   assert(run.bolt > walk.bolt + 5 && boat.bolt > run.bolt && walk.look > walk.bolt + 8 && walk.often > 0.9);
   assert(creep.least < 13 && creep.least < walk.bolt - 1);
   assert(sit.often < 0.1);
+  assert(paddled.bolt < boat.bolt / 2 && easy.least < 8 && (easy.often < 0.1 || easy.bolt < walk.bolt / 2));
 });
 
 /** Watch a company for so long, and see that nothing impossible happens. */

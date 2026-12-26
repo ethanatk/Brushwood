@@ -4,9 +4,11 @@
 //
 // The one you're driving is drawn just where it is; any other where its driver was a moment ago, as friends themselves
 // are (net.js), floating as the water there has it. You don't see yourself in it; you see your friends.
+//
+// The canoe (canoeView.js) is drawn by this too, but for what's its own: how it's made, its paddles, and its crew.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { floatAt } from '../game/boat.js';
+import { SKIFF, floatAt } from '../game/boat.js';
 import { carried } from './motion.js';
 import { ring } from './ripples.js';
 
@@ -27,8 +29,8 @@ export class BoatView {
   /** driverNow(id): { x, y, z, yaw } where a friend at a helm is drawn just now, or null; color(id): a player's. mine(): what
    *  you're driving, { boat, float }, or null. seat(id): a friend's figure, to sit in one (avatars.js). me(): your id.
    *  turn(id): which way a friend fishing from one faces, or null: they turn on their bench. */
-  constructor(scene, vehicles, island, shadowed, { driverNow, color, mine, seat = () => null, turn = () => null, me }) {
-    Object.assign(this, { scene, vehicles, island, shadowed, driverNow, color, mine, seat, turn, me });
+  constructor(scene, vehicles, island, shadowed, { driverNow, color, mine, seat = () => null, turn = () => null, me }, { kind, shape, ghosts } = { kind: 'boat', shape: SKIFF, ghosts: ['hull', 'motor'] }) {
+    Object.assign(this, { scene, vehicles, island, shadowed, driverNow, color, mine, seat, turn, me, kind, shape, ghosts });
     this.rigs = new Map();              // boat id → rig
     this.lit = 0;                       // 0 by day .. 1 with the lights on
     this.m = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.e = new THREE.Euler(0, 0, 0, 'YXZ'); this.one = new THREE.Vector3(1, 1, 1); this.p = new THREE.Vector3();
@@ -78,7 +80,7 @@ export class BoatView {
 
   remove(id) {
     const r = this.rigs.get(id);
-    for (const fig of r.figs.values()) fig.removeFromParent();
+    for (const fig of r.figs.values()) { fig.removeFromParent(); this.leave(fig); }
     this.scene.remove(r.root);
     for (const m of r.meshes) m.material.dispose();
     this.rigs.delete(id);
@@ -103,27 +105,45 @@ export class BoatView {
       r.speed += (clamp(ahead, -15, 25) - r.speed) * k;
       r.turning += (Math.atan2(Math.sin(r.last.yaw - yaw), Math.cos(r.last.yaw - yaw)) / dt - r.turning) * k;
     }
-    const on = (r.on = floatAt(this.island, x, z, yaw, r.on)), u = Math.abs(r.speed), aboard = this.vehicles.aboard(a).length;
-    const trim = 0.05 * smooth(0.4, 2.2, u) * (1 - smooth(3.5, 7, u)) + 0.022 * smooth(3.5, 7, u);
+    const on = (r.on = floatAt(this.island, x, z, yaw, r.on, this.shape)), u = Math.abs(r.speed), aboard = this.vehicles.aboard(a).length;
+    const [trim, lean] = this.trim(r, a, u);
     const was = r.d && r.last ? r.d : { y: on.y, pitch: on.pitch, roll: on.roll }, k = dt > 0 ? 1 - Math.exp(-dt * 3) : 1;
     const go = a.by ? smooth(0.3, 1.5, u) : 0;
     r.steer += ((a.by && u > 0.5 ? clamp((r.turning * 6.5) / r.speed, -1, 1) : 0) - r.steer) * (1 - Math.exp(-dt * 5));
     r.spin += (a.by && !this.vehicles.idle(a.by) ? 6 + 160 * go : 0) * dt;
     r.last = { x, z, yaw };
     return (r.d = {
-      x, z, yaw, y: was.y + (on.y - 0.02 * Math.max(aboard - 1, 0) - was.y) * k,
-      pitch: was.pitch + (on.pitch + trim - was.pitch) * k, roll: was.roll + (on.roll - 0.07 * clamp((r.speed * r.turning) / 8.5, -1, 1) - was.roll) * k,
+      x, z, yaw, y: was.y + (on.y - this.shape.sink(aboard) - was.y) * k,
+      pitch: was.pitch + (on.pitch + trim - was.pitch) * k, roll: was.roll + (on.roll + lean - was.roll) * k,
       steer: r.steer, spin: r.spin, speed: r.speed, throttle: go, least: on.least, aground: false,
     });
   }
 
+  /** How a friend's holds itself, going u m/s: radians bow up, and leaning to the right (as boat.js has it for your own). */
+  trim(r, a, u) { return [0.05 * smooth(0.4, 2.2, u) * (1 - smooth(3.5, 7, u)) + 0.022 * smooth(3.5, 7, u), -0.07 * clamp((r.speed * r.turning) / 8.5, -1, 1)]; }
+
+  /** What moves on it. The motor: swung over with the tiller, tipped up when the water's too shallow for it. */
+  run(r, d, dt) {
+    r.tilt += ((d.least < 0.3 || d.aground ? 1.1 : 0) - r.tilt) * (1 - Math.exp(-dt * 2));
+    r.motor.rotation.set(-r.tilt, d.steer * 0.5, 0);           // (steering right swings the tiller left, the propeller's push to port)
+    r.prop.rotation.z = d.spin;
+  }
+
+  /** How far round someone in seat k can turn to fish (at the helm, not so far round as to have their legs in the motor). */
+  most(k) { return k ? Math.PI : 1.9; }
+
+  /** Someone's figure has just got in, or out; and all those in it are where they sit. */
+  board() {}
+  leave() {}
+  crewed() {}
+
   /** Every frame. night: 0 by day, 1 in the dark. */
   update(camera, dt, exposure, night) {
-    for (const id of this.rigs.keys()) if (this.vehicles.all.get(id)?.kind !== 'boat') this.remove(id);
+    for (const id of this.rigs.keys()) if (this.vehicles.all.get(id)?.kind !== this.kind) this.remove(id);
     this.lit += ((night > 0.2 ? 1 : 0) - this.lit) * (1 - Math.exp(-dt * 6));
     const me = this.me();
     for (const a of this.vehicles.all.values()) {
-      if (a.kind !== 'boat') continue;
+      if (a.kind !== this.kind) continue;
       let r = this.rigs.get(a.id);
       const far = Math.hypot(a.x - camera.position.x, a.z - camera.position.z), fresh = !r;
       if (far > FAR) { if (r) { r.root.visible = false; r.last = null; r.fresh = false; } continue; }
@@ -133,20 +153,16 @@ export class BoatView {
       r.fresh = false;
       const shown = r.root.visible; r.root.visible = true; r.far = far;
       r.root.position.set(d.x, d.y, d.z); r.root.rotation.set(d.pitch, d.yaw, d.roll);
-      // the motor: swung over with the tiller, tipped up when the water's too shallow for it
-      r.tilt += ((d.least < 0.3 || d.aground ? 1.1 : 0) - r.tilt) * (1 - Math.exp(-dt * 2));
-      r.motor.rotation.set(-r.tilt, d.steer * 0.5, 0);           // (steering right swings the tiller left, the propeller's push to port)
-      r.prop.rotation.z = d.spin;
+      this.run(r, d, dt);
       // whoever is in it, as their own hiker; not you
       const want = new Map([a.by, ...a.crew].map((id, k) => [id, k]).filter(([id]) => id && id !== me));
-      for (const [id, fig] of r.figs) if (!want.has(id) || fig.parent !== r.root) { if (fig.parent === r.root) r.root.remove(fig); r.figs.delete(id); }
+      for (const [id, fig] of r.figs) if (!want.has(id) || fig.parent !== r.root) { if (fig.parent === r.root) r.root.remove(fig); this.leave(fig); r.figs.delete(id); }
       for (const [id, k] of want) {
         const fig = this.seat(id);
         if (!fig) continue;
-        if (fig.parent !== r.root) r.root.add(fig);
-        // (at the helm, not so far round as to have their legs in the motor)
-        const t = this.turn(id), most = k ? Math.PI : 1.9, to = t === null ? 0 : clamp(Math.atan2(Math.sin(t - d.yaw), Math.cos(t - d.yaw)), -most, most);
-        const was = r.figs.has(id) ? r.turned?.get(id) ?? 0 : 0, by = k ? Math.atan2(Math.sin(to - was), Math.cos(to - was)) : to - was, now = was + by * (1 - Math.exp(-dt * 6));
+        if (fig.parent !== r.root) { r.root.add(fig); this.board(fig); }
+        const t = this.turn(id), most = this.most(k), to = t === null ? 0 : clamp(Math.atan2(Math.sin(t - d.yaw), Math.cos(t - d.yaw)), -most, most);
+        const was = r.figs.has(id) ? r.turned?.get(id) ?? 0 : 0, by = most === Math.PI ? Math.atan2(Math.sin(to - was), Math.cos(to - was)) : to - was, now = was + by * (1 - Math.exp(-dt * 6));
         (r.turned ??= new Map()).set(id, now);
         fig.position.copy(this.seats[k]); fig.rotation.set(0, now, 0);
         r.figs.set(id, fig);
@@ -157,6 +173,7 @@ export class BoatView {
       for (const m of [...(r.of.port ?? []), ...(r.of.star ?? [])]) m.emissiveIntensity = (on * 4) / exposure;
       if (far < WAKE) this.wake(r, d, dt);
       r.root.updateMatrixWorld();
+      this.crewed(r, a, d, dt);
       if (fresh || !shown) for (const m of r.meshes) (m.userData.was ??= new THREE.Matrix4()).copy(m.matrixWorld);
     }
   }
@@ -178,7 +195,7 @@ export class BoatView {
     const g = (this.shade ??= this.makeGhost());
     g.root.visible = !!at;
     if (!at) return;
-    const on = (g.on = floatAt(this.island, at.x, at.z, at.rot, g.on));
+    const on = (g.on = floatAt(this.island, at.x, at.z, at.rot, g.on, this.shape));
     g.root.position.set(at.x, Number.isFinite(on.y) ? on.y : this.island.height(at.x, at.z), at.z); g.root.rotation.set(on.pitch, at.rot, on.roll);
     g.material.color.set(ok ? 0x7a6a48 : 0x8a2014); g.material.emissive.copy(g.material.color).multiplyScalar(0.12);
   }
@@ -187,7 +204,7 @@ export class BoatView {
     const material = new THREE.MeshStandardMaterial({ roughness: 1, transparent: true, opacity: 0.4 }), root = new THREE.Group();
     const part = (n) => { const o = this.proto.getObjectByName(n).clone(true); o.traverse((q) => { if (q.isMesh) { q.material = material; q.castShadow = false; } }); return o; };
     root.rotation.order = 'YXZ';
-    root.add(part('hull'), part('motor'));
+    root.add(...this.ghosts.map(part));
     root.visible = false;
     this.scene.add(root);
     return { root, material };

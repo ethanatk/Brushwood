@@ -12,6 +12,7 @@
 // They face (-sin yaw, -cos yaw), as players do. y: the ground under it, or, afloat, how high over the sea's usual level (the waves are
 // added where it's drawn, render/sealView.js).
 import { Net, push } from '../net/net.js';
+import { seems } from './canoe.js';
 
 // where they live
 const CELL = 460, HAULS = 0.85;         // m: there's at most one company to a square this wide, and in how many there would be one, if the shore suits
@@ -221,7 +222,7 @@ export class Seals {
 
   /** How someone is taken: 'still', 'walk', 'run', 'swim' or 'engine'; null: not at all. */
   manner(p) {
-    const v = this.pace.get(p.id)?.v ?? 0;
+    const v = seems(p.mode, this.pace.get(p.id)?.v ?? 0);
     if (p.mode === 'atv' || p.mode === 'boat' || p.mode === 'aboard') return v > 0.7 ? 'engine' : 'still';
     if (p.mode === 'tent' || p.mode === 'bed') return null;
     return v < 0.5 ? 'still' : p.mode === 'swim' ? 'swim' : v < 4.6 ? 'walk' : 'run';

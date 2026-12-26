@@ -17,6 +17,7 @@ import { barkAt, barkCurve, barkWay, clearance, seenFrom, topOf } from './bark.j
 import { woodsOf } from './woods.js';
 import { ROCK_CELL, TREE_CELL, rockAt } from '../world/trees.js';
 import { SEATS, TIPS } from '../world/trunks.js';
+import { seems } from './canoe.js';
 
 const ACTS = ['stand', 'sit', 'eat', 'groom', 'forage', 'scold', 'rattle', 'cling', 'scoldDown', 'leap', 'bound', 'hop', 'climb'];
 export const ACT = Object.fromEntries(ACTS.map((n, i) => [n, i]));
@@ -100,7 +101,7 @@ export class Squirrels extends Flyers {
     let who = null, m = 60, fear = 0;
     for (const p of this.near) {
       if (p.mode === 'tent' || p.mode === 'bed') continue;
-      const e = far(p, d), v = this.pace.get(p.id)?.v ?? 0, motor = (p.mode === 'atv' || p.mode === 'boat' || p.mode === 'aboard') && v > 1, walk = v < 3.6 ? REACH.still + (REACH.walk - REACH.still) * clamp((v - 0.3) / 3.3) : REACH.walk + (REACH.run - REACH.walk) * clamp((v - 3.6) / 2), r = (motor ? REACH.engine : walk) * (1 - 0.4 * d.used);
+      const e = far(p, d), v = seems(p.mode, this.pace.get(p.id)?.v ?? 0), motor = (p.mode === 'atv' || p.mode === 'boat' || p.mode === 'aboard') && v > 1, walk = v < 3.6 ? REACH.still + (REACH.walk - REACH.still) * clamp((v - 0.3) / 3.3) : REACH.walk + (REACH.run - REACH.walk) * clamp((v - 3.6) / 2), r = (motor ? REACH.engine : walk) * (1 - 0.4 * d.used);
       if (e < r && r / e > fear) { fear = r / e; d.from = { x: p.x, z: p.z }; }
       if (e < m) { m = e; who = { p, m, v }; }
     }

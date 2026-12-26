@@ -9,7 +9,7 @@
 //
 // Moving: walk, jog and run blend by speed, all on one stride, so the feet never skip between them;
 // in the water they tread it, or swim breaststroke or a front crawl by speed;
-// in a tent they sit, or crawl when moving; on an ATV they ride; in the air they're posed by how fast they're
+// in a tent they sit, or crawl when moving; on an ATV they ride; in a canoe they paddle, each stroke as far through as their Paddler is, or rest; in the air they're posed by how fast they're
 // rising or falling; on rock they climb, the clip going round as far as they go up it (backward, going down);
 // binoculars go up to the eyes whatever else they're at: no clip has that, so the head and arms are turned to it here (spyglass());
 // a chop plays over whatever else, and eating over the arm and the head alone, whatever the legs are doing.
@@ -17,10 +17,11 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { inks } from '../look.js';
+import { PULL } from '../game/canoe.js';
 
 const GAITS = ['walk', 'jog', 'run'];
 const STROKES = ['breast', 'swim'];
-const LOOPS = ['idle', ...GAITS, 'sit', 'crawl', 'ride', 'helm', 'bench', 'tread', ...STROKES, 'jump', 'climb', 'fish', 'benchfish'];
+const LOOPS = ['idle', ...GAITS, 'sit', 'crawl', 'ride', 'helm', 'bench', 'tread', ...STROKES, 'jump', 'climb', 'fish', 'benchfish', 'paddle', 'paddleL', 'drift', 'driftL', 'canoefish'];
 const BLEND = 7;                 // 1/s: how fast one way of moving gives way to another
 const SPRING = 16;               // 1/s: and how fast leaving the ground and coming down are
 const LIFT = 6;                  // 1/s: how fast binoculars come up
@@ -88,10 +89,11 @@ export class Figure {
       a.play(); a.setEffectiveWeight(0);
       this.actions[clip.name] = a;
     }
-    for (const n of [...GAITS, ...STROKES, 'chop', 'jump', 'climb', 'eat']) this.actions[n].timeScale = 0;     // these are moved by hand, below
+    for (const n of [...GAITS, ...STROKES, 'chop', 'jump', 'climb', 'eat', 'paddle', 'paddleL']) this.actions[n].timeScale = 0;     // these are moved by hand, below
     this.w = Object.fromEntries(LOOPS.map((n) => [n, n === 'idle' ? 1 : 0]));
     this.actions.idle.setEffectiveWeight(1);
     this.actions.idle.time = Math.random() * this.actions.idle.getClip().duration;
+    this.oar = null;                                 // in a canoe: the Paddler (game/canoe.js) whose strokes these are
     this.gaze = null; this.up = 0;                   // looking through binoculars: which way, [yaw, pitch] in the world; and how far they've come up, 0..1
     this.stride = this.stroke = this.reach = 0; this.chopT = null; this.meal = null;
     this.mixer.update(0);
@@ -155,10 +157,13 @@ export class Figure {
     this.meal = { food, secs, bites, t: 0 };
   }
 
-  /** Where whatever is in the right hand is held, in the world: put in `out`. (root's matrices must be up to date.) */
-  gripAt(out) {
-    if (!this.gripIn) { const sk = this.meshes[0].skeleton; this.gripIn = new THREE.Vector3(...this.info.hand.grip).applyMatrix4(sk.boneInverses[sk.bones.indexOf(this.hand)]); }
-    return out.copy(this.gripIn).applyMatrix4(this.hand.matrixWorld);
+  /** Where whatever is in the right hand is held (side -1: the left), in the world: put in `out`. (root's matrices must be up to date.) */
+  gripAt(out, side = 1) {
+    const g = ((this.grips ??= {})[side] ??= (() => {
+      const sk = this.meshes[0].skeleton, hand = side > 0 ? this.hand : this.root.getObjectByName('handL'), [x, y, z] = this.info.hand.grip;
+      return { hand, at: new THREE.Vector3(x * side, y, z).applyMatrix4(sk.boneInverses[sk.bones.indexOf(hand)]) };
+    })());
+    return out.copy(g.at).applyMatrix4(g.hand.matrixWorld);
   }
 
   /** A pair of binoculars of their own (their eyecups at its origin, looking to -Z), out of sight till they're looked through. */
@@ -250,7 +255,7 @@ export class Figure {
     return (this.info.strap = new THREE.Matrix4().makeRotationX(lean).setPosition(at));
   }
 
-  /** Every frame. speed: m/s over the ground (climbing: along the rock, less than 0 going down it); mode: walk, fly, tent, bed, atv, helm, bench, swim, climb, fish or benchfish; stroke: how far through one they are (0..1), if it's kept elsewhere;
+  /** Every frame. speed: m/s over the ground (climbing: along the rock, less than 0 going down it); mode: walk, fly, tent, bed, atv, helm, bench, swim, climb, fish, benchfish, canoe or canoefish; stroke: how far through one they are (0..1), if it's kept elsewhere;
    *  air: in the air on foot, how far through a jump they look (0..1, game/jump.js leapPose), else null. */
   update(dt, speed = 0, mode = 'walk', stroke = null, air = null) {
     const clips = this.info.clips, want = Object.fromEntries(LOOPS.map((n) => [n, 0]));
@@ -261,6 +266,8 @@ export class Figure {
     else if (mode === 'climb') want.climb = 1;
     else if (mode === 'fish') want.fish = 1;                               // standing with a rod in hand (fishingView.js draws it)
     else if (mode === 'benchfish') want.benchfish = 1;                     // the same, sitting in a boat
+    else if (mode === 'canoe') want[(this.oar?.dir ? 'paddle' : 'drift') + (this.oar?.side < 0 ? 'L' : '')] = 1;
+    else if (mode === 'canoefish') want.canoefish = 1;
     else if (mode === 'swim') want[speed < 0.5 ? 'tread' : speed < (clips.breast.speed + clips.swim.speed) / 2 ? 'breast' : 'swim'] = 1;
     else if (air !== null && mode === 'walk') want.jump = 1;
     else if (mode === 'fly' || speed < 0.12) want.idle = 1;
@@ -292,6 +299,11 @@ export class Figure {
     // climbing: round once for each rise of the hands up the rock; holding still, held still
     if (mode === 'climb') { const c = clips.climb; this.reach = (((this.reach + (speed * dt) / (c.speed * c.seconds)) % 1) + 1) % 1; }
     this.actions.climb.time = this.reach * this.actions.climb.getClip().duration;
+    // paddling: as far through the stroke as they are; astern, the blade goes the other way through the water
+    if (this.oar?.dir) {
+      const { phase, dir } = this.oar, t = (dir > 0 ? phase : PULL - phase + 1) % 1;
+      this.actions.paddle.time = t * this.actions.paddle.getClip().duration; this.actions.paddleL.time = t * this.actions.paddleL.getClip().duration;
+    }
     if (air !== null) this.air = air;
     const j = this.actions.jump.getClip().duration;
     this.actions.jump.time = (this.air ?? 1) * j * (1 - 1 / 30 / j);         // (its last frame is its first again)

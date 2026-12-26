@@ -7,6 +7,8 @@
 //
 // Yours goes by the real throttle. Nobody is sent a friend's, so theirs is worked out from how their speed changes: what
 // push that must have taken. It all goes by the vehicles as they are drawn (atvView.js, boatView.js).
+//
+// The canoe has no engine: only the water along it, a murmur, and what it bumps into. Its paddles are in doings.js.
 import { TOP, ENGINE, POWER, DRAG } from '../game/drive.js';
 import { TOP as FAST } from '../game/boat.js';
 import { FIRES } from './synth.js';
@@ -17,8 +19,8 @@ const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t *
 const any = (a, b) => a + (b - a) * Math.random();
 
 // how loud each loop is, at its loudest, from the seat
-const MIX = { atv: 0.62, boat: 0.55, tires: 0.42, skid: 0.6, wash: 0.55 };
-const FAR = { atv: 380, boat: 450, tires: 90, skid: 140, wash: 130 }, SIZE = 5;        // m: how far off each is heard, and within what it's as loud as it gets
+const MIX = { atv: 0.62, boat: 0.55, tires: 0.42, skid: 0.6, wash: 0.55, murmur: 0.16 };
+const FAR = { atv: 380, boat: 450, canoe: 60, murmur: 24, tires: 90, skid: 140, wash: 130 }, SIZE = 5;        // m: how far off each is heard, and within what it's as loud as it gets
 const MOST = 4;                         // so many engines at once, the nearest
 // the ground under the tires: how loud, and dulled above (Hz)
 const UNDER = { grass: [0.6, 2400], forest: [0.8, 2600], sand: [0.65, 3200], wetSand: [0.7, 2200], shingle: [1.3, 9000], rock: [0.75, 6000], snow: [0.55, 1900], water: [0.3, 1500] };
@@ -48,7 +50,7 @@ export function effort(v, a, pitch) {
 }
 
 export class Motors {
-  /** doings: for playing single sounds. rides: rides.js. views: { atv, boat }. */
+  /** doings: for playing single sounds. rides: rides.js. views: { atv, boat, canoe }. */
   constructor({ doings, engine, scape, island, ground, weather, vehicles, rides, views }) {
     Object.assign(this, { doings, engine, scape, island, ground, weather, vehicles, rides, views });
     this.all = new Map();               // vehicle id → how it's running
@@ -81,9 +83,9 @@ export class Motors {
       let q = this.all.get(a.id);
       if (!q || q.kind !== a.kind || Math.hypot(w.d.x - q.x, w.d.z - q.z) > 4 + 40 * dt) {       // just come within hearing, or put somewhere else
         if (q) this.end(a.id);
-        this.all.set(a.id, (q = { kind: a.kind, loops: {}, on: !!a.by, hz: FIRES[a.kind][0], power: a.by ? 1 : 0, gas: 0, v: w.d.speed, slow: w.d.speed, acc: 0, wait: 0, high: 0, vy: 0, y: w.d.y, depth: this.depth(a, w.d), fade: 0, d: null }));
+        this.all.set(a.id, (q = { kind: a.kind, loops: {}, on: !!a.by, hz: FIRES[a.kind]?.[0] ?? 0, power: a.by ? 1 : 0, gas: 0, v: w.d.speed, slow: w.d.speed, acc: 0, wait: 0, high: 0, vy: 0, y: w.d.y, depth: this.depth(a, w.d), fade: 0, d: null }));
       }
-      this.run(a, q, w, dt, !!a.by && ++running <= MOST);
+      this.run(a, q, w, dt, !!a.by && a.kind !== 'canoe' && ++running <= MOST);
     }
     for (const id of this.all.keys()) if (!here.has(id)) this.end(id);
   }
@@ -106,6 +108,25 @@ export class Motors {
     Object.assign(q, { x: d.x, z: d.z, d: far, pan: mine ? 0 : e.pan, ear: e.cut });
     const shift = 343 / (343 - q.closing), flying = kind === 'atv' && d.y - d.on.y > 0.12, afloat = kind === 'atv' && d.on.depth > 0.4;
 
+    if (kind === 'canoe') this.loop(q, 'wash', MIX.murmur * smooth(0.4, 3.4, u), FAR.murmur, { rate: 0.72 + 0.1 * clamp(u / 3.4), cut: 1300 + 1500 * clamp(u / 3.4) });
+    else this.running(a, q, d, v, gas, shift, flying, heard, ease, dt);
+    if (kind === 'atv') this.wheels(a, q, d, u, flying, afloat, dt); else if (kind === 'boat') this.hull(a, q, d, u, dt);
+    // running into something: more speed gone at once than brakes could take
+    q.touched = d.aground || d.least < 0.02 ? 0.4 : (q.touched ?? 0) - dt;        // (it bounces off the bottom again at once)
+    q.slow += (u - q.slow) * ease(0.1);
+    const lost = q.slow - u;
+    if (lost > { atv: 1.7, boat: 0.9, canoe: 0.6 }[kind] && this.doings.rested(`bump ${a.id}`, 0.5, this.doings.time)) {
+      const h = clamp(lost / 6, 0.15, 1), how = { size: 4, far: 120 };
+      this.doings.at('bump', 'thud', d.x, d.y + 0.4, d.z, { ...how, gain: h, rate: 0.85 });
+      if (kind === 'atv') this.doings.at('bump', 'clank', d.x, d.y + 0.5, d.z, { ...how, gain: h });
+      else if (q.touched > 0) this.doings.at('bump', 'shingle', d.x, d.y, d.z, { ...how, gain: 0.5 + 0.5 * h, rate: 0.6, cut: 5000 });
+      else this.doings.at('bump', 'knock', d.x, d.y + 0.2, d.z, { ...how, gain: h, rate: 0.55 });
+    }
+  }
+
+  /** An engine: how fast it's turning over, and how hard it works. v: m/s; gas: 0..1, or null for a friend's. */
+  running(a, q, d, v, gas, shift, flying, heard, ease, dt) {
+    const kind = a.kind;
     // the engine: started as someone takes the bars or the tiller, stopped as they leave, or stop to fish
     const driven = !!a.by && !this.vehicles.idle(a.by);      // (at the helm with a fishing rod: the motor is off)
     if (driven !== q.on) {
@@ -122,19 +143,6 @@ export class Motors {
     q.heard = (q.heard ?? 1) + ((heard || !q.on ? 1 : 0) - (q.heard ?? 1)) * ease(0.3);
     const top = FIRES[kind][2], hard = 0.3 + 0.42 * q.gas + 0.28 * clamp(q.hz / top) ** 1.5, bright = 1100 + 5200 * q.gas + 2600 * clamp(q.hz / top);
     between(kind, q.hz).forEach(([g, rate], k) => this.loop(q, `${kind}${k}`, MIX[kind] * q.power * q.heard * hard * g, FAR[kind], { rate: rate * shift, cut: bright }));
-
-    if (kind === 'atv') this.wheels(a, q, d, u, flying, afloat, dt); else this.hull(a, q, d, u, dt);
-    // running into something: more speed gone at once than brakes could take
-    q.touched = d.aground || d.least < 0.02 ? 0.4 : (q.touched ?? 0) - dt;        // (it bounces off the bottom again at once)
-    q.slow += (u - q.slow) * ease(0.1);
-    const lost = q.slow - u;
-    if (lost > (kind === 'atv' ? 1.7 : 0.9) && this.doings.rested(`bump ${a.id}`, 0.5, this.doings.time)) {
-      const h = clamp(lost / 6, 0.15, 1), how = { size: 4, far: 120 };
-      this.doings.at('bump', 'thud', d.x, d.y + 0.4, d.z, { ...how, gain: h, rate: 0.85 });
-      if (kind === 'atv') this.doings.at('bump', 'clank', d.x, d.y + 0.5, d.z, { ...how, gain: h });
-      else if (q.touched > 0) this.doings.at('bump', 'shingle', d.x, d.y, d.z, { ...how, gain: 0.5 + 0.5 * h, rate: 0.6, cut: 5000 });
-      else this.doings.at('bump', 'knock', d.x, d.y + 0.2, d.z, { ...how, gain: h, rate: 0.55 });
-    }
   }
 
   /** What the ATV's wheels are doing: rolling, skidding, in the air, in water. */

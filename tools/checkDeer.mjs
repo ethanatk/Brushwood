@@ -75,10 +75,12 @@ part('near', () => {
   const run = tell('running', some.map((h) => approach(h, () => 6, { r: 130 })));
   const atv = tell('on an ATV', some.map((h) => approach(h, () => 11, { mode: 'atv', r: 200 })));
   // a few steps while they feed, stock still while they look
+  const easy = tell('in a canoe, easy strokes', some.map((h) => approach(h, () => 1.4, { mode: 'canoe', r: 60, long: 120 })));
   const creep = tell('stopping when they look', some.map((h) => approach(h, (p, b, t, d) => (b.mood === 'calm' && b.worry < 0.12 && d > 9 ? 3.6 : 0), { long: 300 })));
   const sit = tell('sitting still, 25 m off', some.map((h) => approach(h, () => 0, { r: 25, long: 200 })));
   const night = tell('by night, with a flashlight', some.map((h) => approach(h, () => 3.6, { hour: 22, light: true })));
   assert(run.bolt > walk.bolt + 8 && atv.bolt > run.bolt && walk.look > walk.bolt + 8 && walk.often > 0.9);
+  assert(!(easy.bolt > walk.bolt / 2));
   assert(creep.least < 14 && creep.least < walk.bolt - 5);
   assert(sit.often < 0.15);
 });

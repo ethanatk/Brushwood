@@ -41,6 +41,8 @@ const SHADE = new Path2D('M0 -18 C1.2 -10.5 4.4 -3.5 10.5 7.5 C7 5.6 3.6 5.4 1.6
 const QUAD = new Path2D('M-2.2 -6.5 H2.2 L3 -2 V3 L2.4 6.5 H-2.4 L-3 3 V-2 Z');        // an ATV from above, and its wheels
 const HULL = new Path2D('M0 -8.5 C3.2 -5.5 4.4 -1.5 4.4 2.5 L3.8 7 H-3.8 L-4.4 2.5 C-4.4 -1.5 -3.2 -5.5 0 -8.5 Z');       // a boat from above,
 const THWARTS = new Path2D('M-3.6 -1.5 H3.6 M-4 3.6 H4');                                                               // and its benches
+const CANOE = new Path2D('M0 -10 C2.6 -6.5 3.1 -3 3.1 0 C3.1 3 2.6 6.5 0 10 C-2.6 6.5 -3.1 3 -3.1 0 C-3.1 -3 -2.6 -6.5 0 -10 Z');          // a canoe,
+const SEATS = new Path2D('M-2.6 -3.4 H2.6 M-2.4 4.6 H2.4');                                                               // and its seats
 const WHEELS = new Path2D('M-6 -6 h3.4 v4.6 h-3.4 Z M2.6 -6 h3.4 v4.6 h-3.4 Z M-6 1.6 h3.4 v4.8 h-3.4 Z M2.6 1.6 h3.4 v4.8 h-3.4 Z');
 
 /** Each kind of thing as drawn, about 16 px across, round (0, 0). under: goes beneath the rest. */
@@ -75,6 +77,11 @@ const MARKS = {
     outline(c, ink, HULL, m.mine ? ink.sun : ink.paper);
     c.fillStyle = m.color; c.fill(HULL); c.stroke(HULL);
     c.lineWidth = 1.3; c.strokeStyle = ink.ink; c.stroke(THWARTS);
+  },
+  canoe(c, ink, m) {                    // color; mine
+    outline(c, ink, CANOE, m.mine ? ink.sun : ink.paper);
+    c.fillStyle = m.color; c.fill(CANOE); c.stroke(CANOE);
+    c.lineWidth = 1.2; c.strokeStyle = ink.ink; c.stroke(SEATS);
   },
   player(c, ink, m) {                   // color
     c.beginPath(); c.arc(0, 0, 5, 0, 7);

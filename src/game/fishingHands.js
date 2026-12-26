@@ -34,7 +34,7 @@ export class FishingHands {
   /** view: the FishingView; day(): what feeding() asks for (fish.js); axe, fire, tent, ride: the hands' other work; log: the Logbook; waiting(): as Interact has it. */
   constructor({ camera, canvas, controls, view, water, day, pack, ui, axe, fire, cook, tent, ride, waiting, log }) {
     Object.assign(this, { camera, controls, view, water, pack, ui, axe, fire, cook, tent, ride, waiting, log });
-    ride.boat.rod = this;
+    ride.boat.rod = ride.canoe.rod = this;
     this.ashore = 0;                    // casts in a row that came down on land
     this.taught = new Set();
     const rod = (this.angler = new Angler({ water, day, rising: (x, z) => view.rising(x, z), wall: (x, y, z) => !!controls.cave?.inside && controls.cave.caves.solid(x, y, z) }));
@@ -69,7 +69,7 @@ export class FishingHands {
   wrong() {
     const c = this.controls;
     if (this.ride.on?.kind === 'atv') return 'Not from the ATV.';
-    if (this.ride.on) return this.ride.boat.seated ? this.cook.eating ? 'Finish your food first.' : null : 'Sit down first.';
+    if (this.ride.on) return this.ride.craft?.seated ? this.cook.eating ? 'Finish your food first.' : null : 'Sit down first.';
     if (this.tent.inside || c.held) return 'Not in here.';
     if (this.cook.eating) return 'Finish your food first.';
     if (c.swimming) return 'Not while you’re swimming.';
@@ -79,7 +79,7 @@ export class FishingHands {
 
   press() {
     if (!this.out || this.ui.busy || this.controls.airborne) return;
-    if (this.angler.state === 'ready' && this.ride.on && this.ride.boat.way > CASTS) { this.ui.no('Wait till the boat slows down.', { id: 'rod' }); return; }
+    if (this.angler.state === 'ready' && this.ride.on && this.ride.craft.way > CASTS) { this.ui.no(`Wait till the ${this.ride.on.kind} slows down.`, { id: 'rod' }); return; }
     this.angler.press();
   }
 
@@ -125,7 +125,7 @@ export class FishingHands {
     else if (what === 'lost') { this.ui.toast(LOST[more.why], { id: 'fishing', time: 4500 }); if (more.why === 'snapped') this.controls.nudge(0.03); hear(more.why === 'snapped' ? 'snapped' : 'lost', more, 0.8); }
     else if (what === 'landed') {
       view.splash(more.x, this.level(more), more.z, 0.8); hear('landed', more, 0.8);
-      const is = this.log?.add(more.kind, more.kg, angler.from, !!this.ride.on);
+      const is = this.log?.add(more.kind, more.kg, angler.from, this.ride.on?.kind);
       if (is === 'first') this.ui.toast(`Your first ${ITEMS[more.kind].proper ? FISH[more.kind].name : FISH[more.kind].name.toLowerCase()}. It’s in your logbook: L.`, { id: 'log', time: 6000 });
       else if (is === 'best') this.ui.toast(`Your biggest ${ITEMS[more.kind].proper ? FISH[more.kind].name : FISH[more.kind].name.toLowerCase()} yet.`, { id: 'log', time: 5000 });
     }
@@ -170,7 +170,7 @@ export class FishingHands {
     const lean = (c.keys.has('KeyD') || c.keys.has('ArrowRight') ? 1 : 0) - (c.keys.has('KeyA') || c.keys.has('ArrowLeft') ? 1 : 0);
     const tip = this.view.mine?.tip ?? camera.position;
     // (its lean is against the fish as the angler sees it: from the feet)
-    a.update(dt, { tip: { x: tip.x, y: tip.y, z: tip.z }, feet: { x: p.x, y: p.y, z: p.z }, yaw: c.yaw, ...(this.ride.on?.kind === 'boat' ? { hull: this.ride.boat.hull, way: this.ride.boat.way } : {}) }, lean);
+    a.update(dt, { tip: { x: tip.x, y: tip.y, z: tip.z }, feet: { x: p.x, y: p.y, z: p.z }, yaw: c.yaw, ...(this.ride.craft ? { hull: this.ride.craft.hull, way: this.ride.craft.way } : {}) }, lean);
     c.rooted = this.busy;
     if (a.fish) this.view.stir(dt, this.stir, a.fish, a.fish.kg, this.water(a.fish.x, a.fish.z), 'me');
     this.view.hold(dt, time, this.shown(dt), this.q);

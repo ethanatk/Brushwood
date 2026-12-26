@@ -1,6 +1,6 @@
 // The player's hands: which thing they're looking at, and the keys that use it.
 //   E pick up (hold to keep gathering), chop (hold to keep swinging: axe.js), or feed the fire · B build a fire (fireHands.js)
-//   · T lay out a tent, or its menu (tentHands.js) · E at an ATV or a boat: ride it; V puts yours somewhere (rides.js)
+//   · T lay out a tent, or its menu (tentHands.js) · E at an ATV, a boat or a canoe: ride it; V puts yours somewhere (rides.js)
 //   · E at a cooked fish by a fire: help yourself (cookHands.js)
 //   · C the fishing rod (fishingHands.js), and with a fish in hand, E keeps it and Q lets it go
 //   · Z the binoculars (binoculars.js), and with them up the wheel makes things larger
