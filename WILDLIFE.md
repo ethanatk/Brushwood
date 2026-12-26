@@ -40,7 +40,7 @@ nesting puffins and no salmon runs.
 | [ ] | Great blue heron | Still water's edge | Some days |
 | [ ] | Loons and sea ducks | Bays and lakes | Often |
 | | **Woodland birds, heard more than seen** | | |
-| [ ] | Songbirds: varied thrush, Pacific wren, chestnut-backed chickadee | Woods by day, most at dawn | Heard daily, small ones flitting |
+| [x] | Songbirds: varied thrush, Pacific wren, chestnut-backed chickadee | Woods by day, most at dawn | Heard daily, small ones flitting |
 | [ ] | Sooty grouse | Hooting from conifers on the slopes | Heard often, seen rarely |
 | [ ] | Owl | Woods at night | Heard some nights, seen rarely |
 | | **A showpiece** | | |
@@ -178,3 +178,35 @@ the water. The voices are made in code, and nobody has judged them by ear.
 The testing panel (;) has a Ravens and a Gulls folder like the eagles'. `tools/checkBirds.mjs` checks how both live.
 
 **Not built:** gathering at the herring spawn, and gulls on the sea stacks.
+
+## The songbirds (design approved by Ethan 25DEC2026; in the game the same day)
+
+**The birds.** `blender/songbirds.py` writes `thrush`, `wren` and `chickadee` (`.glb` and `.json`) in `assets/models`; `design/songbirds.html` shows them. The varied thrush is
+robin-sized, the male slate and orange with a black band, the female browner; the Pacific wren a brown thumb of a bird with its tail up; the chestnut-backed chickadee black-capped, with a rusty back.
+
+**Where they live** (`src/game/songbirds.js`), all from the seed, and only in the woods. In the middle 9 km² of the default island: 71 pairs of thrushes, 128 wrens, 55 flocks of 4 to 7
+chickadees. A thrush's home is within 150 m of 88% of the woods, a wren's of 96%, a chickadee flock's of 76%.
+
+**On real limbs.** `tools/findLimbs.mjs` looks over the tree models and writes `src/world/limbs.js`: where a small bird can stand on each, and from which directions it would be seen there past
+the tree's own leaves. Run it again if the trees, saplings, dead trees or boulders change. `src/game/woods.js` puts those places on the island's own trees. The birds fly round trunks, not
+through them, and go up and down with the bough in the wind.
+
+**What they do.** Thrushes toss leaves about on open forest floor; the male sings from high in a tree. Wrens creep about low, on saplings, dead wood and the ground. Chickadees go from tree
+to tree together, hang upside down, hammer at seeds and talk all the time. At night all roost, in bad weather they sit low.
+
+**Song.** First light is the time for it, then toward dusk. A thrush's home gives 5 to 6 songs a minute at first light, fewer than 2 late in the morning; a wren's about 3, and under 1.
+
+**Seen, not just heard.** Sit still for ten seconds or so and those who live nearby come to look, mostly within half a minute: thrushes to about 4 m, wrens and chickadees 2.5 to 4 m. They
+choose places in your sight: about two thirds of the time. If you sit in a clearing the chickadees look at you from the trees round it.
+
+| How you come | Thrushes fly at | Wrens | Chickadees |
+|---|---|---|---|
+| ATV | 16 m | 9 m | 7 m |
+| Running (W) | 10 m | 5 m | 4 m |
+| Walking (Shift) | 6 m | 2.3 m | 1.6 m |
+| Creeping | 3 m | 1.5 m | 1.1 m |
+
+**Voices**, all made in code: the thrush's one long buzzing note, on another pitch each time, and a low chuck when put up; the wren's six seconds of tumbling notes, and a dry double note at whoever comes
+too near; the chickadees' name, and thin high notes between them; a small flutter of wings close by.
+
+**Checks:** `node tools/checkSongbirds.mjs`. **To find them:** the testing tools (;) have a folder for each. **Not reviewed by Ethan yet:** everything here but the design.

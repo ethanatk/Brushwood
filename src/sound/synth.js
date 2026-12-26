@@ -644,6 +644,67 @@ function kek(r) {
   return [fade(filt(o, 'hp', 380), 0.1)];
 }
 
+// ---------------------------------------------------------------- the small birds
+/** A whistled note from `at`, T s long: hz(u) its pitch and loud(u) how loud, u being 0..1 through it; second: how much of the octave over it. */
+function whistle(o, at, T, hz, loud, second = 0.06) {
+  const n = len(T), a0 = len(at);
+  let ph = 0;
+  for (let i = 0; i < n && a0 + i < o.length; i++) { const u = i / n; ph += (TAU * hz(u)) / RATE; o[a0 + i] += loud(u) * (Math.sin(ph) + second * Math.sin(2 * ph + 0.5)); }
+}
+const swell = (u, on = 0.15, off = 0.4) => smooth(0, on, u) * (1 - smooth(1 - off, 1, u));
+
+/** The varied thrush: one long note, on one pitch, a whistle and a hum at once, coming out of nowhere and going again. Each time another pitch. (The sing in blender/songbirds.py.) */
+function longNote(r, k) {
+  const T = between(r, 1.6, 1.85), o = new Float32Array(len(T + 0.1)), f = [2750, 3900, 3150, 4400, 2350, 3500][k % 6] * between(r, 0.98, 1.02), buzz = between(r, 95, 135), deep = [0.75, 0.35, 0.85, 0.5, 0.9, 0.2][k % 6], drift = between(r, -0.008, 0.006);
+  let shake = 0;
+  whistle(o, 0, T, (u) => f * (1 + drift * u), (u) => { shake += (TAU * buzz) / RATE; return swell(u, 0.22, 0.34) * (1 - deep * (0.5 + 0.5 * Math.sin(shake)) ** 1.5); }, 0.04);
+  whistle(o, 0, T, (u) => f * (1 + drift * u) + 1.5 * buzz, (u) => 0.28 * swell(u, 0.3, 0.4), 0);      // the other half of its voice
+  return [fade(o, 0.05)];
+}
+/** Put up: a low, soft chuck. */
+function chuck(r) {
+  const o = new Float32Array(len(0.4)), v = between(r, 0.92, 1.1);
+  for (let k = 0; k < 1 + Math.floor(r() * 2); k++) voiced(o, 0.005 + 0.15 * k, 0.07, r, { hz: (t) => v * (900 - 3200 * t), tone: (f) => hump(f, 1700, 900) + 0.4 * hump(f, 3200, 700), loud: (u) => swell(u, 0.08, 0.6), buzz: 0.3, buzzAt: 120, breath: 0.25 });
+  return [fade(o, 0.05)];
+}
+
+/** Two seconds of a wren: some fifteen notes a second, tumbling over one another, with a trill now and then. Three make a song (the sing in blender/songbirds.py). */
+function tumbling(r) {
+  const o = new Float32Array(len(2.05));
+  let t = 0.004;
+  while (t < 1.9) {
+    if (r() < 0.45) {                                                            // a trill: one note, over and over
+      const f = pitch(r, 3600, 6800), n = 6 + Math.floor(r() * 9), gap = between(r, 0.042, 0.062), bend = between(r, -0.28, 0.28), g = between(r, 0.6, 0.95);
+      for (let k = 0; k < n && t < 1.95; k++, t += gap) whistle(o, t, gap * 0.78, (u) => f * (1 + bend * (u - 0.5)), (u) => g * swell(u, 0.2, 0.45), 0.05);
+    } else {
+      const n = 3 + Math.floor(r() * 5);
+      for (let k = 0; k < n && t < 1.95; k++) { const T = between(r, 0.035, 0.085), f = pitch(r, 3300, 7600), to = f * between(r, 0.68, 1.35), g = between(r, 0.5, 1); whistle(o, t, T, (u) => f + (to - f) * u, (u) => g * swell(u, 0.18, 0.4), 0.05); t += T + between(r, 0.008, 0.024); }
+    }
+  }
+  return [fade(o, 0.03)];
+}
+/** What it says to whoever comes too near: hard, dry, and mostly twice. */
+function timp(r) {
+  const o = new Float32Array(len(0.6)), v = between(r, 0.94, 1.08), n = r() < 0.75 ? 2 : 3;
+  for (let k = 0; k < n; k++) { const at = 0.004 + k * between(r, 0.13, 0.17); whistle(o, at, 0.032, (u) => v * (5600 - 2100 * u), (u) => swell(u, 0.06, 0.8), 0.3); whistle(o, at, 0.020, (u) => v * (3300 - 700 * u), (u) => 0.5 * swell(u, 0.06, 0.8), 0.2); }
+  return [fade(o, 0.03)];
+}
+
+/** Chick-a, dee, dee: two quick high notes and two hoarse ones (the call in blender/songbirds.py, whose bill opens at 0, 0.20, 0.48 and 0.92 s of this). */
+function chickadee(r) {
+  const o = new Float32Array(len(1.35)), v = between(r, 0.95, 1.06);
+  whistle(o, 0.01, 0.07, (u) => v * (7600 - 1700 * u), (u) => 0.8 * swell(u, 0.12, 0.5), 0.05);
+  whistle(o, 0.21, 0.065, (u) => v * (6500 - 1500 * u), (u) => 0.75 * swell(u, 0.12, 0.5), 0.05);
+  for (const at of [0.49, 0.93]) voiced(o, at, between(r, 0.22, 0.26), r, { hz: (t) => v * (560 - 120 * t), tone: (f) => 0.9 * hump(f, 4100 * v, 850) + 0.4 * hump(f, 5900, 900), loud: (u) => 0.75 * swell(u, 0.10, 0.35), buzz: 0.25, buzzAt: 70, breath: 0 });
+  return [fade(filt(o, 'hp', 1800), 0.04)];
+}
+/** What the flock says all the time, to keep together: thin, high, hardly there. */
+function tsip(r) {
+  const o = new Float32Array(len(0.45)), n = 1 + Math.floor(r() * 3), v = between(r, 0.92, 1.08);
+  for (let k = 0; k < n; k++) whistle(o, 0.004 + k * between(r, 0.10, 0.13), between(r, 0.035, 0.06), (u) => v * (8000 - 1500 * u), (u) => between(r, 0.85, 0.9) * swell(u, 0.2, 0.5), 0);
+  return [fade(o, 0.03)];
+}
+
 // ---------------------------------------------------------------- the thing in the sky
 /** A low hum that is never quite one note, with something higher wavering in it. Every pitch comes round whole. */
 function hum(secs, r) {
@@ -767,6 +828,12 @@ export const SOUNDS = {
   longCall: H('AMB-03', 'A gull’s long call', 5, longCall, 0.7),
   mew: H('AMB-03', 'A gull cries', 6, mew, 0.7),
   kek: H('AMB-03', 'A gull, uneasy', 4, kek, 0.6),
+  longNote: H('AMB-01', 'A varied thrush sings', 6, longNote, 0.6),
+  chuck: H('AMB-01', 'A varied thrush, put up', 4, chuck, 0.6),
+  tumbling: H('AMB-01', 'A wren sings', 7, tumbling, 0.6),
+  timp: H('AMB-01', 'A wren scolds', 4, timp, 0.6),
+  chickadee: H('AMB-01', 'A chickadee calls', 5, chickadee, 0.6),
+  tsip: H('AMB-01', 'Chickadees keeping together', 6, tsip, 0.5),
 
   hum: L('UFO-01', 'The saucer', (r) => hum(16, r)),
   beam: L('UFO-02', 'Its beam', (r) => beam(8, r)),

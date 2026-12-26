@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brushwood - songbirds</title>
+<link rel="icon" href="../assets/brand/favicon.svg">
+<link rel="stylesheet" href="../src/ui/ui.css">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #8fa7ae; }
+  canvas { display: block; width: 100%; height: 100%; }
+  #bar { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); display: grid; gap: 8px; box-sizing: border-box;
+         width: max-content; max-width: calc(100% - 24px); padding: 12px 16px; border-radius: 10px; background: rgba(14, 20, 26, .82); color: #f1ead9; font: 14px system-ui, sans-serif; }
+  #bar div { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  #bar b { width: 74px; font-weight: 500; opacity: .75; }
+  #bar button[aria-pressed="true"] { background: #c4622d; border-color: #e08a55; color: #fff; }
+  @media (max-width: 700px) { #bar b { width: 100%; } #bar { gap: 4px; padding: 8px 10px; } }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
+</script>
+</head>
+<body>
+<div id="bar">
+  <div role="group" aria-label="Bird" id="kinds"><b>Bird</b></div>
+  <div role="group" aria-label="Movement" id="moves"><b>Movement</b></div>
+  <div role="group" aria-label="Camera" id="views"><b>Camera</b></div>
+  <div role="group" aria-label="Light" id="lights"><b>Light</b></div>
+</div>
+<script type="module">
+// The songbirds on their own, for looking them over: drag to turn, scroll to zoom.
+// For checks: ?bird=wren&clip=sing&view=below&light=dusk&at=0.25 (at: a moment to hold, 0..1).
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { HikerKit } from '../src/render/hikers.js';
+import { JACKETS } from '../src/look.js';
+
+const ask = new URLSearchParams(location.search);
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.5;          // near the island's strong sun
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(35, 1, 0.01, 300);
+const orbit = new OrbitControls(camera, renderer.domElement);
+orbit.enableDamping = true;
+
+const sun = new THREE.DirectionalLight();
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -0.6, right: 0.6, top: 0.6, bottom: -0.6, near: 1, far: 40 });
+sun.shadow.bias = -0.0002; sun.shadow.normalBias = 0.0015;
+const sky = new THREE.HemisphereLight();
+scene.add(sun, sun.target, sky);
+
+/** A tiling surface; it slides back under a bird that flies in place. */
+function surface(base, flecks, rough, seams) {
+  const c = Object.assign(document.createElement('canvas'), { width: 256, height: 256 }), g = c.getContext('2d');
+  g.fillStyle = base; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 900; i++) { g.fillStyle = flecks[i % 3]; g.fillRect((i * 97) % 256, (i * 57 + (i >> 3) * 31) % 256, seams ? 5 : 16, 3); }
+  if (seams) { g.fillStyle = 'rgba(40,40,25,.28)'; g.fillRect(0, 0, 256, 3); g.fillRect(0, 0, 3, 256); }
+  const map = new THREE.CanvasTexture(c);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(160, 160); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(160, 160).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map, roughness: rough }));
+  m.receiveShadow = true;
+  scene.add(m);
+  return m;
+}
+const ground = surface('#7b8060', ['#6d7354', '#878b69', '#747a5a'], 1, true);
+
+// a twig to sit on, its top at 0; or to hang from, its underside there
+const wood = new THREE.MeshStandardMaterial({ color: 0x8c8375, roughness: 0.95 });
+const perch = new THREE.Group();
+const stick = (r0, r1, long, at, turn) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, long, 11, 5), wood); m.position.set(...at); m.rotation.set(...turn); m.castShadow = m.receiveShadow = true; perch.add(m); return m; };
+const R = 0.006;
+stick(R * 1.1, R * 0.9, 0.62, [0.19, -R, 0], [0, 0, Math.PI / 2]);
+stick(0.018, 0.024, 1.6, [0.5, -0.25, 0.012], [0.04, 0, 0.05]);
+scene.add(perch);
+
+const LIGHTS = {
+  Day: { sun: [0xfff0d8, 3.4, [-4, 7, -6]], sky: [0xbcd6ea, 0x6f6a4c, 2.3], bg: 0xa9c0c6 },
+  Overcast: { sun: [0xe8eef2, 0.9, [-3, 9, -3]], sky: [0xcfd9de, 0x7d7a66, 2.9], bg: 0xb4bfc2 },
+  Dusk: { sun: [0xff9a5a, 3.6, [-8, 2.4, -3]], sky: [0x8d86b8, 0x4b3a3a, 1.2], bg: 0xb98a80 },
+  Night: { sun: [0xa9c0ff, 2.6, [-5, 6, -5]], sky: [0x5a70b0, 0x20242e, 2.4], bg: 0x1d2745 },
+};
+// where the camera is, and what it looks at, about the middle of the bird; first as it stands, then as it flies
+const VIEWS = {
+  Whole: [[[-0.92, 0.26, -1.18], [0, 0.02, 0]], [[-1.4, 0.6, -1.9], [0, 0, 0]]],
+  Side: [[[-1.5, 0.05, 0], [0, 0.02, 0]], [[-2.4, 0.1, 0], [0, 0, 0]]],
+  Front: [[[0, 0.08, -1.5], [0, 0.02, 0]], [[0, 0.14, -2.7], [0, 0, 0]]],
+  Back: [[[0.5, 0.36, 1.4], [0, 0, 0]], [[0.7, 0.8, 2.5], [0, 0, 0]]],
+  Face: [[[-0.30, 0.20, -0.46], [0, 0.15, -0.13]], [[-0.36, 0.12, -0.62], [0, 0.03, -0.18]]],
+  Below: [[[-0.6, -0.40, -0.9], [0, 0.02, 0]], [[-0.4, -2.4, 0.5], [0, 0, 0]]],
+  Above: [[[-0.3, 1.2, 0.6], [0, 0, 0]], [[-0.4, 2.4, 0.8], [0, 0, 0]]],
+  Hiker: [[[-1.1, 0.35, -2.1], [0.2, 0.30, 0]], [[-1.4, 0.4, -2.6], [0.2, -0.2, 0]]],
+};
+const VIEW_NAMES = { Hiker: 'Beside a hiker' };
+const NAMES = { perch: 'Standing', call: 'Calling', sing: 'Singing', toss: 'Tossing leaves', poke: 'Poking in the moss', hammer: 'Hammering a seed', hang: 'Hanging', preen: 'Preening', hop: 'Hopping', takeoff: 'Taking off', flap: 'Flapping', bound: 'Bounding', land: 'Landing' };
+const BIRDS = { thrush: 'Varied thrush', female: 'Thrush, female', wren: 'Pacific wren', chickadee: 'Chestnut-backed chickadee', all: 'All of them' };
+const FILES = { thrush: ['thrush', 'male'], female: ['thrush', 'female'], wren: ['wren', 'adult'], chickadee: ['chickadee', 'adult'] }, LIFE = { thrush: 0.36, female: 0.36, wren: 0.18, chickadee: 0.20 };
+const FLIES = new Set(['flap', 'bound']), ONCE = new Set(['takeoff', 'land']), LIMB = new Set(['perch', 'call', 'sing', 'hammer', 'hang', 'takeoff', 'land']);
+const HIGH = 1.9, PERCH = 1.0;
+
+/** A row of buttons, one of them pressed; returns what presses one by its key. */
+function buttons(id, names, pick) {
+  const box = document.getElementById(id), all = {};
+  const press = (k) => { for (const n in all) all[n].setAttribute('aria-pressed', String(n === k)); pick(k); };
+  for (const k in names) {
+    all[k] = Object.assign(document.createElement('button'), { className: 'ui-button', type: 'button', textContent: names[k] });
+    all[k].onclick = () => press(k);
+    box.append(all[k]);
+  }
+  return press;
+}
+const plain = (o) => Object.fromEntries(Object.keys(o).map((k) => [k, k]));
+const cased = (n, names) => Object.keys(names).find((x) => x.toLowerCase() === (n || '').toLowerCase()) || Object.keys(names)[0];
+
+const loader = new GLTFLoader(), kinds = {};
+const ROUGH = { plume: 0.85, horn: 0.40, skin: 0.60, eyes: 0.05, claw: 0.42 };
+await Promise.all(['thrush', 'wren', 'chickadee'].map(async (n) => {
+  const [gltf, info] = await Promise.all([loader.loadAsync(`../assets/models/${n}.glb`), fetch(`../assets/models/${n}.json`).then((r) => r.json())]);
+  const mats = Object.fromEntries(Object.entries(ROUGH).map(([m, roughness]) => [m, new THREE.MeshStandardMaterial({ vertexColors: true, roughness, side: THREE.DoubleSide })]));
+  gltf.scene.traverse((o) => { if (o.isMesh) { o.material = mats[o.material.name]; o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } });
+  kinds[n] = { gltf, info };
+}));
+
+class Bird {
+  constructor(which, at = [0, 0], late = 0, far = false) {
+    const [n, kind] = FILES[which];
+    Object.assign(this, kinds[n], { at, late, which });
+    this.root = clone(this.gltf.scene);
+    for (const k of this.info.kinds) for (const f of ['', 'Far']) this.root.getObjectByName(k + f).visible = k + f === kind + (far ? 'Far' : '');
+    this.root.position.set(at[0], 0, at[1]);
+    this.pelvis = this.root.getObjectByName('pelvis');
+    this.mixer = new THREE.AnimationMixer(this.root);
+    this.clips = Object.fromEntries(this.gltf.animations.map((a) => [a.name, this.mixer.clipAction(a)]));
+    for (const c of ONCE) if (this.clips[c]) { this.clips[c].setLoop(THREE.LoopOnce); this.clips[c].clampWhenFinished = true; }
+    scene.add(this.root);
+  }
+  play(name) {
+    if (!this.clips[name]) name = { call: 'sing', sing: 'call', toss: 'hop', poke: 'toss', hammer: 'preen', hang: 'perch' }[name]; if (!this.clips[name]) name = 'perch';
+    const next = this.clips[name];
+    this.mixer.stopAllAction();
+    next.reset().play(); next.time = ONCE.has(name) ? 0 : (this.late * next.getClip().duration) % next.getClip().duration;
+    this.now = next; this.mixer.update(0);
+  }
+  gone() { this.mixer.stopAllAction(); scene.remove(this.root); }
+  middle(v = new THREE.Vector3()) { this.root.updateMatrixWorld(true); return this.pelvis.getWorldPosition(v); }
+}
+
+/** The game's own hikers, from this folder; one stands by for scale. */
+class Kit extends HikerKit {
+  async ready() { return (this.info ??= await fetch('../assets/models/hikers.json').then((r) => r.json())); }
+  model(body) {
+    if (!this.models.has(body)) this.models.set(body, loader.loadAsync(`../assets/models/hiker_${body}.glb`));
+    return this.models.get(body);
+  }
+}
+const figure = await new Kit().figure({ body: 'b', skin: 3, hair: 0, hat: 'none', pack: 1, color: JACKETS.find((o) => o.name === 'Mustard').id });
+const person = figure.root;
+figure.update(1 / 60, 0, 'walk', null, null);
+scene.add(person);
+
+let flock = [], move = 'perch', view = 'Whole', speed = 0, wait = 0, moved;
+const was = new THREE.Vector3();
+function stage(name) {
+  const flies = FLIES.has(name), limb = LIMB.has(name) && flock.length < 2;
+  perch.visible = limb; perch.position.y = name === 'hang' ? 2 * R : 0;
+  ground.position.y = limb ? -PERCH : flies ? -HIGH : 0;
+  person.position.set(limb ? -0.45 : 0.45, ground.position.y, limb ? 0.35 : 0.2);
+  speed = flock[0]?.info.clips[name]?.speed ?? 0;
+}
+function go(name) {
+  move = name; wait = 0; stage(name);
+  for (const d of flock) { d.root.position.set(d.at[0], 0, d.at[1]); d.play(name); }
+  look(view);
+}
+function look(n) {
+  view = n; person.visible = n === 'Hiker';
+  if (!flock[0]) return;
+  flock[0].middle(was);
+  const [from, to] = VIEWS[n][FLIES.has(move) ? 1 : 0], wide = n === 'Hiker' ? 1 : flock.length > 1 ? 0.52 : LIFE[flock[0].which];
+  camera.position.set(from[0] * wide, from[1] * wide, from[2] * wide).add(was); orbit.target.set(...to).multiplyScalar(wide).add(was); orbit.update();
+}
+const lit = buttons('lights', plain(LIGHTS), (n) => {
+  const l = LIGHTS[n];
+  sun.color.set(l.sun[0]); sun.intensity = l.sun[1]; sun.userData.from = new THREE.Vector3(...l.sun[2]).multiplyScalar(1.6);
+  sky.color.set(l.sky[0]); sky.groundColor.set(l.sky[1]); sky.intensity = l.sky[2];
+  scene.background = new THREE.Color(l.bg); scene.fog = new THREE.Fog(l.bg, 40, 75);
+});
+const seen = buttons('views', { ...plain(VIEWS), ...VIEW_NAMES }, look);
+const chosen = buttons('kinds', BIRDS, (k) => {
+  for (const d of flock) d.gone();
+  flock = k === 'all' ? [new Bird('chickadee'), new Bird('thrush', [-0.18, 0.03], 0.2), new Bird('wren', [0.13, -0.02], 0.4), new Bird('female', [0.31, 0.05], 0.6)] : [new Bird(k)];
+  const has = Object.keys(NAMES).filter((n) => flock.some((d) => d.clips[n]));
+  document.querySelectorAll('#moves button').forEach((b) => b.remove());
+  moved = buttons('moves', Object.fromEntries(has.map((n) => [n, NAMES[n]])), go);
+  moved(has.includes(move) ? move : 'perch');
+});
+lit(cased(ask.get('light'), LIGHTS)); chosen(cased(ask.get('bird'), BIRDS)); if (ask.has('clip')) moved(cased(ask.get('clip'), NAMES)); seen(cased(ask.get('view'), VIEWS));
+const held = ask.has('at') ? Number(ask.get('at')) : null;
+if (held !== null) for (const d of flock) { d.now.time = held * d.now.getClip().duration; d.mixer.update(0); }
+
+const clock = new THREE.Clock(), bar = document.getElementById('bar'), now = new THREE.Vector3();
+function shade(at) { sun.position.copy(sun.userData.from).add(at); sun.target.position.copy(at); }
+function draw() {
+  const dt = Math.min(clock.getDelta(), 0.1), w = innerWidth, h = innerHeight, size = renderer.getSize(new THREE.Vector2());
+  if (size.x !== w || size.y !== h) renderer.setSize(w, h, false);
+  camera.setViewOffset(w, h, 0, Math.min(bar.offsetHeight, h * 0.4) / 2, w, h);             // centered in what the buttons leave free
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+  if (held === null) {
+    for (const d of flock) d.mixer.update(dt);
+    if (person.visible) figure.update(dt, 0, 'walk', null, null);
+    ground.material.map.offset.y = (ground.material.map.offset.y + speed * dt) % 1;
+    if (ONCE.has(move) && !flock[0].now.isRunning() && (wait += dt) > 0.9) { wait = 0; const from = flock[0].middle(now).clone(); for (const d of flock) d.play(move); const to = flock[0].middle(new THREE.Vector3()); camera.position.add(to).sub(from); orbit.target.add(to).sub(from); was.copy(to); }
+  }
+  flock[0].middle(now);
+  camera.position.add(now).sub(was); orbit.target.add(now).sub(was); was.copy(now);          // the camera goes with it
+  orbit.update(); shade(now);
+  renderer.render(scene, camera);
+}
+renderer.setAnimationLoop(draw);
+
+// for checks: a sheet of moments, as one picture: look.sheet([{ bird, clip, at, view, far }], w, h, columns)
+window.look = { THREE, scene, camera, renderer, kinds, Bird,
+  sheet(shots, w = 420, h = 420, cols = 4) {
+    renderer.setAnimationLoop(null);
+    const out = Object.assign(document.createElement('canvas'), { width: w * cols, height: h * Math.ceil(shots.length / cols) }), x = out.getContext('2d');
+    renderer.setPixelRatio(1); renderer.setSize(w, h, false); camera.clearViewOffset(); camera.aspect = w / h; camera.fov = 35; camera.updateProjectionMatrix();
+    for (const d of flock) d.gone();
+    shots.forEach((s, i) => {
+      const clip = s.clip || 'perch', d = new Bird(s.bird || 'thrush', [0, 0], 0, s.far); flock = [d];
+      stage(clip); d.play(clip); d.now.time = (s.at || 0) * d.now.getClip().duration; d.mixer.update(0);
+      const m = d.middle(new THREE.Vector3()), k = s.view === 'Hiker' ? 1 : LIFE[s.bird || 'thrush'], v = VIEWS[s.view || 'Whole'][FLIES.has(clip) ? 1 : 0];
+      camera.position.set(...v[0]).multiplyScalar(k).add(m); camera.lookAt(new THREE.Vector3(...v[1]).multiplyScalar(k).add(m)); person.visible = s.view === 'Hiker'; shade(m);
+      renderer.render(scene, camera); x.drawImage(renderer.domElement, (i % cols) * w, Math.floor(i / cols) * h);
+      d.gone();
+    });
+    document.getElementById('bar').style.display = 'none'; renderer.domElement.style.display = 'none';
+    document.querySelector('#sheet')?.remove(); out.id = 'sheet'; out.style.cssText = 'width:100%;height:auto'; document.body.prepend(out);
+  } };
+document.body.dataset.ready = 'yes';
+</script>
+</body>
+</html>

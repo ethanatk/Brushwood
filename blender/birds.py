@@ -1,19 +1,23 @@
-"""The making of the middling birds (raven.py, gull.py): body, head and leg sculpted, wings and tail laid with long feathers, all on the skeleton of
+"""The making of the middling birds (raven.py, gull.py) and the small ones (songbirds.py): body, head and leg sculpted, wings and tail laid with long feathers, all on the skeleton of
 birds_moves.py. Each bird gives its measures (a Species), its shapes and its colours; make() here writes assets/models/<name>.glb and .json.
 
     blender -b --factory-startup -P blender/raven.py       (add  -- look perch:0:side soar:0.3:under ...  for pictures in $BIRD_PREVIEW: clip, moment, view; a kind's name for that one)
 
 Meshes, all on the same bones: one to a kind of bird, and one of few triangles for afar ("…Far"). Everything is coloured by COLOR_0.
+
+A small bird is sculpted larger than life, about as large as the gull, and everything shrunk by its Species' `scale` at the end; its quick movements are drawn
+out for the sake of the frames, and quickened again in the file (`paces`).
 """
 import json
 import math
 import os
+import struct
 import sys
 import time
 
 import bpy
 import numpy as np
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 import bigfoot_moves as B
 import common as C
@@ -26,6 +30,12 @@ A = lambda *v: np.array(v, dtype=float)  # noqa: E731
 fuzz, scatter, facing, skinned = E.fuzz, E.scatter, E.facing, E.skinned
 
 
+# where head and body meet when they're one surface (m, in the head's axes): the face from `face` on is left alone, and melted in full from `back` on; the body
+# is kept behind `trunk` or below `low`, and the head before `skull`
+SEAM = dict(face=0.024, back=-0.008, trunk=-0.012, low=-0.052, skull=-0.022)
+ALONG = A(0, 0.14, 0.32, 0.50, 0.64, 0.76, 0.87, 0.94, 0.98, 1.0)                  # where a long feather has points, along it
+
+
 class Maker:
     """One species. look: its shapes and colours (raven.py says what it must have)."""
 
@@ -35,6 +45,7 @@ class Maker:
         self.ix = {n: i for i, n in enumerate(self.names)}
         self.other = [self.ix[n[:-1] + {"R": "L", "L": "R"}[n[-1]]] if n[-1] in "RL" else i for i, n in enumerate(self.names)]
         self.HR = S.turn("X", -sp.face)
+        self.seam = {**SEAM, **getattr(look, "SEAM", {})}
         self.f = {"trunk": look.trunk(), "skull": look.skull(), "lower": look.lower(), "leg": self.leg_shape()}
         if look.MELT:
             self.melt()
@@ -70,7 +81,7 @@ class Maker:
         grid = lambda f: np.stack(np.meshgrid(*(f.lo[i] + f.vox * np.arange(f.n[i]) for i in range(3)), indexing="ij"), -1).reshape(-1, 3).astype(float)  # noqa: E731
         q, p = grid(t), grid(h)
         there, here = reach(h, (q - J) @ self.HR).reshape(t.n), reach(t, self.H(p)).reshape(h.n)
-        one = lambda a, b, y: (lambda k: np.minimum(a, b) - np.maximum(k - np.abs(a - b), 0) ** 2 / (4 * k))(k * ramp(0.024, -0.008, y) + 1e-5).astype(np.float32)  # noqa: E731    (the face left alone)
+        one = lambda a, b, y: (lambda k: np.minimum(a, b) - np.maximum(k - np.abs(a - b), 0) ** 2 / (4 * k))(k * ramp(self.seam["face"], self.seam["back"], y) + 1e-5).astype(np.float32)  # noqa: E731    (the face left alone)
         t.d, h.d = one(t.d, there, ((q - J) @ self.HR)[:, 1].reshape(t.n)), one(h.d, here, p[:, 1].reshape(h.n))
 
     def standing(self):
@@ -162,7 +173,7 @@ class Maker:
         """One of them: an upper and an under side. tint(t, x, top): its colour, t along it and x across (-1..1, 1 the leading edge)."""
         d = unit(np.asarray(d, dtype=float))
         lead = np.cross((0, 0, 1.0), d)
-        T = A(0, 0.45, 0.86, 1.0) if far else A(0, 0.14, 0.32, 0.50, 0.64, 0.76, 0.87, 0.94, 0.98, 1.0)
+        T = A(0, 0.45, 0.86, 1.0) if far else getattr(self.look, "ALONG", ALONG)
         X_ = (-1.0, 0.0, 1.0) if far else (-1.0, -0.42, 0.0, 1.0)
         parts, k = [], self.sp.sole / 0.334
         for top in (True, False):
@@ -211,7 +222,7 @@ class Maker:
         P, F, n = skinned(f["trunk"], "trunk", L.FACES[0] // 5 if far else L.FACES[0])
         if L.MELT:
             at = (P[F].mean(1) - self.J["head"]) @ self.HR
-            F = F[(at[:, 1] < -0.012) | (at[:, 2] < -0.052)]
+            F = F[(at[:, 1] < self.seam["trunk"]) | (at[:, 2] < self.seam["low"])]
         ao = f["trunk"].openness(P, n, (0.006, 0.015, 0.035))[:, None]
         root, tip = L.coat(P, n, kind, np.random.default_rng(3), True)
         parts.append((P, F, n, mix(root, tip, 0.45) * (0.72 + 0.28 * ao), self.trunk_w(P), PLUME))
@@ -233,7 +244,7 @@ class Maker:
         k = ramp(0.003, back, h[:, 1])[:, None] * 0.6
         W = self.all(len(h), "head") * (1 - k) + self.all(len(h), "neck3") * k
         if L.MELT:
-            F, W = F[h[F].mean(1)[:, 1] > -0.022], self.trunk_w(self.H(h))
+            F, W = F[h[F].mean(1)[:, 1] > self.seam["skull"]], self.trunk_w(self.H(h))
         beak = L.beak(kind)
         parts.append((self.H(h), F, n @ self.HR.T, col * (0.66 + 0.34 * ao), W, np.where(horn[F].mean(1) > 0.5, beak, PLUME)))
         if not far:
@@ -241,14 +252,14 @@ class Maker:
                 fp, ff, fn, fc, who = E.small(q, m, d, long, wide, a, b, rng, lift=lift, f=f["skull"], sharp=sharp)
                 k = ramp(0.003, back, q[:, 1])[:, None] * 0.6
                 parts.append((self.H(fp), ff, fn @ self.HR.T, fc, (self.all(len(q), "head") * (1 - k) + self.all(len(q), "neck3") * k)[who], PLUME))
-        h, F, n = skinned(f["lower"], "lower", 90 if far else 700)
+        h, F, n = skinned(f["lower"], "lower", 90 if far else getattr(L, "CHIN_FACES", 700))
         col, horn = L.chin(h, n, kind)
         parts.append((self.H(h), F, n @ self.HR.T, col, self.all(len(h), "jaw"), np.where(horn[F].mean(1) > 0.5, beak, PLUME)))
         e = self.eye(kind, far)
         parts += [e, self.mirrored(e)]
         # legs
         both, turn = [], S.turn("X", sp.stand)
-        P, F, n = skinned(f["leg"], "leg", 260 if far else 2600)
+        P, F, n = skinned(f["leg"], "leg", 260 if far else getattr(L, "LEG_FACES", 2600))
         ao = f["leg"].openness(P, n, (0.002, 0.005, 0.012))[:, None]
         q = self.standing()
         cuff = q["ankle"][2] + L.CUFF
@@ -256,7 +267,7 @@ class Maker:
         who, along, off = self.toes(P)
         ends = A(*[0.004 + t[1] for t in sp.toes.values()])
         claw = ramp(0.0012, 0.0032, along - ends[who]) * (P[:, 2] < -sp.sole + 0.02)
-        a, b = L.coat(np.stack([P[:, 0] * 0 + 0.03, P[:, 1] * 0 - 0.05, P[:, 2] * 0 - 0.03], 1), n, kind, np.random.default_rng(3), True)
+        a, b = L.coat(np.tile(A(*getattr(L, "THIGH", (0.03, -0.05, -0.03))), (len(P), 1)), n, kind, np.random.default_rng(3), True)
         foot, nail = L.foot(kind)
         scute = 0.88 + 0.12 * np.sin(np.where(P[:, 2] > -sp.sole + 0.014, P[:, 2], along) * 2400)
         col = mix(mix(a, b, 0.4) * 0.9, foot * scute[:, None], skin[:, None])
@@ -345,7 +356,7 @@ class Wing:
             s, v = (a.ravel() for a in np.meshgrid(S_, V, indexing="ij"))
             c = -self.get(self.lead, s) + v * (self.get(self.lead, s) + self.get(self.g, s) * 0.96)
             P, n = self.place(s, c, top, 0 if far else -0.0007 * (v > 0)), self.facing(s, c, top)
-            a, b = self.tint(s, c, top, rng)
+            a, b = self.mk.look.slab(s / (self.n - 1), c / self.get(self.g, s), top, self.kind, rng) if hasattr(self.mk.look, "slab") else self.tint(s, c, top, rng)
             i, j = (x.ravel() for x in np.meshgrid(np.arange(len(S_) - 1), np.arange(len(V) - 1), indexing="ij"))
             k = i * len(V) + j
             F = np.concatenate([np.stack([k, k + 1, k + len(V)], 1), np.stack([k + 1, k + len(V) + 1, k + len(V)], 1)])
@@ -403,6 +414,52 @@ class Wing:
 VIEWS = {n: (np.array(a) * 0.68, np.array(b) * 0.62, l) for n, (a, b, l) in E.VIEWS.items()}
 
 
+class Shrunk:
+    """A Poser whose bird has been made k times the size."""
+
+    def __init__(self, poser, k):
+        self.poser, self.k, self.worst = poser, k, 0
+
+    def clips(self):
+        def small(fn):
+            def at(u):
+                out, P = fn(u)
+                self.worst = max(self.worst, self.poser.worst)
+                return out, P * self.k
+            return at
+        for n, frames, fn in self.poser.clips():
+            self.poser.worst = 0
+            yield n, frames, small(fn)
+
+
+def quicken(path, paces):
+    """Make the clips in a .glb that many times as quick, each: their keys' times are written afresh."""
+    raw = open(path, "rb").read()
+    n = struct.unpack("<I", raw[12:16])[0]
+    g, data = json.loads(raw[20:20 + n]), bytearray(raw[20 + n + 8:])
+    for a in g["animations"]:
+        k, new = paces.get(a["name"], 1), {}
+        for s in a["samplers"] if k != 1 else ():
+            i = s["input"]
+            if i not in new:
+                acc = g["accessors"][i]
+                v = g["bufferViews"][acc["bufferView"]]
+                t = np.frombuffer(data, "<f4", acc["count"], v.get("byteOffset", 0) + acc.get("byteOffset", 0)) / k
+                while len(data) % 4:
+                    data.append(0)
+                g["bufferViews"].append({"buffer": 0, "byteOffset": len(data), "byteLength": 4 * len(t)})
+                g["accessors"].append({**acc, "bufferView": len(g["bufferViews"]) - 1, "byteOffset": 0, "min": [float(t.min())], "max": [float(t.max())]})
+                data += t.astype("<f4").tobytes()
+                new[i] = len(g["accessors"]) - 1
+            s["input"] = new[i]
+    g["buffers"][0]["byteLength"] = len(data)
+    j = json.dumps(g, separators=(",", ":")).encode()
+    j += b" " * (-len(j) % 4)
+    data += b"\0" * (-len(data) % 4)
+    with open(path, "wb") as f:
+        f.write(struct.pack("<4sII", b"glTF", 2, 28 + len(j) + len(data)) + struct.pack("<I4s", len(j), b"JSON") + j + struct.pack("<I4s", len(data), b"BIN\0") + bytes(data))
+
+
 def make(sp, look, Poser, kinds):
     C.reset()
     t = time.time()
@@ -427,12 +484,17 @@ def make(sp, look, Poser, kinds):
             bpy.data.objects["floor"].location.z = -9 if clip not in clips or clip in poser.ALOFT else 0
             c = np.array(shift)
             frm, to, lens = VIEWS[v]
+            frm, to = np.array(frm) * getattr(look, "ZOOM", 1), np.array(to) * getattr(look, "ZOOM", 1)
             shoot(sc, cam, f"{os.environ['BIRD_PREVIEW']}/{i:02d}.png", tuple(c + frm), tuple(c + to), lens)
         sys.exit()
     obs = [mk.build(k, rig, far) for k in kinds for far in (False, True)]
     print("built", round(time.time() - t, 1), "s")
     poser = Poser(sp)
-    lengths = B.animate(rig, poser)
+    k = sp.scale
+    if k != 1:
+        for o in [*obs, rig]:
+            o.data.transform(Matrix.Scale(k, 4))
+    lengths = B.animate(rig, Shrunk(poser, k))
     bpy.ops.object.select_all(action="DESELECT")
     for o in obs + [rig]:
         o.hide_set(False)
@@ -442,7 +504,11 @@ def make(sp, look, Poser, kinds):
     bpy.ops.export_scene.gltf(filepath=path, use_selection=True, export_format="GLB", export_yup=True, export_texcoords=False,
                               export_normals=True, export_materials="EXPORT", export_vertex_color="ACTIVE", export_animations=True,
                               export_animation_mode="ACTIONS", export_force_sampling=True, export_def_bones=False, export_skins=True)
+    paces = getattr(poser, "PACES", {})
+    if paces:
+        quicken(path, paces)
+        lengths = {n: s / paces.get(n, 1) for n, s in lengths.items()}
     ways = {n: [[round(float(v), 5) for v in fn(i / 10 * long, base)] for i in range(11)] for n, (fn, long, base) in poser.ways().items()}
     with open(os.path.join(C.MODEL_OUT, f"{sp.name}.json"), "w") as f:
-        json.dump({"kinds": kinds, "sole": sp.sole, "afloat": sp.afloat, "clips": {n: {"seconds": round(s, 4), "speed": poser.SPEEDS.get(n, 0)} for n, s in lengths.items()}, "paths": ways}, f, indent=1)
+        json.dump({"kinds": kinds, "sole": round(sp.sole * k, 5), "afloat": sp.afloat * k, "clips": {n: {"seconds": round(s, 4), "speed": poser.SPEEDS.get(n, 0)} for n, s in lengths.items()}, "paths": ways}, f, indent=1)
     print(f"wrote {sp.name}.glb,", os.path.getsize(path) // 1024, "KB,", round(time.time() - t, 1), "s")

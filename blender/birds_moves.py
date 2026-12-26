@@ -1,4 +1,4 @@
-"""How the middling birds move (raven.py, gull.py; the eagle, made first, has its own): one skeleton and one set of movements, fitted to each by its Species.
+"""How the middling and small birds move (raven.py, gull.py, songbirds.py; the eagle, made first, has its own): one skeleton and one set of movements, fitted to each by its Species.
 
 As in the eagle, every flight feather is a bone of its own, so a wing really folds. As sculpted a bird flies level with its wings spread: +X its
 right, +Y ahead, +Z up, the middle of its trunk at the origin, its legs as they'd be if it stood `stand` degrees steeper.
@@ -52,7 +52,8 @@ def out_dir(deg):
 class Species:
     """All the measures of one kind of bird, in metres and degrees."""
 
-    def __init__(self, name, stand, sole, afloat, joints, legs, toes, p_dir, p_long, s_n, s_dir, s_long, t_long, tail_n, tail_long, tail_open, tail_step, fingers=(), face=14, neck_rest=17, flex=None, lay=None, web=False):
+    def __init__(self, name, stand, sole, afloat, joints, legs, toes, p_dir, p_long, s_n, s_dir, s_long, t_long, tail_n, tail_long, tail_open, tail_step, fingers=(), face=14, neck_rest=17, flex=None, lay=None, web=False, scale=1):
+        self.scale = scale                                # how much smaller than here it really is
         self.name, self.stand, self.sole, self.afloat, self.toes, self.face, self.neck_rest, self.web = name, stand, sole, afloat, toes, face, neck_rest, web
         self.turn = Quaternion(X, math.radians(stand))
         self.J = J = {k: np.array(v, dtype=float) for k, v in joints.items()}

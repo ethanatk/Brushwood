@@ -317,11 +317,14 @@ export class Flyers {
   }
 
   // ------------------------------------------------------------ telling friends (net.js)
-  /** Those who have changed since they were last told of; once a second, all of them, and a 1 first, so that any others are gone. */
+  /** Those who have changed since they were last told of; every second or two all of them, and a 1 first, so that any others are gone. K.TELL: only
+   *  those within so many m of a friend (the small ones, which there are many of). */
   tell() {
-    const r = (v) => Math.round(v * 100) / 100, now = this.clock(), all = (this.tellAll = (this.tellAll + 1) % 15) === 1 || now - this.toldAll > 1000, out = [all ? 1 : 0];
+    const r = (v) => Math.round(v * 100) / 100, now = this.clock(), every = this.K.TELL ? 30 : 15, all = (this.tellAll = (this.tellAll + 1) % every) === 1 || now - this.toldAll > every * 67, out = [all ? 1 : 0];
     if (all) { this.told.clear(); this.toldAll = now; this.tellAll = 1; }
+    const friends = this.K.TELL ? this.people().filter((p) => p.id !== 'host') : null;
     for (const f of this.flocks.values()) for (const d of f.birds) {
+      if (friends && !friends.some((p) => Math.hypot(p.x - d.x, p.z - d.z) < this.K.TELL)) continue;
       const s = [d.id, this.K.KINDS.indexOf(d.kind), d.size, r(d.x), r(d.y), r(d.z), r(d.yaw), r(d.pitch), r(d.bank), d.act, r(d.fish)], is = s.join();
       if (this.told.get(d.id) === is) continue;
       this.told.set(d.id, is); s.push(r(d.since)); out.push(s);

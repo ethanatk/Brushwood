@@ -86,7 +86,7 @@ export class Walkers extends Flyers {
   // ------------------------------------------------------------ on its feet
   sitting(d, f, dt) {
     const off = d.face === null ? 0 : turnTo(d.face - d.yaw), v = this.K.GAITS[d.act];
-    if (Math.abs(off) > 0.01) d.yaw += Math.sign(off) * Math.min(Math.abs(off) * Math.min(1, dt * 9), TURNS * dt);
+    if (Math.abs(off) > 0.01) d.yaw += Math.sign(off) * Math.min(Math.abs(off) * Math.min(1, dt * 9), (this.K.TURNS ?? TURNS) * dt);
     if (v) {
       const x = d.foot.x - Math.sin(d.yaw) * v * d.size * dt, z = d.foot.z - Math.cos(d.yaw) * v * d.size * dt, y = this.footing(d, f, x, z);
       if (y === null) { d.left = 0; d.face = Math.atan2(d.foot.x - d.perch.x, d.foot.z - d.perch.z); } else d.foot = { x, y, z };        // no further that way
@@ -106,7 +106,7 @@ export class Walkers extends Flyers {
   footing(d, f, x, z) {
     const s = this.island.sample(x, z), p = d.perch;
     if (!p.flat || s.h < 0.3 || s.water.depth > -0.1 || Math.abs(s.h - d.foot.y) > 0.12 || Math.hypot(x - p.x, z - p.z) > this.K.STRAYS) return null;
-    for (const o of f.birds) if (o !== d && this.K.STANDS.has(o.act) && Math.hypot(o.x - x, o.z - z) < 0.55 && Math.hypot(o.x - x, o.z - z) < Math.hypot(o.x - d.x, o.z - d.z)) return null;
+    for (const o of f.birds) if (o !== d && this.K.STANDS.has(o.act) && Math.hypot(o.x - x, o.z - z) < (this.K.SPACE ?? 0.55) && Math.hypot(o.x - x, o.z - z) < Math.hypot(o.x - d.x, o.z - d.z)) return null;
     return s.h;
   }
 

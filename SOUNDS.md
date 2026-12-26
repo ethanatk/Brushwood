@@ -195,9 +195,9 @@ priorities count only within this group. Wildlife should go quiet in heavy rain 
 
 | | ID | Sound | When it plays | Type | Heard | Pri. |
 |---|---|---|---|---|---|---|
-| [ ] | AMB-01 | Songbirds, daytime | Woods and meadows by day | Hit ×12 | Place | 1 |
+| [x] | AMB-01 | Songbirds: the varied thrush's long note and its chuck, the wren's song and scolding, the chickadees' call and their thin contact notes, and small wings close by | Woods by day | Hit | Place | 1 |
 | [x] | AMB-03 | Gulls: the long call, mewing on the wing, and a short alarm as they go up, with wingbeats close by and a splash as one settles on the water (cloth and swimming recordings) | Coast by day | Hit | Place | 1 |
-| [ ] | AMB-04 | Dawn chorus | Woods around sunrise | Loop | Around | 2 |
+| [x] | AMB-04 | Dawn chorus: the thrushes and wrens themselves (AMB-01), who sing most at first light | Woods around sunrise | Hit | Place | 2 |
 | [ ] | AMB-05 | Owl | Woods at night, now and then | Hit ×4 | Place | 2 |
 | [ ] | AMB-06 | Frogs | Lakes and slow streams at dusk and night | Loop | Place | 2 |
 | [ ] | AMB-07 | Loon | Lakes at dusk and dawn, rarely | Hit ×3 | Place | 2 |
@@ -229,8 +229,8 @@ priorities count only within this group. Wildlife should go quiet in heavy rain 
     enough, use a recording for it too.
   - Every recording needs a license that allows use in the game. Note its source, author and license
     in the project when it's added.
-- **Wildlife (19DEC2026):** no wildlife sounds until the animals are built and in the game. The deer, the bald eagle, the raven and the
-  gulls are (25DEC2026). The snort and the birds' calls are made in code, not judged by ear; recordings would be better. No crickets or insects: it's March (AMB-02 and AMB-11 dropped).
+- **Wildlife (19DEC2026):** no wildlife sounds until the animals are built and in the game. The deer, the bald eagle, the raven, the
+  gulls and the songbirds are (25DEC2026). The snort and the birds' calls are made in code, not judged by ear; recordings would be better. No crickets or insects: it's March (AMB-02 and AMB-11 dropped).
 
 ## Notes for whoever builds it
 
