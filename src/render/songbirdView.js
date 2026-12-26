@@ -18,6 +18,13 @@ const KINDS = {
   chickadee: { ...ALL, file: 'chickadee', K: CHICKADEE, FAR: 80, NEAR: 6, LOOKS: 8, coat: () => 'song' },
 };
 
+/** How far the wind has moved a place on a bough just now (woods.js, or squirrels.js), into `out`. */
+export function swayOf(p, out) {
+  const t = atmos.uTime.value, k = floraUniforms.uWindK.value, w = atmos.uWindDir.value, ph = p.phase * 6.2831 + p.from.x * 0.07 + p.from.z * 0.05, s = Math.sin(t * 1.1 + ph) * 0.6 + Math.sin(t * 2.3 + ph * 1.7) * 0.25;
+  const m = 0.8 * s * p.sway * 0.35 * k, x = w.x * m, z = w.y * m, c = Math.cos(p.from.rot), q = Math.sin(p.from.rot), g = p.from.scale;       // in the tree's own axes, as the shader has it
+  return out.set((x * c + z * q) * g, Math.sin(t * 4.1 + ph * 3) * p.sway * 0.05 * k * g, (z * c - x * q) * g);
+}
+
 export class SongbirdView extends BirdView {
   /** kind: 'thrush', 'wren' or 'chickadee'; island: whose woods they are. The rest as for all. */
   constructor(kind, island, ...rest) { super(KINDS[kind], ...rest); this.woods = woodsOf(island); this.sway = new THREE.Vector3(); this.about = []; this.awake = false; }
@@ -34,20 +41,13 @@ export class SongbirdView extends BirdView {
     return best;
   }
 
-  /** How far the wind has moved it just now. */
-  swayOf(p) {
-    const t = atmos.uTime.value, k = floraUniforms.uWindK.value, w = atmos.uWindDir.value, ph = p.phase * 6.2831 + p.from.x * 0.07 + p.from.z * 0.05, s = Math.sin(t * 1.1 + ph) * 0.6 + Math.sin(t * 2.3 + ph * 1.7) * 0.25;
-    const m = 0.8 * s * p.sway * 0.35 * k, x = w.x * m, z = w.y * m, c = Math.cos(p.from.rot), q = Math.sin(p.from.rot), g = p.from.scale;       // in the tree's own axes, as the shader has it
-    return this.sway.set((x * c + z * q) * g, Math.sin(t * 4.1 + ph * 3) * p.sway * 0.05 * k * g, (z * c - x * q) * g);
-  }
-
   place(r, d, dt, fresh) {
     super.place(r, d, dt, fresh);
     const { ACT, STANDS } = this.B.K, still = STANDS.has(d.act);
     if (still || d.act === ACT.land) {
       if (!r.at || Math.hypot(r.at.x - d.x, r.at.y - d.y, r.at.z - d.z) > 0.03 || r.at.still !== still) { r.at = { x: d.x, y: d.y, z: d.z, still }; r.limb = still && r.far < 60 ? this.under(d) : null; }
     } else { r.at = r.limb = null; }
-    const to = r.limb?.sway ? this.swayOf(r.limb) : this.sway.set(0, 0, 0);
+    const to = r.limb?.sway ? swayOf(r.limb, this.sway) : this.sway.set(0, 0, 0);
     r.rock.lerp(to, fresh ? 1 : 1 - Math.exp(-dt * 14));
     r.root.position.add(r.rock);
     if (d.act === ACT.hang && r.limb) r.root.position.y -= r.limb.thick * 0.5 * r.clips.hang.w;                      // from the underside of it

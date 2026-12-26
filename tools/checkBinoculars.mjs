@@ -38,7 +38,7 @@ lens.zoom = 1; assert(!lens.takes(0, 0, 5) && !lens.takes(lens.x * 50, lens.z * 
 console.log(`lens: takes in all of ${shown} things shown, and ${((taken / all) * 100).toFixed(0)}% of what's all round`);
 
 // over the network: a friend's, to the host; and both of theirs, to someone else
-const none = { tell: () => undefined }, world = (self) => ({ self: () => self, bigfoot: none, deer: none, seals: none, eagles: none, ravens: none, gulls: none, thrushes: none, wrens: none, chickadees: none });
+const none = { tell: () => undefined }, world = (self) => ({ self: () => self, bigfoot: none, deer: none, seals: none, eagles: none, ravens: none, gulls: none, thrushes: none, wrens: none, chickadees: none, squirrels: none });
 const at = (glass) => ({ x: 1, y: 2, z: 3, yaw: 0.5, mode: 'walk', light: null, rod: null, glass });
 const net = (role, self) => Object.assign(new Net(world(self)), { role, now: () => (net.t += 1) }); net.t = 0;
 for (const [sent, got] of [[[1.23456, -0.4], [1.235, -0.4]], [null, null]]) {

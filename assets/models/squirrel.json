@@ -1,0 +1,52 @@
+{
+ "clips": {
+  "stand": {
+   "seconds": 8.0,
+   "speed": 0
+  },
+  "sit": {
+   "seconds": 7.0,
+   "speed": 0
+  },
+  "eat": {
+   "seconds": 6.0,
+   "speed": 0
+  },
+  "groom": {
+   "seconds": 4.0,
+   "speed": 0
+  },
+  "forage": {
+   "seconds": 6.0,
+   "speed": 0
+  },
+  "scold": {
+   "seconds": 3.0,
+   "speed": 0
+  },
+  "cling": {
+   "seconds": 6.0,
+   "speed": 0
+  },
+  "scoldDown": {
+   "seconds": 3.0,
+   "speed": 0
+  },
+  "leap": {
+   "seconds": 0.7,
+   "speed": 0
+  },
+  "bound": {
+   "seconds": 0.25,
+   "speed": 2.6
+  },
+  "hop": {
+   "seconds": 0.3333,
+   "speed": 0.816
+  },
+  "climb": {
+   "seconds": 0.2,
+   "speed": 1.0
+  }
+ }
+}

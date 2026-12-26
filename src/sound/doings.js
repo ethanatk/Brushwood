@@ -23,7 +23,7 @@ const MIX = {
   step: 0.32, water: 0.4, wade: 0.34, squelch: 0.12, brush: 0.12, rustle: 0.035, twig: 0.2, jump: 0.2, land: 0.6, plunge: 0.8, stroke: 0.36, tread: 0.12, climb: 0.3, slide: 0.45,
   pick: 0.4, drop: 0.5, log: 0.65, pack: 0.16, stones: 0.42, strike: 0.5, chop: 0.8, fell: 0.9, crash: 1.1, peg: 0.55, cloth: 0.4, thunder: 1.0, menu: 0.18, tap: 0.18, no: 0.22, friend: 0.35,
   starter: 0.5, bump: 0.8, splash: 0.75, slap: 0.42, aboard: 0.4, knock: 1.3, rock: 0.75, tread: 0.6, beam: 0.6, rush: 1.1,
-  rod: 0.32, fish: 0.6, supper: 0.5, deer: 0.7, seal: 0.55, eagle: 0.5, raven: 0.5, gull: 0.42, thrush: 0.34, wren: 0.32, chickadee: 0.26,
+  rod: 0.32, fish: 0.6, supper: 0.5, deer: 0.7, seal: 0.55, eagle: 0.5, raven: 0.5, gull: 0.42, thrush: 0.34, wren: 0.32, chickadee: 0.26, squirrel: 0.4,
 };
 const FAR = { step: 38, work: 75, chop: 160, crash: 320 };      // m: how far off each can be heard
 // what each kind of ground sounds like: [sound, how loud, how fast it's played, dulled above (Hz)]
@@ -48,7 +48,7 @@ export function also(o, name, then, first = () => undefined) {
 
 export class Doings {
   /** scape: the Soundscape, for where your ears are. The rest are the game's own (main.js). */
-  constructor({ engine, scape, island, ground, weather, controls, avatars, net, ui, pack, loose, fires, cooking, cookView, felling, snags, tents, sleep, swimView, steps, vehicles, rides, atvView, boatView, bigfoot, bigfootView, deer, deerView, sealView, eagles, eagleView, ravenView, gullView, thrushView, wrenView, chickadeeView, ufo, ufoView, fishing, fishingView, glass }) {
+  constructor({ engine, scape, island, ground, weather, controls, avatars, net, ui, pack, loose, fires, cooking, cookView, felling, snags, tents, sleep, swimView, steps, vehicles, rides, atvView, boatView, bigfoot, bigfootView, deer, deerView, sealView, eagles, eagleView, ravenView, gullView, thrushView, wrenView, chickadeeView, squirrelView, ufo, ufoView, fishing, fishingView, glass }) {
     Object.assign(this, { engine, scape, island, ground, weather, controls, avatars, net });
     this.feet = new Map();                // who → how far they've gone since their last step, and whether they were in the air
     this.sliding = engine.loop('slide', 'places');
@@ -65,7 +65,7 @@ export class Doings {
     this.strangers = new Strangers({ ...all, bigfoot, bigfootView, ufo, ufoView });
     this.tackle = new TackleSounds({ ...all, hands: fishing, view: fishingView });
     this.supper = new SupperSounds({ ...all, avatars, cooking, view: cookView });
-    this.animals = new AnimalSounds({ ...all, deer, view: deerView, sealView, eagleView, ravenView, gullView, singers: { thrush: thrushView, wren: wrenView, chickadee: chickadeeView } });
+    this.animals = new AnimalSounds({ ...all, deer, view: deerView, sealView, eagleView, ravenView, gullView, squirrelView, singers: { thrush: thrushView, wren: wrenView, chickadee: chickadeeView } });
     this.boarding(vehicles);
     weather.onBolt = (b) => this.bolts.push({ ...b, left: b.far / 343 });
   }

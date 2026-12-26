@@ -726,6 +726,38 @@ function tsip(r) {
   return [fade(o, 0.03)];
 }
 
+/** A red squirrel's bark at whoever is under its tree: short, sharp and hoarse, falling as it goes. One to each jerk of its body (the scold in blender/squirrel_moves.py). */
+function chk(r) {
+  const o = new Float32Array(len(0.2)), v = between(r, 0.93, 1.08), T = between(r, 0.055, 0.075), n = len(T);
+  whistle(o, 0.004, T, (u) => v * (4300 - 2500 * Math.pow(u, 0.6)), (u) => 0.75 * swell(u, 0.05, 0.75), 0.35);
+  whistle(o, 0.004, T * 0.8, (u) => v * (2300 - 1250 * Math.pow(u, 0.6)), (u) => 0.55 * swell(u, 0.05, 0.75), 0.3);
+  add(o, mul(filt(filt(white(n, r), 'hp', 1500), 'lp', 7000), (i) => { const u = i / n; return smooth(0, 0.05, u) * Math.pow(1 - u, 1.8); }), 0.5);
+  return [fade(filt(o, 'hp', 700), 0.03)];
+}
+/** Whose woods these are: a long hard rattle, some fourteen notes a second, sinking and slowing at the end. */
+function rattling(r) {
+  const T = between(r, 2.2, 2.9), o = new Float32Array(len(T + 0.15)), v = between(r, 0.94, 1.06);
+  for (let t = 0.004; t < T;) {
+    const u = t / T, gap = (0.062 + 0.018 * smooth(0.6, 1, u)) * between(r, 0.96, 1.04), g = smooth(0, 0.12, u) * (1 - 0.8 * smooth(0.7, 1, u)) * between(r, 0.85, 1), f = v * (5200 - 900 * u);
+    whistle(o, t, 0.034, (w) => f * (1 - 0.42 * w), (w) => 0.7 * g * swell(w, 0.1, 0.6), 0.4);
+    whistle(o, t, 0.028, (w) => f * 0.52 * (1 - 0.35 * w), (w) => 0.45 * g * swell(w, 0.1, 0.6), 0.35);
+    t += gap;
+  }
+  return [fade(filt(o, 'hp', 1100), 0.04)];
+}
+/** As it bolts: one thin squeak. */
+function squeak(r) {
+  const o = new Float32Array(len(0.22)), v = between(r, 0.92, 1.08);
+  whistle(o, 0.004, between(r, 0.08, 0.13), (u) => v * (6300 + 900 * Math.sin(Math.PI * Math.min(u * 1.6, 1)) - 1900 * u), (u) => swell(u, 0.12, 0.5), 0.12);
+  return [fade(o, 0.03)];
+}
+/** Claws on bark: a dry little scrabble. */
+function claws(r) {
+  const T = 0.09, o = new Float32Array(len(T + 0.05)), many = 3 + Math.floor(r() * 3);
+  for (let k = 0; k < many; k++) { const n = len(between(r, 0.006, 0.014)), at = len(between(r, 0, T)), g = between(r, 0.35, 1), b = filt(filt(white(n, r), 'hp', between(r, 1300, 2600)), 'lp', between(r, 5200, 8000)); for (let i = 0; i < n && at + i < o.length; i++) o[at + i] += g * b[i] * Math.pow(1 - i / n, 1.5); }
+  return [fade(o, 0.02)];
+}
+
 // ---------------------------------------------------------------- the thing in the sky
 /** A low hum that is never quite one note, with something higher wavering in it. Every pitch comes round whole. */
 function hum(secs, r) {
@@ -857,6 +889,11 @@ export const SOUNDS = {
   timp: H('AMB-01', 'A wren scolds', 4, timp, 0.6),
   chickadee: H('AMB-01', 'A chickadee calls', 5, chickadee, 0.6),
   tsip: H('AMB-01', 'Chickadees keeping together', 6, tsip, 0.5),
+
+  chk: H('AMB-18', 'A red squirrel scolds', 6, chk, 0.65),
+  rattle: H('AMB-18', 'A red squirrel’s rattle', 4, rattling, 0.6),
+  squeak: H('AMB-18', 'A red squirrel bolts', 3, squeak, 0.5),
+  claws: H('AMB-18', 'Claws on bark', 6, claws, 0.5),
 
   hum: L('UFO-01', 'The saucer', (r) => hum(16, r)),
   beam: L('UFO-02', 'Its beam', (r) => beam(8, r)),

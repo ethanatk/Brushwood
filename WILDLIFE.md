@@ -26,7 +26,7 @@ nesting puffins and no salmon runs.
 | [ ] | Brown bear | One early male, far off on a beach or open slope; leaves when he notices you | Rare |
 | [ ] | River otter | Lake and river banks, sheltered shores | Some days |
 | [ ] | Mink | Tide line and stream banks | Now and then |
-| [ ] | Red squirrel | Conifer woods; scolds from a trunk | Often |
+| [x] | Red squirrel | Conifer woods; scolds from a trunk | Often |
 | | **In the sea** | | |
 | [x] | Harbor seal | Hauled out on low beaches, or a head watching from the water | Most coast trips |
 | [ ] | Sea otter | On its back in calm bays | Some boat trips |
@@ -257,3 +257,41 @@ Songbirds are true to size, so beyond a few meters they are specks. Z lifts a pa
 - **Birds show themselves:** songbirds choose perches in plain view of someone within 40 m, and within 90 m of someone looking through binoculars. Even so leaves hide most of them most of the time, so it pays to stand still at the edge of a clearing.
 - **Friends** see you hold them up, and which way you look. A friend looking through theirs is told of small birds from twice as far.
 - blender/binoculars.py makes the model; tools/checkBinoculars.mjs checks the sums, the lens and what goes over the network.
+
+## The red squirrel (design approved by Ethan 25DEC2026; in the game the same day)
+
+**The animal.** `blender/squirrel.py` and `blender/squirrel_moves.py` write `assets/models/squirrel.glb` and `squirrel.json`; `design/squirrel.html` shows it on its own.
+About 19 cm and a tail nearly as long, sculpted five times that size and shrunk. Its late-March coat: a rusty band from crown to tail, olive-brown flanks, a pale belly,
+a pale ring round the eye, and the ear tufts it sheds by summer. The tail is flat: rust, then black, then a pale edge. `cone` is the spruce cone it eats: show it only in `eat`.
+
+**Its clips.** On the ground or a limb: `stand`, `sit`, `eat`, `groom`, `forage`, `scold`, `hop` (0.8 m/s), `bound` (2.6 m/s), `leap` (played once). On a trunk, where the model's
+up is out of the bark: `cling`, `climb` (1 m/s, head up), `scoldDown` (head down, hind feet turned right round to hang on, as they really can).
+
+**Its inks.** The songbirds' turned it gray in the shade, so it has 14 of its own (`SQUIRREL_INKS` in `paint.js`, `carried(..., { coat: 'squirrel' })`). In deep shade the rust and the olive are kept
+apart (Ethan asked for that), and the black in its tail is left alone. Pixels at an animal's edge now take the inks of the animal beside them: they used to be taken for a black bird's, and showed as specks.
+
+**Where they live.** One to a piece of conifer woods about 95 m across; one lives within 80 m of 87% of the woods. Its nest is up the best fir there. By night and in heavy rain or a storm it's in it.
+
+**Its day.** With someone sitting by: about 70% on the ground, 15% on boughs, 15% on trunks. It digs in the moss, strips cones, washes, goes in starts and stops, and leaps from tree to tree every 8 minutes or so.
+Now and then it rattles, to tell the others whose woods these are. It picks open ground where someone near can see it, and comes to feed closer to whoever keeps still.
+
+**What it makes of you.**
+
+| How you come | It bolts at (half of them) |
+|---|---|
+| Creeping (0.9 m/s) | 2.5 m |
+| Walking (2.4 m/s) | 4.3 m |
+| Running (5 m/s) | 8.7 m |
+
+First it stands and looks. Then it runs to a tree, up it, and round to the far side. Some 9 seconds later it comes round, mostly over your head, and scolds for about half a minute, head down on the trunk or out on
+a bough. If its tree hides it from you, it crosses to one where you can see it; it's in plain sight for some 60 to 75% of its scolding (firs are thick). Go right up to the tree and it slips round the trunk; go round, and so does
+it. When it has said enough it leaves you alone for a minute or two.
+
+**How it gets about.** `tools/findTrunks.mjs` measures the bark of all six tree models into `src/world/trunks.js`: run it again if a tree is made anew, after `findLimbs.mjs`. `src/game/bark.js` finds ways over the bark round the
+boughs. `src/game/squirrels.js` is its life; `src/render/squirrelView.js` draws it, with every triangle within 7 m and out to 110 m by how near it looks through binoculars.
+
+**With friends.** The host moves them; about 0.3 KB/s for each, told only to friends within 115 m.
+
+**Sounds** (AMB-18): a bark to each jerk of its body, the rattle, a squeak as it bolts, claws on bark. All made in code, not judged by ear.
+
+**Checks:** `node tools/checkSquirrels.mjs`. **To find one:** the Squirrels folder in the testing tools (;). **Not reviewed by Ethan yet:** everything here but the design.
