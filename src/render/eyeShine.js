@@ -5,6 +5,25 @@ import * as THREE from 'three';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
 const MOST = 32;                        // eyes at once
+export const SHINES = 110;              // m: they're seen from this far
+const V = new THREE.Vector3(), W = new THREE.Vector3(), clamp = (v, a, b) => Math.min(Math.max(v, a), b);
+
+/** Eyes that throw a beam back the way it came: seen from beside whatever is shining. head: the bone; eyes: [[where on it, which way it looks]];
+ *  eye: whose view it is; lamps: headlights and flashlights shining (fireLight.js); sparks: where to put those that shine: [{ x, y, z, bright }]. */
+export function shining(head, eyes, eye, lamps, sparks) {
+  for (const [at, out] of eyes) {
+    const h = head.localToWorld(V.copy(at)), look = W.copy(out).transformDirection(head.matrixWorld);
+    const ex = eye.x - h.x, ey = eye.y - h.y, ez = eye.z - h.z, el = Math.hypot(ex, ey, ez), facing = (look.x * ex + look.y * ey + look.z * ez) / el;
+    if (facing < 0.1) continue;
+    let much = 0;
+    for (const l of lamps) {
+      const lx = l.at.x - h.x, ly = l.at.y - h.y, lz = l.at.z - h.z, ll = Math.hypot(lx, ly, lz), on = -(lx * l.dir.x + ly * l.dir.y + lz * l.dir.z) / ll, back = (lx * ex + ly * ey + lz * ez) / (ll * el);
+      if (on > 0.9 && back > 0.97) much += (l.power * clamp((on - 0.9) / 0.07, 0, 1) * clamp((back - 0.97) / 0.025, 0, 1)) / (6 + 0.05 * ll * ll);
+    }
+    const bright = (1 - Math.exp(-0.9 * much)) * clamp((facing - 0.1) / 0.25, 0, 1) * clamp((SHINES - el) / 30, 0, 1);
+    if (bright > 0.02) sparks.push({ x: h.x, y: h.y, z: h.z, bright });
+  }
+}
 
 export class EyeShine extends Pass {
   /** depth(): the scene's depth; clean(): the camera's projection without the anti-aliasing's nudge. */

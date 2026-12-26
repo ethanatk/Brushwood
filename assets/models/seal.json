@@ -1,0 +1,56 @@
+{
+ "dive": {
+  "down": 52,
+  "on": 0.62,
+  "under": 0.62
+ },
+ "sizes": {
+  "cow": 1.0,
+  "bull": 1.07,
+  "young": 0.7
+ },
+ "youngHead": 1.13,
+ "coats": [
+  "silver",
+  "dark",
+  "tawny"
+ ],
+ "clips": {
+  "sleep": {
+   "seconds": 12.0,
+   "speed": 0
+  },
+  "banana": {
+   "seconds": 14.0,
+   "speed": 0
+  },
+  "loll": {
+   "seconds": 14.0,
+   "speed": 0
+  },
+  "watch": {
+   "seconds": 9.0,
+   "speed": 0
+  },
+  "hump": {
+   "seconds": 0.6667,
+   "speed": 0.52
+  },
+  "slide": {
+   "seconds": 1.0,
+   "speed": 0
+  },
+  "bob": {
+   "seconds": 10.0,
+   "speed": 0
+  },
+  "dive": {
+   "seconds": 1.5,
+   "speed": 0
+  },
+  "swim": {
+   "seconds": 1.0,
+   "speed": 1.4
+  }
+ }
+}

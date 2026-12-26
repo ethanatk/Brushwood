@@ -541,6 +541,27 @@ function snort(r) {
   return [fade(o, 0.1)];
 }
 
+/** A seal comes up and breathes: blown out through the nose in one puff, wet at the start, and a softer breath in. */
+function puff(r) {
+  const n = len(1.1), out = between(r, 0.16, 0.24), f = between(r, 820, 1100), flap = between(r, 38, 55);
+  const blow = (t) => smooth(0, 0.02, t) * Math.exp(-Math.max(t - 0.05, 0) / out), draw = (t) => 0.32 * smooth(0.42, 0.56, t) * (1 - smooth(0.66, 0.92, t));
+  const o = mul(sweep(white(n, r), 'bp', (i) => f * (0.8 + 0.6 * Math.exp(-(i / RATE) / 0.1) + 0.35 * smooth(0.4, 0.6, i / RATE)), 0.7), (i) => { const t = i / RATE; return blow(t) * (1 - 0.35 * Math.exp(-t / 0.09) * (0.5 + 0.5 * Math.sin(TAU * flap * t))) + draw(t); });
+  add(o, mul(filt(pink(n, r), 'lp', 500), (i) => blow(i / RATE)), 0.45);
+  add(o, mul(filt(filt(white(n, r), 'hp', 2400), 'lp', 6500), (i) => blow(i / RATE)), 0.14);
+  return [fade(filt(o, 'hp', 90), 0.1)];
+}
+
+/** What seals have to say to one another on the beach, which isn't much: a grunt, deep in the throat, or a longer rumbling one like a belch. */
+function grunt(r, k) {
+  const long = k % 3 === 2, T = long ? between(r, 0.7, 1.0) : between(r, 0.24, 0.4), o = new Float32Array(len(T + 0.4)), f0 = between(r, 84, 118);
+  voiced(o, 0.01, T, r, {
+    hz: (t) => f0 * (1.12 - 0.3 * (t / T) + 0.08 * Math.sin((Math.PI * t) / T)), buzz: long ? 0.8 : 0.6, buzzAt: between(r, 22, 34), breath: 0.35,
+    tone: (f) => 0.9 * hump(f, 330, 190) + 0.5 * hump(f, 760, 240) + 0.18 * hump(f, 1500, 420) + 0.3 * hump(f, 120, 90),
+    loud: (u) => smooth(0, 0.12, u) * (1 - smooth(0.6, 1, u)),
+  });
+  return [fade(filt(o, 'hp', 60), 0.08)];
+}
+
 /** A bald eagle: not the scream the films give it, but a thin, high chatter. A few notes apart, then a run of them, falling and hurrying, that gives out.
  *  They come when its bill opens (the call in blender/eagle_moves.py: 21 to its 4 s, from the third to the eighteenth). */
 function chatter(r) {
@@ -821,6 +842,8 @@ export const SOUNDS = {
   chew: H('LAT-04', 'Chewing', 5, chew, 0.6),
 
   snort: H('AMB-15', 'A deer’s alarm', 4, snort, 0.8),
+  puff: H('AMB-17', 'A seal comes up for breath', 5, puff, 0.6),
+  grunt: H('AMB-17', 'A seal grunts', 6, grunt, 0.7),
   chatter: H('AMB-10', 'A bald eagle’s call', 4, chatter, 0.7),
   croaks: H('AMB-08', 'A raven croaks', 4, croaks, 0.75),
   croak: H('AMB-08', 'A raven, on the wing', 4, croak, 0.75),

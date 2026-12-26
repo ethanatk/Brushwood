@@ -28,7 +28,7 @@ nesting puffins and no salmon runs.
 | [ ] | Mink | Tide line and stream banks | Now and then |
 | [ ] | Red squirrel | Conifer woods; scolds from a trunk | Often |
 | | **In the sea** | | |
-| [ ] | Harbor seal | Hauled out on rocks, or a head watching from the water | Most coast trips |
+| [x] | Harbor seal | Hauled out on low beaches, or a head watching from the water | Most coast trips |
 | [ ] | Sea otter | On its back in calm bays | Some boat trips |
 | [ ] | Steller sea lion | Offshore rocks, in noisy groups | Some boat trips |
 | [ ] | Humpback whale | Offshore: a spout, a back, a tail, very rarely a breach | Every few days |
@@ -210,6 +210,42 @@ choose places in your sight: about two thirds of the time. If you sit in a clear
 too near; the chickadees' name, and thin high notes between them; a small flutter of wings close by.
 
 **Checks:** `node tools/checkSongbirds.mjs`. **To find them:** the testing tools (;) have a folder for each. **Not reviewed by Ethan yet:** everything here but the design.
+
+## The harbor seal (design approved by Ethan 25DEC2026; in the game the same day)
+
+**The animal.** `blender/seal.py` and `seal_moves.py` write `assets/models/seal.glb`, `seal.json` and a picture for each coat: silver, dark and tawny. Cows, bulls a little larger, and
+last year's young. Three movements were added after the approval: the slide into the water, the dive, and the back rolling over as it goes.
+
+**Where they live** (`src/game/seals.js`), from the seed: companies of 2 to 8 on low beaches with deep water close by, lying a few steps above the surf and a little apart. The default
+island has 45 companies, 207 seals; from 94% of the low shore one is within 400 m.
+
+**Their day.** About three quarters are ashore around midday, a quarter at night, none in a storm, and one of each company is always out swimming. Ashore they sleep, curl up like bananas,
+loll on their sides and look about. They don't lie down within about 10 m of a fire, a tent or a parked vehicle.
+
+**How near you can come** while they're ashore. Heads come up first, then the uneasiest slip away, then all of them hump down the beach and slide in:
+
+| How you come | Heads come up at | All gone by |
+|---|---|---|
+| Boat, motor on | 75 m | 53 m |
+| Running (W) | 51 m | 34 m |
+| Walking (Shift) | 29 m | 13 m |
+| Creeping, and stopping whenever they get uneasy | 10 m | they stay, down to 9 m |
+| Sitting still 20 m off | they don't | they stay |
+
+**In the water they're curious.** Heads come up to look at whoever is on the shore or in a boat, and behind a boat under way. For somebody who sits still by the water they come nearer over a few
+minutes, typically to about 15 m, now and then under 10. They dive from anyone much too near. After a fright the first comes ashore again about three and a half minutes later, once you've backed off.
+
+**How they're drawn.** `src/render/sealView.js`: every triangle within 24 m, a light model out to 320 m, both by how near they look through binoculars. Fifteen cost about 1 ms a frame. Coats are dark
+and sleek when wet, and dry over some minutes ashore. `carried(..., { coat: 'seal', sea })` in `motion.js` gives them inks of their own (`SEAL_INKS`), which stop at the waterline, and thins out what's
+under water the deeper it is and the flatter one looks in. Eyes shine in a flashlight, as the deer's do; that code is now shared, in `eyeShine.js`.
+
+**With friends.** The host moves them; about 0.4 KB/s for each seal.
+
+**Sounds** (AMB-17): a blown breath as one comes up, grunts on the beach, the slap of a body on sand or stones, and splashes (the recordings). Breath and grunt are made in code, not judged by ear.
+
+**For later (Ethan, 25DEC2026):** seals lying on rocks and sea stacks too. For now they only use low beaches.
+
+**Checks:** `node tools/checkSeals.mjs`. **To find them:** the Seals folder in the testing tools (;). **Not reviewed by Ethan yet:** everything here but the design.
 
 ## Binoculars (in the game 25DEC2026; asked for by Ethan, details not reviewed by him yet)
 

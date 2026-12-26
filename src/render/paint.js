@@ -34,6 +34,7 @@ const CAVE_INKS = ['#0a0c11', '#14161c', '#221f22', '#352e2b', '#4d4238', '#6a58
 const COAT_INKS = ['#17130f', '#2a211a', '#40342a', '#5a4a3b', '#77634f', '#937d64', '#b09a7e', '#cdbba0', '#ebe2d0', '#4b4742', '#7d766c'];     // animals' coats: the day's inks have no dark brown, and turned a pale one salmon, a dark one moss green, and the shade on either navy
 const PLUME_INKS = ['#0f1013', '#1c1e22', '#2e3136', '#474b51', '#6c7177', '#979b9f', '#c0c3c3', '#e4e4de', '#f8f5ec', '#e0a72e', '#b9822a', '#cf8f86', '#a9655c', '#a8402c'];     // birds that are black, gray and white, with what color there is on their bills and feet: a raven came out brown, and a gull's back sky blue
 const SONG_INKS = ['#101012', '#1f2024', '#3d434b', '#5f6973', '#8a949c', '#c3c6c4', '#f6f3ea', '#a8621f', '#d9862c', '#efae5c', '#b48a58', '#7e3f25', '#ad6240', '#8a7a66'];     // the bright ones of the woods, slate and orange and chestnut (as many as the last)
+const SEAL_INKS = ['#121213', '#232221', '#383633', '#524f4a', '#716d65', '#938e84', '#b7b2a6', '#d8d4c8', '#f3f0e6', '#4a3b2b', '#6e5a42', '#957b5a', '#b99d74', '#dac39b'];     // a seal's grays are warm, and some are tawny: the deer's inks turned them blue in the shade, the birds' turned the tawny ones gray (as many again)
 /** '#rrggbb' → [r, g, b], sRGB 0..1 as written (THREE.Color would turn it linear). */
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
 // Inks and haze for four lights. Haze: [colour, how much] at the mid, far and horizon distances.
@@ -94,7 +95,7 @@ export class PaintPass extends Pass {
         uGain: { value: new THREE.Vector2(1, 1) },
         tFire: { value: null }, uFireOn: { value: 0 }, uDark: { value: 0 }, uFireInk: { value: FIRE_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) },
         uEmberInk: { value: EMBER_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uFireCount: fireUniforms.uFireCount, uFireAt: fireUniforms.uFireAt, uZoom: { value: 1 }, uLens: { value: new THREE.Vector2(1, 1) },
-        uCoatInk: { value: COAT_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uPlumeInk: { value: PLUME_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uSongInk: { value: SONG_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uCoat: { value: 0 }, tMotion: { value: null },
+        uCoatInk: { value: COAT_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uPlumeInk: { value: PLUME_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uSongInk: { value: SONG_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uSealInk: { value: SEAL_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uCoat: { value: 0 }, tMotion: { value: null },
         uTorchInk: { value: TORCH_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uTorch: { value: 0 }, uCaveInk: { value: CAVE_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uCamWorld: { value: new THREE.Matrix4() }, ...caveUniforms, uLampCount: fireUniforms.uLampCount, uLampAt: fireUniforms.uLampAt, uLampDir: fireUniforms.uLampDir,
       },
       vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
@@ -108,7 +109,7 @@ export class PaintPass extends Pass {
         uniform sampler2D tFire; uniform float uFireOn, uDark; uniform vec3 uFireInk[5];
         uniform vec3 uEmberInk[8]; uniform int uFireCount; uniform vec4 uFireAt[${LIT}]; uniform vec2 uLens; uniform float uZoom;   // zoom: how much binoculars magnify (lens.js); lens: half the view's width and height, 1 m off
         uniform vec3 uTorchInk[${TORCH_INKS.length}]; uniform float uTorch; uniform int uLampCount; uniform vec4 uLampAt[${LAMPS}], uLampDir[${LAMPS}];
-        uniform vec3 uCoatInk[${COAT_INKS.length}], uPlumeInk[${PLUME_INKS.length}], uSongInk[${PLUME_INKS.length}]; uniform float uCoat; uniform sampler2D tMotion;
+        uniform vec3 uCoatInk[${COAT_INKS.length}], uPlumeInk[${PLUME_INKS.length}], uSongInk[${PLUME_INKS.length}], uSealInk[${PLUME_INKS.length}]; uniform float uCoat; uniform sampler2D tMotion;
         varying vec2 vUv;
 
         float viewZ(vec2 uv) { float d = texture2D(tDepth, uv).x; return d >= 1.0 ? 1e6 : exp2(d * uLogFar) - 1.0; }
@@ -259,13 +260,13 @@ export class PaintPass extends Pass {
               for (int k = 0; k < ${CAVE_INKS.length}; k++) { float w = exp((cd - cn[k]) / 0.005); cb += uCaveInk[k] * w; cw += w; }
               best = mix(best, cb / cw, caved);
             }
-            float coat = 0.0, plume = 0.0, song = 0.0;
-            if (uCoat > 0.0) { vec4 mark = texture2D(tMotion, vUv); plume = step(1.5, mark.a - mark.b); song = step(2.5, mark.a - mark.b); coat = clamp(mark.a - mark.b, 0.0, 1.0) * uCoat * (1.0 - max(ember, torch)) * (1.0 - caved); }
+            float coat = 0.0, plume = 0.0, song = 0.0, seal = 0.0;
+            if (uCoat > 0.0) { vec4 mark = texture2D(tMotion, vUv); plume = step(1.5, mark.a - mark.b); song = step(2.5, mark.a - mark.b); seal = step(3.5, mark.a - mark.b); coat = clamp(mark.a - mark.b, 0.0, 1.0) * uCoat * (1.0 - max(ember, torch)) * (1.0 - caved); }
             if (coat > 0.0 && plume > 0.5) {
               lab.x -= 0.10 * coat * smoothstep(0.60, 0.34, lab.x) * smoothstep(0.06, 0.22, lab.x);      // black is black: the sky's sheen on it isn't gray
               vec3 pb = vec3(0.0); float pw = 0.0, pd = 1e9, pn[${PLUME_INKS.length}];
-              for (int k = 0; k < ${PLUME_INKS.length}; k++) { vec3 d = mix(uPlumeInk[k], uSongInk[k], song) - lab; pn[k] = d.x * d.x * 0.8 + dot(d.yz, d.yz) * 1.4; pd = min(pd, pn[k]); }
-              for (int k = 0; k < ${PLUME_INKS.length}; k++) { float w = exp((pd - pn[k]) / 0.003); pb += mix(uPlumeInk[k], uSongInk[k], song) * w; pw += w; }
+              for (int k = 0; k < ${PLUME_INKS.length}; k++) { vec3 d = mix(mix(uPlumeInk[k], uSongInk[k], song), uSealInk[k], seal) - lab; pn[k] = d.x * d.x * 0.8 + dot(d.yz, d.yz) * 1.4; pd = min(pd, pn[k]); }
+              for (int k = 0; k < ${PLUME_INKS.length}; k++) { float w = exp((pd - pn[k]) / 0.003); pb += mix(mix(uPlumeInk[k], uSongInk[k], song), uSealInk[k], seal) * w; pw += w; }
               best = mix(best, pb / pw, coat);
             } else if (coat > 0.0) {
               vec3 hb = vec3(0.0); float hw = 0.0, hd = 1e9, hn[${COAT_INKS.length}];

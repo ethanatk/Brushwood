@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { ACT, SIZE } from '../game/deer.js';
+import { SHINES, shining } from './eyeShine.js';
 import { lens } from './lens.js';
 import { carried } from './motion.js';
 
@@ -20,7 +21,6 @@ const TURNS = 1.75;                     // rad: how far round one can look
 const LOOKS = 45;                       // m: lying down, it looks at anyone within this
 const NECK = [['neck1', 0.18], ['neck2', 0.20], ['neck3', 0.26], ['head', 0.36]];      // how a look round is shared out along it
 const STAYS = ['stand', 'graze', 'stamp', 'rest'], GOES = ['walk', 'trot', 'bound', 'gallop'];
-const SHINES = 110;                     // m: their eyes in a beam are seen from this far (eyeShine.js)
 const UP = new THREE.Vector3(0, 1, 0);
 const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
 const turnTo = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -34,7 +34,7 @@ export class DeerView {
     this.sparks = [];                   // eyes shining this frame: [{ x, y, z, bright }]
     this.rigs = new Map();              // id → the figure drawn for it
     this.spare = { doe: [], buck: [] };
-    this.q = new THREE.Quaternion(); this.p = new THREE.Quaternion(); this.v = new THREE.Vector3(); this.w = new THREE.Vector3(); this.w2 = new THREE.Vector3();
+    this.q = new THREE.Quaternion(); this.p = new THREE.Quaternion(); this.v = new THREE.Vector3(); this.w = new THREE.Vector3();
   }
 
   async load() {
@@ -220,22 +220,10 @@ export class DeerView {
     }
   }
 
-  /** Eyes that throw a beam back the way it came: seen from beside whatever is shining. */
+  /** Eyes that throw a beam back the way it came (eyeShine.js). */
   shine(r, eye, lamps) {
     if (r.act === ACT.graze && r.going < 0.5) return;                // head down
-    const head = r.bones.head;
-    for (const [at, out] of r.eyes) {
-      const h = head.localToWorld(this.v.copy(at)), look = this.w2.copy(out).transformDirection(head.matrixWorld);
-      const ex = eye.x - h.x, ey = eye.y - h.y, ez = eye.z - h.z, el = Math.hypot(ex, ey, ez), facing = (look.x * ex + look.y * ey + look.z * ez) / el;
-      if (facing < 0.1) continue;
-      let much = 0;
-      for (const l of lamps) {
-        const lx = l.at.x - h.x, ly = l.at.y - h.y, lz = l.at.z - h.z, ll = Math.hypot(lx, ly, lz), on = -(lx * l.dir.x + ly * l.dir.y + lz * l.dir.z) / ll, back = (lx * ex + ly * ey + lz * ez) / (ll * el);
-        if (on > 0.9 && back > 0.97) much += (l.power * clamp((on - 0.9) / 0.07, 0, 1) * clamp((back - 0.97) / 0.025, 0, 1)) / (6 + 0.05 * ll * ll);
-      }
-      const bright = (1 - Math.exp(-0.9 * much)) * clamp((facing - 0.1) / 0.25, 0, 1) * clamp((SHINES - el) / 30, 0, 1);
-      if (bright > 0.02) this.sparks.push({ x: h.x, y: h.y, z: h.z, bright });
-    }
+    shining(r.bones.head, r.eyes, eye, lamps, this.sparks);
   }
 
   /** For the shadows a fire throws. */

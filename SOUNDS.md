@@ -209,6 +209,7 @@ priorities count only within this group. Wildlife should go quiet in heavy rain 
 | [x] | AMB-14 | Echo of everything you do off the rock | In a cave | Effect | Around | 2 |
 | [x] | AMB-15 | Deer: the alarm snort | As a band bolts | Hit ×4 | Place | 1 |
 | [x] | AMB-16 | Deer: hooves and the stamp (the footstep recordings) | Running, or uneasy | Hit | Place | 2 |
+| [x] | AMB-17 | Harbor seals: a blown breath as one comes up, grunts on the beach, the slap of humping along (thud and footstep recordings), and splashes (swimming recordings) | Along the shore | Hit | Place | 1 |
 
 ## Silent on purpose
 
@@ -230,7 +231,7 @@ priorities count only within this group. Wildlife should go quiet in heavy rain 
   - Every recording needs a license that allows use in the game. Note its source, author and license
     in the project when it's added.
 - **Wildlife (19DEC2026):** no wildlife sounds until the animals are built and in the game. The deer, the bald eagle, the raven, the
-  gulls and the songbirds are (25DEC2026). The snort and the birds' calls are made in code, not judged by ear; recordings would be better. No crickets or insects: it's March (AMB-02 and AMB-11 dropped).
+  gulls, the songbirds and the harbor seal are (25DEC2026). The snort, the seal's breath and grunt, and the birds' calls are made in code, not judged by ear; recordings would be better. No crickets or insects: it's March (AMB-02 and AMB-11 dropped).
 
 ## Notes for whoever builds it
 

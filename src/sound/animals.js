@@ -3,27 +3,31 @@
 // chattering call, the beat of their wings close by, and the water as they take a fish. The ravens croak and knock, and croak as they fly; the gulls
 // have their long call, single cries on the wing, more of them the more they're after something, and a low cackle when they're uneasy.
 // The songbirds sing as they're seen to, and further off than they're drawn: the thrush its one long note, the wren without a breath; the chickadees talk all day long.
+// The seals blow as they come up, grunt at one another on the beach, slap along over the stones, and go in with a splash.
 import { ACT } from '../game/deer.js';
+import { ACT as SEAL } from '../game/seals.js';
 import { ACT as DOES, TOUCH } from '../game/eagles.js';
 import { underfoot } from './underfoot.js';
 import { also, GROUND } from './doings.js';
 
 const any = (a, b) => a + (b - a) * Math.random(), clamp = (x, a = 0, b = 1) => Math.min(Math.max(x, a), b);
-const FAR = { snort: 170, stamp: 45, step: 16, run: 75, chatter: 480, wings: 45, strike: 150, croak: 420, tok: 130, gull: 330, kek: 90, settle: 40, thrush: 215, wren: 125, dee: 75, tsip: 42, scold: 45, flutter: 11 };               // m
+const FAR = { puff: 48, grunt: 85, slap: 34, dip: 60, snort: 170, stamp: 45, step: 16, run: 75, chatter: 480, wings: 45, strike: 150, croak: 420, tok: 130, gull: 330, kek: 90, settle: 40, thrush: 215, wren: 125, dee: 75, tsip: 42, scold: 45, flutter: 11 };               // m
 const STAMP = 1.65;                     // s into the clip that the foot comes down (blender/deer_moves.py)
 /** When hooves land in each gait, as shares of a stride: those that come down as good as together are one sound. */
 const LANDS = { walk: [0, 0.25, 0.5, 0.75], trot: [0, 0.5], bound: [0.02], gallop: [0, 0.14, 0.42, 0.55] };
 
 export class AnimalSounds {
   /** deer: Deer; view: DeerView; the rest: the birds' views. */
-  constructor({ doings, scape, island, ground, weather, deer, view, eagleView, ravenView, gullView, singers }) {
-    Object.assign(this, { doings, scape, island, ground, weather, view, eagleView, ravenView, gullView, singers });
+  constructor({ doings, scape, island, ground, weather, deer, view, sealView, eagleView, ravenView, gullView, singers }) {
+    Object.assign(this, { doings, scape, island, ground, weather, view, sealView, eagleView, ravenView, gullView, singers });
     also(gullView, 'onSplash', (x, y, z) => this.doings.at('gull', 'slosh', x, y, z, { size: 2, far: FAR.settle, gain: 0.45, rate: 1.7 }));
+    also(sealView, 'onSplash', (x, y, z, hard) => { if (hard > 0.4) this.doings.at('seal', 'plunge', x, y, z, { size: 3, far: FAR.dip * 1.6, gain: 0.9 * hard, rate: 1.35 }); this.doings.at('seal', 'slosh', x, y, z, { size: 3, far: FAR.dip, gain: 0.4 + 0.5 * hard, rate: 1.15, wait: hard > 0.4 ? 0.15 : 0 }); });
+    also(sealView, 'onBreath', (x, y, z, size) => this.doings.at('seal', 'puff', x, y, z, { size: 3.5, far: FAR.puff, gain: 0.35 + 0.65 * Math.min(size, 1), rate: size < 0.8 ? 1.2 : 1, vary: 0.05 }));
     also(deer, 'onSnort', (e) => this.snort(e));
     also(eagleView, 'onSplash', (x, y, z) => { const D = this.doings, how = { size: 4, far: FAR.strike }; D.at('eagle', 'plunge', x, y, z, { ...how, gain: 1.1, rate: 1.75 }); D.at('eagle', 'slosh', x, y, z, { ...how, gain: 0.9, rate: 1.3, wait: 0.12 }); });
     this.forget();
   }
-  forget() { this.was = new Map(); this.birds = new Map(); this.others = new Map(); this.small = new Map(); this.cried = {}; }
+  forget() { this.was = new Map(); this.birds = new Map(); this.others = new Map(); this.small = new Map(); this.seals = new Map(); this.cried = {}; }
 
   /** One blows, and now and then again as it goes. */
   snort({ x, z }) {
@@ -37,6 +41,7 @@ export class AnimalSounds {
   update() {
     if (this.scape.x === undefined) return;
     if (this.eagleView.ready) this.eagles();
+    if (this.sealView.ready) this.ashore();
     const others = new Map();
     if (this.ravenView.ready) this.flyers('raven', this.ravenView, others);
     if (this.gullView.ready) this.flyers('gull', this.gullView, others);
@@ -59,6 +64,23 @@ export class AnimalSounds {
       for (const at of LANDS[n.gait]) if ((at - was.phase + 1) % 1 <= (n.phase - was.phase + 1) % 1 && at !== was.phase) this.hoof(p, hard, far);
     }
     this.was = now;
+  }
+
+  /** The seals on the beach. */
+  ashore() {
+    const D = this.doings, S = this.scape, now = new Map(), time = performance.now() / 1000, C = (this.cried.seal ??= { at: 0 });
+    for (const [id, r] of this.sealView.rigs) {
+      const p = r.root.position, d = Math.hypot(p.x - S.x, p.z - S.z), h = r.clips.hump, n = { act: r.act, t: time, at: h.t / h.long }, was = this.seals.get(id);
+      now.set(id, n);
+      if (!was || d > FAR.grunt || n.act > SEAL.hump) continue;
+      const roused = was.act !== n.act && (n.act === SEAL.watch || n.act === SEAL.hump), often = roused ? 0.22 : 0.012 * (time - was.t);        // now and then; or as something disturbs it
+      if (time - C.at > 1.6 && Math.random() < often) { C.at = time; D.at('seal', 'grunt', p.x, p.y + 0.3, p.z, { size: 4, far: FAR.grunt, vary: 0.05, rate: r.size < 0.8 ? 1.4 : 1 / r.size, wait: d / 343 }); }
+      if (n.act !== SEAL.hump || r.speed < 0.25 || d > FAR.slap || !(was.at < 0.55 && n.at >= 0.55)) continue;
+      const on = GROUND[underfoot(this.island, p.x, p.z, this.weather.now, this.ground).on], hard = clamp(r.speed / 1.4, 0.3, 1);
+      D.at('seal', 'thud', p.x, p.y, p.z, { size: 2.5, far: FAR.slap, gain: 0.55 * hard, rate: 1.15, cut: 1400 });
+      D.at('seal', on[0], p.x, p.y, p.z, { size: 2.5, far: FAR.slap, gain: 0.5 * on[1] * hard, rate: on[2] * 0.8, cut: on[3] });
+    }
+    this.seals = now;
   }
 
   eagles() {
