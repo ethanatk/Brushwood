@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { ACT, SIZE } from '../game/deer.js';
+import { bentOf, remix } from './bent.js';
 import { SHINES, shining } from './eyeShine.js';
 import { lens } from './lens.js';
 import { carried } from './motion.js';
@@ -74,6 +75,7 @@ export class DeerView {
       a.play(); a.setEffectiveWeight(0);
       return [c.name, { a, long: c.duration, speed: this.info.clips[c.name].speed, w: 0 }];
     }));
+    r.bent = bentOf(NECK.map(([n]) => r.bones[n]));
     this.scene.add(root);
     return r;
   }
@@ -148,7 +150,7 @@ export class DeerView {
     this.move(r, dt, fresh);
     if (seen || fresh) {
       for (const n in r.clips) { const k = r.clips[n]; k.a.setEffectiveWeight(k.w); if (k.w > 0) k.a.time = k.t; }
-      r.mixer.update(0);
+      remix(r.mixer, r.bent);
       this.stand(r, d, dt, fresh);
       this.gaze(r, d, dt, who);
       r.root.updateMatrixWorld();

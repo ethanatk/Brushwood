@@ -170,6 +170,10 @@ Every feather within about 20 m, a light model out to 620 m (raven) and 560 m (g
 In the Painted look black, gray, white, yellow and pink have inks of their own (`PLUME_INKS` in `src/render/paint.js`, marked with `carried(..., { coat: 'plume' })`): the day's
 inks turned the raven purplish brown and the gull's back sky blue. The young gull takes the animals' browns.
 
+**Looking round at people.** The turn of the head is added on top of the movement the clip gives it, and three.js doesn't set a bone again while a clip holds it still. Until 26DEC2026 that turn
+was therefore added anew at every frame, and heads spun like corkscrews for as long as an animal watched someone: all the birds, the squirrel, the seal and the deer. `src/render/bent.js` now puts the neck
+back first; anything else that turns bones by hand should use it. Check: `node tools/checkHeads.mjs`, after any change to an animal's clips or to how it's drawn (its first run fetches three.js).
+
 **Shared code for birds to come.** `src/game/flight.js` plans flights (the eagle uses it too), and `src/game/walkers.js` is for birds that also stand about on the ground or the water.
 
 **With friends.** The host moves them; about 0.4 KB/s for each raven and 0.2 for each gull.
@@ -358,6 +362,6 @@ Afloat, `murk` in `motion.js` hides what is under water sooner, or a pale band s
 - Sit still by the water and they come nearer: to about 10 m in ten minutes.
 - Voices (AMB-07, AMB-19) are made in code and timed to the bill: wail, laugh and a soft hoot; harlequins squeak; the goldeneye drake buzzes as he throws his head back, and their wings whistle. None has been judged by ear.
 - Testing tools (`;`): find each kind, and have the nearest one call.
-- Check: `node tools/checkWaterbirds.mjs`. Looked over in the game 26DEC2026: afloat, wailing at dusk, the takeoff run, flying, on a boulder. Not yet tried with a second player really joined.
+- Check: `node tools/checkWaterbirds.mjs`, and `node tools/checkHeads.mjs` for how their heads turn. Looked over in the game 26DEC2026: afloat, wailing at dusk, the takeoff run, flying, on a boulder. Not yet tried with a second player really joined.
 
 **Not built:** loons nesting or with chicks (it's March); harlequins on rapids, where they go to breed later in spring; ducks on sea stacks.

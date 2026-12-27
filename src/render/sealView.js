@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { ACT, ACTS, COATS, DIVE, SIZE, diving } from '../game/seals.js';
+import { bentOf, remix } from './bent.js';
 import { SHINES, shining } from './eyeShine.js';
 import { lens } from './lens.js';
 import { carried } from './motion.js';
@@ -90,6 +91,7 @@ export class SealView {
       a.play(); a.setEffectiveWeight(0);
       return [c.name, { a, long: c.duration, speed: this.info.clips[c.name].speed, t: 0, w: 0 }];
     }));
+    r.bent = bentOf(NECK.map(([n]) => r.bones[n]));
     this.scene.add(root);
     return r;
   }
@@ -171,7 +173,7 @@ export class SealView {
     this.shade(r, dt);
     if (seen || fresh) {
       for (const n in r.clips) { const k = r.clips[n]; k.a.setEffectiveWeight(k.w); if (k.w > 0) k.a.time = k.t; }
-      r.mixer.update(0);
+      remix(r.mixer, r.bent);
       this.gaze(r, d, dt, who);
     }
     r.root.updateMatrixWorld();

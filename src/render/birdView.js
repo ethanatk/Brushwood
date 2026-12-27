@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { bentOf, remix } from './bent.js';
 import { lens } from './lens.js';
 import { carried } from './motion.js';
 
@@ -81,6 +82,7 @@ export class BirdView {
       a.play(); a.setEffectiveWeight(0);
       return [c.name, { a, long: c.duration, t: 0, w: 0 }];
     }));
+    r.bent = bentOf((B.NECK ?? NECK).map(([n]) => r.bones[n]));
     this.scene.add(root);
     this.furnish(r);
     r.all = [...r.meshes, ...r.extra];
@@ -143,7 +145,7 @@ export class BirdView {
     this.place(r, d, dt, fresh);
     if (fresh || (seen && (far < 70 || (this.frame + r.odd) % (far < 180 ? 2 : 4) === 0))) {                   // (far off, nobody sees that the wings move at half the rate)
       for (const n in r.clips) { const k = r.clips[n]; k.a.setEffectiveWeight(k.w); if (k.w > 0) k.a.time = k.t; }
-      r.mixer.update(0);
+      remix(r.mixer, r.bent);
       if (far < 160) this.gaze(r, d, dt, who);
     }
     r.root.updateMatrixWorld();

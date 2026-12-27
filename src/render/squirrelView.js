@@ -6,6 +6,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { ACT, SQUIRREL } from '../game/squirrels.js';
 import { TREE_CELL } from '../world/trees.js';
+import { bentOf } from './bent.js';
 import { BirdView } from './birdView.js';
 import { carried } from './motion.js';
 import { swayOf } from './songbirdView.js';
@@ -16,6 +17,7 @@ const KIND = {
   ROUGH: { hide: 0.9, coat: 0.9, horn: 0.4, eyes: 0.05, whiskers: 0.5, cone: 0.9 },
   EASE: { stand: 12, sit: 8, eat: 8, groom: 8, forage: 9, scold: 12, scoldDown: 12, cling: 12, leap: 30, bound: 22, hop: 18, climb: 22 },
 };
+const NECK = [['neck', 0.4], ['head', 0.6]];      // how a look round is shared out along it
 const UP = new THREE.Vector3(0, 1, 0), RIGHT = new THREE.Vector3(1, 0, 0);
 const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
 
@@ -56,6 +58,7 @@ export class SquirrelView extends BirdView {
     root.visible = false;
     r.mixer = new THREE.AnimationMixer(root);
     r.clips = Object.fromEntries(this.anims.map((c) => { const a = r.mixer.clipAction(c); a.play(); a.setEffectiveWeight(0); return [c.name, { a, long: c.duration, t: 0, w: 0 }]; }));
+    r.bent = bentOf(NECK.map(([n]) => r.bones[n]));
     this.scene.add(root);
     return r;
   }
@@ -136,7 +139,7 @@ export class SquirrelView extends BirdView {
     r.look += (yaw - r.look) * k; r.tip += (tip - r.tip) * k;
     if (Math.abs(r.look) + Math.abs(r.tip) < 0.01) return;
     r.root.updateMatrixWorld();
-    for (const [name, share] of [['neck', 0.4], ['head', 0.6]]) {
+    for (const [name, share] of NECK) {
       const b = r.bones[name], up = b.parent.getWorldQuaternion(this.p), root = r.root.quaternion;
       this.q.copy(root).multiply(this.b.setFromAxisAngle(UP, r.look * share)).multiply(this.c.setFromAxisAngle(RIGHT, r.tip * share)).multiply(this.a.copy(root).invert());
       b.quaternion.premultiply(up).premultiply(this.q).premultiply(up.invert());

@@ -1,0 +1,96 @@
+// Checks that no animal's head twists round by itself, without the game: the very figures and the very code that draw them, with the real three.js.
+// Someone stands beside each of them while it goes through everything it does, and at every frame it's asked:
+//   again: is it drawn just the same if drawn once more with no time gone by? (three.js's mixer only sets a bone when the clips have it elsewhere than the
+//          frame before: whatever is added on top of a movement that's held has to be taken off again first, or it's added anew at every frame)
+//   quick: does its head never turn faster than its own movements and a look round have it turn?
+//   node tools/checkHeads.mjs             (add an animal's name to run only that one; and "tell" for each thing it does)
+// The first time it fetches three.js, the version index.html asks for, and keeps it in the system's folder for temporary files.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { registerHooks } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const root = new URL('../', import.meta.url), map = JSON.parse(fs.readFileSync(new URL('index.html', root), 'utf8').match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports;
+const kept = path.join(os.tmpdir(), `three-${map.three.match(/three@([\d.]+)/)[1]}`), here = (spec) => path.join(kept, spec === 'three' ? 'three.module.js' : spec);
+const wanted = new Set(['three']);                                                 // it, and what the drawing code has of its extras, and what those have of each other
+for (const f of fs.readdirSync(new URL('src/render/', root))) if (f.endsWith('.js')) for (const m of fs.readFileSync(new URL(`src/render/${f}`, root), 'utf8').matchAll(/from '(three\/addons\/[^']+)'/g)) wanted.add(m[1]);
+for (const spec of wanted) {
+  if (!fs.existsSync(here(spec))) {
+    const r = await fetch(spec === 'three' ? map.three : spec.replace('three/addons/', map['three/addons/']));
+    assert(r.ok, `three.js couldn't be fetched: ${spec}, ${r.status}`);
+    fs.mkdirSync(path.dirname(here(spec)), { recursive: true }); fs.writeFileSync(here(spec), await r.text());
+  }
+  if (spec !== 'three') for (const m of fs.readFileSync(here(spec), 'utf8').matchAll(/from '(\.[^']+)'/g)) wanted.add(path.posix.join(path.posix.dirname(spec), m[1]));
+}
+fs.writeFileSync(path.join(kept, 'package.json'), '{ "type": "module" }');
+registerHooks({ resolve: (spec, ctx, next) => (spec === 'three' || spec.startsWith('three/') ? { url: pathToFileURL(here(spec)).href, shortCircuit: true } : next(spec, ctx)) });
+
+const THREE = await import('three');
+const file = (url) => fs.readFileSync(new URL(url, root));
+THREE.FileLoader.prototype.load = function (url, done) { const b = file(url); done(this.responseType === 'arraybuffer' ? b.buffer.slice(b.byteOffset, b.byteOffset + b.length) : b.toString()); };
+THREE.TextureLoader.prototype.load = (url, done) => { const t = new THREE.Texture(); done(t); return t; };
+globalThis.fetch = async (url) => new Response(file(url));
+
+const { createIsland } = await import('../src/world/island.js');
+const V = Object.fromEntries(await Promise.all(['deer', 'seal', 'eagle', 'raven', 'gull', 'songbird', 'squirrel', 'owl', 'waterbird'].map(async (n) => [n, (await import(`../src/render/${n}View.js`))[`${n[0].toUpperCase()}${n.slice(1)}View`]])));
+const { ACT: DEER } = await import('../src/game/deer.js'), { ACT: SEAL } = await import('../src/game/seals.js');
+
+let seed = 7, people = [];
+Math.random = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
+const isl = createIsland(1701), scene = new THREE.Scene(), ground = () => 0, shadowed = () => {}, camera = new THREE.PerspectiveCamera();
+const sight = { people: () => people, water: () => 0, splash() {}, compile: async () => {}, lamps: () => [] }, own = [scene, ground, shadowed, sight];
+// each: how to make it, at what it looks round, and what it goes back to between one thing and the next
+const ALL = {
+  loon: [() => new V.waterbird('loon', isl, ...own), 'float'], harlequin: [() => new V.waterbird('harlequin', isl, ...own), 'float'], goldeneye: [() => new V.waterbird('goldeneye', isl, ...own), 'float'],
+  eagle: [() => new V.eagle(...own), 'perch'], raven: [() => new V.raven(...own), 'perch'], gull: [() => new V.gull(...own), 'perch'], owl: [() => new V.owl(isl, ...own), 'perch'],
+  thrush: [() => new V.songbird('thrush', isl, ...own), 'perch'], wren: [() => new V.songbird('wren', isl, ...own), 'perch'], chickadee: [() => new V.songbird('chickadee', isl, ...own), 'perch'],
+  squirrel: [() => new V.squirrel({ boughs: () => [] }, ...own), 'stand'], seal: [() => new V.seal(...own), 'watch', SEAL, 'pup'], deer: [() => new V.deer(...own), 'watch', DEER, 'doe'],
+};
+const QUICK = 2600;                     // °/s: more than the quickest look round (some 1300, on top of what the head is doing), far less than one that spins (8000 and up)
+const HEAD = ['chest', 'neck', 'neck1', 'neck2', 'neck3', 'head'], D = 1 / 60, DEG = 180 / Math.PI;
+const only = process.argv.slice(2).filter((a) => a !== 'tell'), tell = process.argv.includes('tell'), wrong = [];
+
+for (const [name, [make, home, acts, kind]] of Object.entries(ALL)) {
+  if (only.length && !only.includes(name)) continue;
+  const view = make(), ACT = acts ?? view.B.K.ACT;
+  await view.load();
+  camera.position.set(0, 1.6, 6); camera.updateMatrixWorld();
+  for (let k = 0; k < 500 && !view.ready; k++) view.update(camera, D, []);
+  assert(view.ready, name);
+  const { SIZE, COATS } = acts === SEAL ? await import('../src/game/seals.js') : {};
+
+  /** Through everything it does, twelve seconds each, looking round for sixteen before it. → by what it was at: how fast its head went at most, °/s; how far off it was drawn when drawn again, ° */
+  const live = (from) => {
+    people = from === null ? [] : [{ x: 5 * Math.sin(from), y: 1.6, z: 5 * Math.cos(from) }];
+    const d = { id: `${name}${from}`, kind: kind && SIZE ? Object.keys(SIZE)[0] : kind ?? view.B.K.KINDS[0], coat: COATS?.[0], size: 1, x: 0, y: 0.2, z: 0, yaw: 0, pitch: 0, bank: 0, act: 0, since: 0, fish: 0 }, out = {};
+    const was = new THREE.Quaternion(), stood = {}, now = new THREE.Quaternion(), whole = new THREE.Quaternion();
+    let r = null, first = true;
+    const at = () => { r.root.getWorldQuaternion(whole).invert(); return r.bones.head.getWorldQuaternion(now).premultiply(whole); };
+    for (const a of Object.keys(ACT)) for (const [n, long] of [[home, 16], [a, 12]]) {
+      if (d.act !== ACT[n]) { d.act = ACT[n]; d.since = 0; }
+      for (let t = 0; t < long; t += D) {
+        d.since += D;
+        view.update(camera, D, [d]); r = view.rigs.get(d.id);
+        const o = (out[n] ??= { quick: 0, again: 0 });
+        if (!first) o.quick = Math.max(o.quick, (was.angleTo(at()) * DEG) / D);
+        first = false; was.copy(at());
+        for (const b of HEAD) if (r.bones[b]) (stood[b] ??= new THREE.Quaternion()).copy(r.bones[b].quaternion);
+        view.update(camera, 0, [d]);
+        for (const b of HEAD) if (r.bones[b]) o.again = Math.max(o.again, stood[b].angleTo(r.bones[b].quaternion) * DEG);
+      }
+    }
+    view.update(camera, D, []);
+    return out;
+  };
+  const alone = live(null), beside = {}, twice = {};
+  for (const from of [1.2, -2.3]) for (const [n, o] of Object.entries(live(from))) { beside[n] = Math.max(beside[n] ?? 0, o.quick); twice[n] = Math.max(twice[n] ?? 0, o.again, alone[n].again); }
+  const worst = (o) => Object.entries(o).reduce((a, b) => (b[1] > a[1] ? b : a));
+  const [q, quick] = worst(beside), [s, again] = worst(twice);
+  console.log(`${name.padEnd(9)} head at most ${quick.toFixed(0)}°/s (${q}; alone ${alone[q].quick.toFixed(0)}); drawn again, off by ${again.toFixed(2)}° (${s})`);
+  if (tell) for (const n in beside) console.log(`    ${n.padEnd(9)} alone ${alone[n].quick.toFixed(0).padStart(5)}°/s   beside ${beside[n].toFixed(0).padStart(5)}°/s   again ${twice[n].toFixed(2).padStart(7)}°`);
+  if (again > 0.5) wrong.push(`${name}: its head goes on turning by itself (${s}: ${again.toFixed(1)}° at every frame)`);
+  if (quick > QUICK) wrong.push(`${name}: its head turns too fast (${q}: ${quick.toFixed(0)}°/s)`);
+}
+assert.deepEqual(wrong, []);
