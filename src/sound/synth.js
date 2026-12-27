@@ -816,6 +816,31 @@ function whistler(r) {
   return [fade(o, 0.02)];
 }
 
+// A great blue heron's croaks: when each begins, s into its call (the clip in blender/heron.py; tools/checkHerons.mjs compares them); and when the sound of each movement begins
+export const FRAANK = [0.576, 1.2], HERON_FROM = { call: 0.5, takeoff: 0.6 };
+/** One of them: deep in a long throat, a rasp more than a note, wide open in the middle and choked off at the end. "Fraaank." */
+function fraanked(o, at, r, voice, T, g) {
+  const f0 = 148 * voice, mouth = between(r, 0.94, 1.06), n = len(T), a0 = len(at), rasp = filt(filt(white(n, r), 'bp', 1150 * mouth, 1.1), 'lp', 4200), hz = between(r, 46, 56);
+  voiced(o, at, T, r, {
+    hz: (t) => f0 * (0.80 + 0.32 * Math.sin(Math.PI * Math.min((t / T) * 1.05, 1)) ** 0.7 - 0.16 * smooth(0.7, 1, t / T)), buzz: 0.88, buzzAt: hz, breath: 0.7,
+    tone: (f) => 0.55 * hump(f, 520 * mouth, 260) + 0.95 * hump(f, 1080 * mouth, 380) + 0.5 * hump(f, 1900 * mouth, 460) + 0.2 * hump(f, 3000, 700),
+    loud: (u) => g * smooth(0, 0.07, u) * (1 - 0.35 * smooth(0.3, 0.75, u)) * (1 - smooth(0.80, 1, u)),
+  });
+  for (let i = 0; i < n && a0 + i < o.length; i++) { const u = i / n, t = i / RATE; o[a0 + i] += 1.5 * g * rasp[i] * smooth(0, 0.07, u) * (1 - smooth(0.72, 1, u)) * (0.25 + 0.75 * (0.5 + 0.5 * Math.sin(TAU * hz * t)) ** 2); }
+}
+/** Two, as it stands with its neck stretched. */
+function fraanks(r) {
+  const o = new Float32Array(len(1.9)), voice = between(r, 0.93, 1.07);
+  FRAANK.forEach((t, k) => fraanked(o, t - HERON_FROM.call, r, voice * (1 - 0.03 * k), between(r, 0.38, 0.46), [1, 0.85][k]));
+  return [fade(filt(o, 'hp', 170), 0.08)];
+}
+/** One, as it goes: harder, and put out about it. */
+function fraank(r) {
+  const o = new Float32Array(len(0.8)), voice = between(r, 0.96, 1.14);
+  fraanked(o, 0.005, r, voice, between(r, 0.36, 0.5), 1);
+  return [fade(filt(o, 'hp', 170), 0.08)];
+}
+
 /** A red squirrel's bark at whoever is under its tree: short, sharp and hoarse, falling as it goes. One to each jerk of its body (the scold in blender/squirrel_moves.py). */
 function chk(r) {
   const o = new Float32Array(len(0.2)), v = between(r, 0.93, 1.08), T = between(r, 0.055, 0.075), n = len(T);
@@ -990,6 +1015,9 @@ export const SOUNDS = {
   peent: H('AMB-19', 'A goldeneye drake calls', 4, peent, 0.6),
   growl: H('AMB-19', 'A sea duck, put up', 4, growl, 0.6),
   whistler: H('AMB-19', 'A goldeneye’s wings', 4, whistler, 0.5),
+
+  fraanks: H('AMB-20', 'A great blue heron croaks', 4, fraanks, 0.75),
+  fraank: H('AMB-20', 'A great blue heron, put up', 5, fraank, 0.75),
 
   chk: H('AMB-18', 'A red squirrel scolds', 6, chk, 0.65),
   rattle: H('AMB-18', 'A red squirrel’s rattle', 4, rattling, 0.6),

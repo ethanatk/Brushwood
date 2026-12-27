@@ -2,6 +2,7 @@
 // Someone stands beside each of them while it goes through everything it does, and at every frame it's asked:
 //   again: is it drawn just the same if drawn once more with no time gone by? (three.js's mixer only sets a bone when the clips have it elsewhere than the
 //          frame before: whatever is added on top of a movement that's held has to be taken off again first, or it's added anew at every frame)
+//   low:   is its trunk as high in each of its movements as it was made, less the height it stands or floats at, and that only once?
 //   quick: does its head never turn faster than its own movements and a look round have it turn?
 //   node tools/checkHeads.mjs             (add an animal's name to run only that one; and "tell" for each thing it does)
 // The first time it fetches three.js, the version index.html asks for, and keeps it in the system's folder for temporary files.
@@ -27,14 +28,14 @@ for (const spec of wanted) {
 fs.writeFileSync(path.join(kept, 'package.json'), '{ "type": "module" }');
 registerHooks({ resolve: (spec, ctx, next) => (spec === 'three' || spec.startsWith('three/') ? { url: pathToFileURL(here(spec)).href, shortCircuit: true } : next(spec, ctx)) });
 
-const THREE = await import('three');
+const THREE = await import('three'), { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
 const file = (url) => fs.readFileSync(new URL(url, root));
 THREE.FileLoader.prototype.load = function (url, done) { const b = file(url); done(this.responseType === 'arraybuffer' ? b.buffer.slice(b.byteOffset, b.byteOffset + b.length) : b.toString()); };
 THREE.TextureLoader.prototype.load = (url, done) => { const t = new THREE.Texture(); done(t); return t; };
 globalThis.fetch = async (url) => new Response(file(url));
 
 const { createIsland } = await import('../src/world/island.js');
-const V = Object.fromEntries(await Promise.all(['deer', 'seal', 'eagle', 'raven', 'gull', 'songbird', 'squirrel', 'owl', 'waterbird'].map(async (n) => [n, (await import(`../src/render/${n}View.js`))[`${n[0].toUpperCase()}${n.slice(1)}View`]])));
+const V = Object.fromEntries(await Promise.all(['deer', 'seal', 'eagle', 'raven', 'gull', 'songbird', 'squirrel', 'owl', 'waterbird', 'heron'].map(async (n) => [n, (await import(`../src/render/${n}View.js`))[`${n[0].toUpperCase()}${n.slice(1)}View`]])));
 const { ACT: DEER } = await import('../src/game/deer.js'), { ACT: SEAL } = await import('../src/game/seals.js');
 
 let seed = 7, people = [];
@@ -45,11 +46,12 @@ const sight = { people: () => people, water: () => 0, splash() {}, compile: asyn
 const ALL = {
   loon: [() => new V.waterbird('loon', isl, ...own), 'float'], harlequin: [() => new V.waterbird('harlequin', isl, ...own), 'float'], goldeneye: [() => new V.waterbird('goldeneye', isl, ...own), 'float'],
   eagle: [() => new V.eagle(...own), 'perch'], raven: [() => new V.raven(...own), 'perch'], gull: [() => new V.gull(...own), 'perch'], owl: [() => new V.owl(isl, ...own), 'perch'],
+  heron: [() => new V.heron(isl, ...own), 'perch'],
   thrush: [() => new V.songbird('thrush', isl, ...own), 'perch'], wren: [() => new V.songbird('wren', isl, ...own), 'perch'], chickadee: [() => new V.songbird('chickadee', isl, ...own), 'perch'],
   squirrel: [() => new V.squirrel({ boughs: () => [] }, ...own), 'stand'], seal: [() => new V.seal(...own), 'watch', SEAL, 'pup'], deer: [() => new V.deer(...own), 'watch', DEER, 'doe'],
 };
 const QUICK = 2600;                     // °/s: more than the quickest look round (some 1300, on top of what the head is doing), far less than one that spins (8000 and up)
-const HEAD = ['chest', 'neck', 'neck1', 'neck2', 'neck3', 'head'], D = 1 / 60, DEG = 180 / Math.PI;
+const HEAD = ['chest', 'neck', 'neck1', 'neck2', 'neck3', 'neck4', 'neck5', 'neck6', 'neck7', 'neck8', 'head'], D = 1 / 60, DEG = 180 / Math.PI;
 const only = process.argv.slice(2).filter((a) => a !== 'tell'), tell = process.argv.includes('tell'), wrong = [];
 
 for (const [name, [make, home, acts, kind]] of Object.entries(ALL)) {
@@ -59,6 +61,14 @@ for (const [name, [make, home, acts, kind]] of Object.entries(ALL)) {
   camera.position.set(0, 1.6, 6); camera.updateMatrixWorld();
   for (let k = 0; k < 500 && !view.ready; k++) view.update(camera, D, []);
   assert(view.ready, name);
+  if (view.anims && view.B?.K?.STANDS && name !== 'squirrel') {
+    const { K, OVER, CALLED } = view.B, raw = (await new GLTFLoader().loadAsync(`assets/models/${view.B.file}.glb`)).animations, high = (c) => c.tracks.find((t) => t.name === 'pelvis.position').values[2];
+    for (const c of raw) {
+      const n = CALLED?.[c.name] ?? c.name, less = high(c) - high(view.anims.find((o) => o.name === n)), afloat = n === 'float' || n === 'dip' || K.WET?.has(K.ACT[n]);
+      const due = K.PATHS[n] ? K.PATHS[n](0)[1] : afloat ? K.AFLOAT + (OVER?.[n] ?? 0) : K.STANDS.has(K.ACT[n]) ? K.SOLE : 0;
+      if (Math.abs(less - due) > 1e-3) wrong.push(`${name}: ${((due - less) * 100).toFixed(1)} cm off its height in ${n}`);
+    }
+  }
   const { SIZE, COATS } = acts === SEAL ? await import('../src/game/seals.js') : {};
 
   /** Through everything it does, twelve seconds each, looking round for sixteen before it. → by what it was at: how fast its head went at most, °/s; how far off it was drawn when drawn again, ° */

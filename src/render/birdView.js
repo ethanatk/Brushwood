@@ -45,6 +45,7 @@ export class BirdView {
       c.name = this.B.CALLED?.[c.name] ?? c.name;
       const t = c.tracks.find((k) => k.name === 'pelvis.position'), path = PATHS[c.name];         // (in the bones' own axes: y ahead, z up)
       if (!t) throw new Error(`${this.B.file}.glb: ${c.name} doesn't move its trunk`);
+      t.values = t.values.slice();                                                               // (clips that hold it alike share these in the file: each would be moved again for every other one)
       for (let i = 0; i < t.times.length; i++) {
         const [a, u] = path ? path(t.times[i]) : c.name === 'float' || c.name === 'dip' || WET?.has(ACT[c.name]) ? [0, AFLOAT + (this.B.OVER?.[c.name] ?? 0)] : STANDS.has(ACT[c.name]) ? [0, SOLE] : [0, 0];
         t.values[i * 3 + 1] -= a; t.values[i * 3 + 2] -= u;

@@ -37,7 +37,7 @@ nesting puffins and no salmon runs.
 | [x] | Bald eagle | Treetops along the shore, soaring, taking fish | Daily |
 | [x] | Raven | Everywhere; curious about camps | Daily |
 | [x] | Gulls | Beaches, the sea just off them, behind the boat | Constant on the coast |
-| [ ] | Great blue heron | Still water's edge | Some days |
+| [x] | Great blue heron | Still water's edge | Some days |
 | [x] | Loons and sea ducks: common loon, harlequin duck, Barrow's goldeneye | Bays and lakes | Often |
 | | **Woodland birds, heard more than seen** | | |
 | [x] | Songbirds: varied thrush, Pacific wren, chestnut-backed chickadee | Woods by day, most at dawn | Heard daily, small ones flitting |
@@ -365,3 +365,32 @@ Afloat, `murk` in `motion.js` hides what is under water sooner, or a pale band s
 - Check: `node tools/checkWaterbirds.mjs`, and `node tools/checkHeads.mjs` for how their heads turn. Looked over in the game 26DEC2026: afloat, wailing at dusk, the takeoff run, flying, on a boulder. Not yet tried with a second player really joined.
 
 **Not built:** loons nesting or with chicks (it's March); harlequins on rapids, where they go to breed later in spring; ducks on sea stacks.
+
+## The great blue heron (design approved by Ethan 26DEC2026; in the game the same day)
+
+**The bird.** `blender/heron.py` writes `heron.glb` and `heron.json`, on the shared bird code; `design/heron.html` shows it standing in clear shallows. About 1 m tall and 1.85 m across the wings, the dark race of this coast.
+Two kinds, about 34,000 triangles near and 5,000 afar:
+
+- *adult*, as in March: slate blue, a brown-gray neck with a streaked white front, a white face with a black stripe over the eye, rusty thighs, an orange-yellow bill, and its long plumes on nape, breast and back.
+- *young*, a bird of its first winter: grayer and browner, a dark cap, a dark upper bill, no plumes.
+
+**Movements.** Standing, alert with the neck straight up, resting on one leg, wading (slow, toes closing as each foot lifts), walking, taking aim, striking, swallowing with the bill up, preening, croaking, taking off (it croaks), flying, gliding, landing.
+Its neck has eight bones, posed as one slope each (`SHAPES`), so it can stand in an S, fold up in flight and be thrown out straight.
+
+**In the Painted style:** none of its own inks are needed. The adult takes the ducks' (`duck`), which keep it blue with rusty thighs; the young takes the songbirds' (`song`), as the ducks' turned it purple in the shade. Tried on seed 1701 in sun, shade, dusk and flight.
+
+### How it lives (src/game/herons.js, drawn by src/render/heronView.js; not reviewed by Ethan yet)
+
+- On seed 1701: 31 stretches of shore (18 on lakes and rivers), 41 herons, one or two to a stretch and at least 20 m apart. "Some days": each stretch has its herons on about 60% of days (a hash of the place and the island's day), so 12 to 25 of the 31 on any one.
+- Its places are where the water is about 14 cm deep, still or slow, with a strip to wade along; the island's shores are steep, so the strip is often only 2 to 3 m wide.
+- By day: stands, wades a few slow steps (never deeper than 27 cm), leans out for 4 to 12 s, strikes; about every other strike has a fish, held across the bill, turned head first and swallowed. Between meals it preens, rests on one leg, or croaks; after some minutes it flies to another spot, or up a tree.
+- By night and in storms it rests on a treetop.
+- People: its neck goes up at about 34 m from someone walking and it flies at 18; creeping, 20 and 11; running, 60 and 30; from an easy canoe, 16 and 8; from the motorboat, 60 and 39. If you stop in between, it stalks away.
+- Keep still by the water and one may come down to fish near you: about 15 m off within a quarter of an hour, never nearer than some 13.
+- Its croak (AMB-20) is made in code, timed to the bill: two standing, one as it leaves. Not judged by ear.
+- Testing tools (`;`): find the herons, and have the nearest one croak.
+- Check: `node tools/checkHerons.mjs`. Looked over in the game 26DEC2026: wading, aiming, striking, a fish held and turned, preening, resting, put up, flying, on a treetop. Not yet tried with a second player really joined.
+
+**Not built:** colonies and nests; its prey (the fish appears in its bill).
+
+**A fault found with it, in other birds too:** clips that hold the trunk equally high share one list of numbers in the `.glb`, and `birdView.js` took the standing height off that list once for each. The heron sank into the ground as it swallowed; the owl roosted and preened 18 cm too low, and the loon wailed 6 cm too low. Fixed for all, and `tools/checkHeads.mjs` checks it (`low`).
