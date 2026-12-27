@@ -36,15 +36,15 @@ function rock(mouth) {
         varying vec4 vRock; varying vec2 vCave; uniform vec4 uSoot[${LIT}];
         Ground caveRock(vec3 p, vec3 N) {
           vec3 alb = vec3(0.0), nrm = vec3(0.0); float hgt = 0.0, rgh = 0.0;
-          rockLayer(p, N, 0.0, alb, nrm, hgt, rgh, 1.0);
+          rockLayer(p, N, 0.7, alb, nrm, hgt, rgh);
           float slow = texture(tDat, vec3(p.xz / 23.0 + p.y / 31.0, 1.0)).b, fine = texture(tDat, vec3(p.zx / 6.1 + p.y / 7.3, 2.0)).b;
-          alb *= vRock.rgb * vRock.rgb * 6.4 * (0.7 + 0.6 * hgt);
+          alb *= vRock.rgb * vRock.rgb * 6.4 * (1.06 + 0.36 * hgt);
           // dust and small stones on the floor, where it lies level
           float lies = smoothstep(0.82, 0.97, N.y + (hgt - 0.5) * 0.2) * smoothstep(0.3, 0.62, slow + (fine - 0.5) * 0.5);
           if (lies > 0.01) {
             vec3 a2 = vec3(0.0), n2 = vec3(0.0); float h2 = 0.0, r2 = 0.0;
             flatLayer(4, p.xz, 0.0, a2, n2, h2, r2, 1.0);
-            lies *= smoothstep(0.35, 0.6, lies * 0.7 + (h2 - hgt) * 0.5 + 0.2);
+            lies *= smoothstep(0.35, 0.6, lies * 0.7 + (h2 - hgt) * 0.5 + 0.1);
             alb = mix(alb, a2 * vec3(0.66, 0.60, 0.52), lies); nrm = mix(nrm, n2, lies); rgh = mix(rgh, r2, lies);
           }
           // water seeps down it here and there, and shines

@@ -227,6 +227,10 @@ export class PaintPass extends Pass {
             torch = smoothstep(0.1, 1.6, torch * uTorch) * smoothstep(-0.045, -0.015, lab.z);       // only what has taken its warm light: not water, nor the sky's blue
           }
 
+          // how steep what's drawn here is: 0 level, 1 a wall
+          vec3 spot = (uCamWorld * vec4((vUv * 2.0 - 1.0) * uLens * min(zc, 1e5), -min(zc, 1e5), 1.0)).xyz, facing = cross(dFdx(spot), dFdy(spot));
+          float upright = sky ? 0.0 : smoothstep(0.85, 0.7, abs(facing.y) / max(length(facing), 1e-9));
+
           // ---- inks: pulled toward the nearest ink (hue and colourfulness mostly, lightness a little)
           if (uInkMix > 0.0) {
             float es[INKS], bd = 1e9;
@@ -288,6 +292,9 @@ export class PaintPass extends Pass {
               best = mix(best, mix(hb / hw, lab, fog), coat);
             }
             float k = uInkMix * (sky ? 0.35 : 0.6 * (1.0 - 0.75 * hz.w));   // eased off in the haze, or it breaks into stripes
+            // the only dark inks are greens and blues: the brown hollows of a cliff keep their own color, or they'd look mossy
+            float brown = upright * smoothstep(0.002, 0.012, lab.y) * smoothstep(-0.005, -0.025, best.y);
+            k *= 1.0 - 0.9 * brown; lab.yz *= 1.0 - 0.3 * brown;
             k *= 1.0 - 0.75 * turn;
             k = mix(k, max(k, 0.85 * uInkMix * (1.0 - 0.75 * hz.w)), plume * coat);       // (gray is easily tinted by whatever is about: held to its inks more firmly)
             lab.yz = mix(lab.yz, best.yz, k);

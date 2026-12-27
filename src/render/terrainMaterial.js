@@ -1,13 +1,13 @@
 // The ground's material: a physically based material whose colour, normal and roughness are
-// blended per pixel from six baked layers (rock, grass, forest floor, sand, shingle, snow), by
-// slope, height and the surface hints each vertex carries (forest, shingle, dryness).
+// blended per pixel from baked layers (rock, grass, forest floor, sand, shingle, snow, and the broken rock
+// of cliff faces), by slope, height and the surface hints each vertex carries (forest, shingle, dryness).
 import * as THREE from 'three';
 import { atmos } from './atmosphere.js';
 import { SHORE_GLSL, shoreUniforms } from './shore.js';
 import { FACE, NONE, OPEN_ABOVE, SILL } from '../world/caves.js';
 import { caveUniforms } from './caveDark.js';
 
-export const LAYERS = ['rock', 'grass', 'forest', 'sand', 'shingle', 'snow'];
+export const LAYERS = ['rock', 'grass', 'forest', 'sand', 'shingle', 'snow', 'cliff'];
 
 /** Load layer PNGs into one texture array (rows flipped so v runs up, as in Blender). */
 export async function loadLayerArray(names, suffix, srgb) {
@@ -91,12 +91,13 @@ bool caveCut(vec3 p) {
   return false;
 }`;
 
-/** GLSL: the six layers sampled and blended for one spot. Shared by the ground and the boulders. */
+/** GLSL: the layers sampled and blended for one spot. Shared by the ground and the boulders. */
 export const GROUND_GLSL = /* glsl */ `
 uniform highp sampler2DArray tAlb;
 uniform highp sampler2DArray tDat;
 uniform float uSnowLine, uWet, uSnowCover, uTime;
 uniform vec2 uCanopy;
+uniform vec3 uToLight;          // the way to the sun, or the moon at night
 uniform vec4 uScorch[4];        // campfires: x, z, how sooty the ground is, how hot
 ${SHORE_GLSL}
 
@@ -106,60 +107,125 @@ const float LNORM[6]  = float[6](1.2, 0.8, 0.9, 0.7, 1.1, 0.6);
 
 struct Ground { vec3 albedo; vec3 normal; float rough; float height; };
 
+// The layers are read with their gradients worked out beforehand (textureGrad): a plain texture() inside a branch needs
+// its neighbors' coordinates, so graphics drivers read it whether it's wanted or not, and nothing is saved by skipping it.
+
 // one layer, mapped flat on the ground (x, z); far away a larger copy is mixed in so it doesn't repeat
 void flatLayer(int L, vec2 xz, float far, inout vec3 alb, inout vec3 nrm, inout float hgt, inout float rgh, float w) {
-  if (w < 0.002) return;
-  vec2 uv = xz / LSCALE[L];
-  vec2 uv2 = mat2(0.8, -0.6, 0.6, 0.8) * xz / (LSCALE[L] * 6.3) + 0.37;
-  vec3 a = texture(tAlb, vec3(uv, float(L))).rgb, d = texture(tDat, vec3(uv, float(L))).rgb;
-  vec3 a2 = texture(tAlb, vec3(uv2, float(L))).rgb, d2 = texture(tDat, vec3(uv2, float(L))).rgb;
-  float f = 0.3 + 0.6 * far;
-  a = mix(a, a2, f); d = mix(d, d2, f);
-  vec2 tn = (d.xy * 2.0 - 1.0) * LNORM[L];
-  alb += a * w; nrm += vec3(tn.x, 0.0, tn.y) * w; hgt += d.z * w; rgh += LROUGH[L] * (0.85 + 0.3 * d.z) * w;
+  mat2 turned = mat2(0.8, -0.6, 0.6, 0.8);
+  vec2 gx = dFdx(xz) / LSCALE[L], gy = dFdy(xz) / LSCALE[L];
+  if (w >= 0.002) {
+    vec2 uv = xz / LSCALE[L], uv2 = turned * uv / 6.3 + 0.37, gx2 = turned * gx / 6.3, gy2 = turned * gy / 6.3;
+    vec3 a = textureGrad(tAlb, vec3(uv, float(L)), gx, gy).rgb, d = textureGrad(tDat, vec3(uv, float(L)), gx, gy).rgb;
+    vec3 a2 = textureGrad(tAlb, vec3(uv2, float(L)), gx2, gy2).rgb, d2 = textureGrad(tDat, vec3(uv2, float(L)), gx2, gy2).rgb;
+    float f = 0.3 + 0.6 * far;
+    a = mix(a, a2, f); d = mix(d, d2, f);
+    vec2 tn = (d.xy * 2.0 - 1.0) * LNORM[L];
+    alb += a * w; nrm += vec3(tn.x, 0.0, tn.y) * w; hgt += d.z * w; rgh += LROUGH[L] * (0.85 + 0.3 * d.z) * w;
+  }
 }
 
-// rock, mapped from three sides so cliffs aren't smeared
-void rockLayer(vec3 p, vec3 N, float far, inout vec3 alb, inout vec3 nrm, inout float hgt, inout float rgh, float w) {
-  if (w < 0.002) return;
-  vec3 bw = pow(abs(N), vec3(4.0)); bw /= dot(bw, vec3(1.0));
-  float s = 1.0 / LSCALE[0];
-  float s2 = s / 5.7;
-  vec3 ax = texture(tAlb, vec3(p.zy * s, 0.0)).rgb, ay = texture(tAlb, vec3(p.xz * s, 0.0)).rgb, az = texture(tAlb, vec3(p.xy * s, 0.0)).rgb;
-  vec3 dx = texture(tDat, vec3(p.zy * s, 0.0)).rgb, dy = texture(tDat, vec3(p.xz * s, 0.0)).rgb, dz = texture(tDat, vec3(p.xy * s, 0.0)).rgb;
-  vec3 ax2 = texture(tAlb, vec3(p.zy * s2 + 0.3, 0.0)).rgb, ay2 = texture(tAlb, vec3(p.xz * s2 + 0.3, 0.0)).rgb, az2 = texture(tAlb, vec3(p.xy * s2 + 0.3, 0.0)).rgb;
-  float f = 0.35 + 0.5 * far;
-  vec3 a = mix(ax * bw.x + ay * bw.y + az * bw.z, ax2 * bw.x + ay2 * bw.y + az2 * bw.z, f);
+// plain rock, on what lies fairly level: mapped flat, a larger copy mixed in
+void plainRock(vec2 q, vec2 gx, vec2 gy, float f, float w, inout vec3 a, inout vec3 d) {
+  if (w > 0.012) {
+    float s = 1.0 / LSCALE[0], s2 = s / 5.7;
+    a += mix(textureGrad(tAlb, vec3(q * s, 0.0), gx * s, gy * s).rgb, textureGrad(tAlb, vec3(q * s2 + 0.3, 0.0), gx * s2, gy * s2).rgb, f) * w;
+    d = textureGrad(tDat, vec3(q * s, 0.0), gx * s, gy * s).rgb;
+  }
+}
+
+// The land's own rock: broken rock (blender/cliff.py) hung on its faces from two sides, the plain rock on what lies flatter.
+// Its beds dip and bend as the colored ones do (lay: how far up through them a spot is). It's drawn at two sizes, each
+// with its relief: the small one is what's at arm's length (and gives way, or it's all speckle), the large one makes the ledges and corners that are seen from afar.
+// big: how far out the large one stands, 0..1.
+const float CLIFF = 12.0, COARSE = 5.3;       // m to a repeat (TILE in cliff.py); how much larger the large one is
+const vec3 CLIFF_MEAN = vec3(0.150, 0.137, 0.119);
+void cliffSide(vec2 q, vec2 gx, vec2 gy, float near, float bold, float w, inout vec3 a, inout vec2 t, inout vec2 hh) {
+  if (w > 0.012) {
+    q /= CLIFF; gx /= CLIFF; gy /= CLIFF;
+    vec2 q2 = q / COARSE + vec2(0.37, 0.11), gx2 = gx / COARSE, gy2 = gy / COARSE;
+    vec3 a1 = textureGrad(tAlb, vec3(q, 6.0), gx, gy).rgb, d1 = textureGrad(tDat, vec3(q, 6.0), gx, gy).rgb;
+    vec3 a2 = textureGrad(tAlb, vec3(q2, 6.0), gx2, gy2).rgb, d2 = textureGrad(tDat, vec3(q2, 6.0), gx2, gy2).rgb;
+    a += mix(CLIFF_MEAN, a1, 0.35 + 0.65 * near) * mix(vec3(1.0), min(a2 / CLIFF_MEAN, vec3(1.7)), 0.7 * bold) * w;
+    t = (d1.xy * 2.0 - 1.0) * (0.3 + 0.75 * near) + (d2.xy * 2.0 - 1.0) * 1.05 * bold;
+    hh += vec2(d1.z, d2.z) * w;
+  }
+}
+void cliffLayer(vec3 p, vec3 N, float lay, float face, float dist, float far, inout vec3 alb, inout vec3 nrm, inout float hgt, inout float rgh, out float big) {
+  vec3 q = vec3(p.x, lay, p.z), px = dFdx(p), py = dFdy(p), qx = dFdx(q), qy = dFdy(q);
+  vec3 bw = abs(N); bw.y *= 0.9 * (1.0 - face); bw *= bw; bw *= bw; bw.xz *= bw.xz / max(bw.x + bw.z, 1e-4);
+  bw /= dot(bw, vec3(1.0)); bw *= step(0.012, bw); bw /= dot(bw, vec3(1.0));
+  float near = 1.0 - smoothstep(12.0, 90.0, dist), bold = 0.45 + 0.55 * smoothstep(3.0, 25.0, dist);       // (close to, the large one is only a blur)
+  vec3 a = vec3(0.0), dy = vec3(0.5); vec2 tx = vec2(0.0), tz = vec2(0.0), hh = vec2(0.0);
+  cliffSide(q.zy, qx.zy, qy.zy, near, bold, bw.x, a, tx, hh);
+  cliffSide(q.xy, qx.xy, qy.xy, near, bold, bw.z, a, tz, hh);
+  plainRock(p.xz, px.xz, py.xz, 0.35 + 0.5 * far, bw.y, a, dy);
+  vec2 ty = (dy.xy * 2.0 - 1.0) * LNORM[0];
+  hh += vec2(dy.z, 0.5) * bw.y;
+  big = hh.y;
+  alb += a; nrm += vec3(0.0, tx.y, tx.x) * bw.x + vec3(ty.x, 0.0, ty.y) * bw.y + vec3(tz.x, tz.y, 0.0) * bw.z;
+  hgt += mix(hh.x, hh.y, 0.35); rgh += LROUGH[0];
+}
+
+// The same broken rock for whatever has a shape of its own (boulders, and caves inside and out): from all three sides, finer, as
+// it's seen from close by, with only the color of the large copy, so that it doesn't repeat.
+const float STONE = 5.0;                      // m to a repeat
+void rockSide(vec2 q, vec2 gx, vec2 gy, float w, inout vec3 a, inout vec3 d) {
+  if (w > 0.012) {
+    q /= STONE; gx /= STONE; gy /= STONE;
+    vec3 a2 = textureGrad(tAlb, vec3(q / COARSE + vec2(0.37, 0.11), 6.0), gx / COARSE, gy / COARSE).rgb;
+    a += textureGrad(tAlb, vec3(q, 6.0), gx, gy).rgb * mix(vec3(1.0), min(a2 / CLIFF_MEAN, vec3(1.7)), 0.6) * w;
+    d = textureGrad(tDat, vec3(q, 6.0), gx, gy).rgb;
+  }
+}
+void rockLayer(vec3 p, vec3 N, float bold, inout vec3 alb, inout vec3 nrm, inout float hgt, inout float rgh) {
+  vec3 px = dFdx(p), py = dFdy(p);
+  vec3 bw = pow(abs(N), vec3(6.0)); bw /= dot(bw, vec3(1.0));
+  bw *= step(0.012, bw); bw /= dot(bw, vec3(1.0));
+  vec3 a = vec3(0.0), dx = vec3(0.5), dy = vec3(0.5), dz = vec3(0.5);
+  rockSide(p.zy, px.zy, py.zy, bw.x, a, dx);
+  rockSide(p.xz, px.xz, py.xz, bw.y, a, dy);
+  rockSide(p.xy, px.xy, py.xy, bw.z, a, dz);
   vec2 tx = (dx.xy * 2.0 - 1.0), ty = (dy.xy * 2.0 - 1.0), tz = (dz.xy * 2.0 - 1.0);
-  vec3 n = vec3(0.0, tx.y, tx.x) * bw.x + vec3(ty.x, 0.0, ty.y) * bw.y + vec3(tz.x, tz.y, 0.0) * bw.z;
-  float h = dx.z * bw.x + dy.z * bw.y + dz.z * bw.z;
-  alb += a * w; nrm += n * LNORM[0] * w; hgt += h * w; rgh += LROUGH[0] * w;
+  alb += a; nrm += (vec3(0.0, tx.y, tx.x) * bw.x + vec3(ty.x, 0.0, ty.y) * bw.y + vec3(tz.x, tz.y, 0.0) * bw.z) * bold;
+  hgt += dx.z * bw.x + dy.z * bw.y + dz.z * bw.z; rgh += LROUGH[0];
 }
 
 // What stone looks like from afar: tilted beds of different rock, dark streaks where water runs down the
 // faces, moss on the ledges low down, paler and barer toward the tops. hgt: the rock's own relief (its
-// cracks are darker); boulder: 1 for loose stones, which have no beds of their own.
+// cracks are darker); boulder: 1 for loose stones, which have no beds of their own. The beds don't only differ in color: the
+// hard ones stand out and the soft ones are worn back, so nrm leans up on a ledge and down where rock hangs over.
 float bed(float x) { float i = floor(x), f = fract(x); return mix(fract(sin(i * 127.1) * 43758.5), fract(sin((i + 1.0) * 127.1) * 43758.5), smoothstep(0.32, 0.68, f)); }
-vec3 rockColor(vec3 alb, vec3 p, vec3 N, float upness, float hgt, float macro, float macro2, float dist, float boulder, out float moss) {
+// how far up through the beds a spot is, gently tilted and bent (by blurred noise: the sharp kind would scramble them)
+float layAt(vec3 p) { return p.y + dot(p.xz, vec2(0.085, -0.052)) + (textureLod(tDat, vec3(p.xz / 700.0, 2.0), 5.0).b - 0.5) * 60.0; }
+vec3 rockColor(vec3 alb, vec3 p, vec3 N, float lay, float upness, float hgt, float macro, float macro2, float dist, float boulder, inout vec3 nrm, out float moss) {
   float steepK = smoothstep(0.12, 0.45, 1.0 - upness) * (1.0 - boulder);
-  // beds, gently tilted and warped (by blurred noise: the sharp kind would scramble them); the thin
-  // ones fade out before they are too small to draw
-  float warp = textureLod(tDat, vec3(p.xz / 700.0, 2.0), 5.0).b - 0.5, warp2 = textureLod(tDat, vec3(p.xz / 160.0 + 0.3, 1.0), 4.0).b - 0.5;
-  float s = p.y + dot(p.xz, vec2(0.085, -0.052)) + warp * 60.0 + warp2 * 16.0 + (macro2 - 0.5) * 2.5;
+  // the thin beds fade out before they are too small to draw
+  float warp2 = textureLod(tDat, vec3(p.xz / 160.0 + 0.3, 1.0), 4.0).b - 0.5, fine = 1.0 - smoothstep(250.0, 900.0, dist);
+  // (no macro2 here: read straight down, it would only draw teeth down a face; lay has the rock's own breaks in it)
+  float s = lay + warp2 * 16.0;
   float thick = bed(s / 31.0), mid = bed(s / 9.5 + 17.0), thin = bed(s / 2.3 + 41.0);
   vec3 stone = mix(vec3(0.62, 0.56, 0.55), vec3(1.25, 1.1, 0.92), thick);
   stone = mix(stone, vec3(1.28, 0.8, 0.56), smoothstep(0.6, 0.9, mid) * 0.65);                     // rust
   stone = mix(stone, vec3(1.42, 1.34, 1.2), smoothstep(0.78, 0.95, bed(s / 14.0 + 5.0)) * 0.55);   // pale limestone
-  stone *= 1.0 + (thin - 0.5) * 0.3 * (1.0 - smoothstep(250.0, 900.0, dist));
-  alb *= mix(vec3(1.0), stone, steepK);
+  stone *= 1.0 + (thin - 0.5) * 0.3 * fine * (1.0 - boulder);
+  if (boulder < 0.5) {               // how steeply the face leans out (+) or lies back (-) from bed to bed, m to the m
+    float lean = (bed((s + 0.4) / 9.5 + 17.0) - bed((s - 0.4) / 9.5 + 17.0)) * 2.4 + (bed((s + 0.2) / 2.3 + 41.0) - bed((s - 0.2) / 2.3 + 41.0)) * 1.1 * fine * smoothstep(0.1, 0.75, thick) * smoothstep(0.35, 0.8, steepK * (1.0 - upness) * 1.4);      // (the thin ones only in some beds, and on real faces: everywhere, they were stripes)
+    lean *= steepK * clamp(1.0 + warp2 * 3.0, 0.3, 1.5);          // more here, less there
+    nrm.y -= clamp(lean, -0.9, 0.9);
+    alb *= 1.0 - 0.5 * clamp(lean, 0.0, 0.9);
+  }
+  alb *= mix(vec3(1.0), stone, mix(steepK, 0.8, boulder));                // (a boulder is of the beds about it: it fell from them)
   // streaks, seen from the two sides, long down the face; in patches, or they read as pinstripes
   vec2 sw = N.xz * N.xz; sw /= max(sw.x + sw.y, 1e-4);
   float st = textureLod(tDat, vec3(p.z / 190.0, p.y / 2600.0, 1.0), 4.0).b * sw.x + textureLod(tDat, vec3(p.x / 190.0, p.y / 2600.0, 1.0), 4.0).b * sw.y;
   float streak = smoothstep(0.5, 0.64, st + warp2 * 0.9 + (macro2 - 0.5) * 0.12) * steepK * smoothstep(0.35, 0.75, 1.0 - upness);
   alb *= mix(vec3(1.0), vec3(0.5, 0.5, 0.54), streak * 0.55);
-  alb *= 0.72 + 0.5 * hgt;
+  alb *= 0.86 + 0.24 * hgt;              // (its hollows are dark already: cliff.py)
   alb = mix(alb, vec3(dot(alb, vec3(0.333))) * vec3(1.3, 1.27, 1.22), smoothstep(260.0, 620.0, p.y + (macro - 0.5) * 120.0) * 0.5);
-  moss = smoothstep(0.42, 0.72, upness + (hgt - 0.5) * 0.55 + (macro2 - 0.5) * 0.4) * (1.0 - smoothstep(230.0, 420.0, p.y)) * smoothstep(3.0, 9.0, p.y) * (1.0 - 0.45 * boulder);
+  // on a face it only takes hold on the ledges
+  float hold = mix((hgt - 0.5) * 0.2 + 0.3 * clamp(nrm.y, 0.0, 0.6) - 0.12 * steepK, (hgt - 0.5) * 0.55, boulder);
+  moss = smoothstep(0.42, 0.72, upness + hold + (macro2 - 0.5) * 0.4) * (1.0 - smoothstep(230.0, 420.0, p.y)) * smoothstep(3.0, 9.0, p.y) * (1.0 - 0.45 * boulder);
   return mix(alb, vec3(0.05, 0.078, 0.022) * (0.6 + 0.9 * hgt), moss * 0.75);
 }
 
@@ -214,10 +280,11 @@ Ground ground(vec3 p, vec3 N, vec4 surf, vec4 wetHint, float turf, float dist, f
   // streams and lakes: gravel along their edges and over their beds
   float bank = clamp(max(wetHint.x, smoothstep(-0.1, 0.4, wetHint.y)), 0.0, 1.0) * (1.0 - beach);
   wF *= 1.0 - bank; wG *= 1.0 - bank; wSh += bank;
-  flatLayer(1, p.xz, far, alb, nrm, hgt, rgh, wG);
-  flatLayer(2, p.xz, far, alb, nrm, hgt, rgh, wF);
-  flatLayer(3, p.xz, far, alb, nrm, hgt, rgh, wS);
-  flatLayer(4, p.xz, far, alb, nrm, hgt, rgh, wSh);
+  float open = 1.0 - step(0.8, rock);                       // (from there on hb() has rock cover all of it)
+  flatLayer(1, p.xz, far, alb, nrm, hgt, rgh, wG * open);
+  flatLayer(2, p.xz, far, alb, nrm, hgt, rgh, wF * open);
+  flatLayer(3, p.xz, far, alb, nrm, hgt, rgh, wS * open);
+  flatLayer(4, p.xz, far, alb, nrm, hgt, rgh, wSh * open);
   // grass greener or drier from place to place
   alb *= mix(vec3(1.0), mix(vec3(0.9, 1.05, 0.88), vec3(1.25, 1.08, 0.72), dry) * (0.85 + 0.3 * macro), wG);
   alb *= mix(vec3(1.0), vec3(1.24, 1.06, 0.78) * (0.92 + 0.16 * macro2), wS);   // warm sand, not grey
@@ -236,10 +303,13 @@ Ground ground(vec3 p, vec3 N, vec4 surf, vec4 wetHint, float turf, float dist, f
   vec3 alb2 = vec3(0.0), nrm2 = vec3(0.0); float hgt2 = 0.0, rgh2 = 0.0;
   float r = hb(rock, hgt, 0.6);
   if (r > 0.002) {
-    rockLayer(p, N, far, alb2, nrm2, hgt2, rgh2, 1.0);
+    float loose = step(0.01, steep), big = 0.5, lay = layAt(p);
+    if (steep > 0.01) rockLayer(p, N, 0.9, alb2, nrm2, hgt2, rgh2);       // (a constant: one or the other is compiled)
+    else cliffLayer(p, N, lay, face, dist, far, alb2, nrm2, hgt2, rgh2, big);
     alb2 *= mix(vec3(0.95, 0.91, 0.85), vec3(1.0, 0.9, 0.78), macro);   // warm grey-brown stone
     float mossy;
-    alb2 = rockColor(alb2, p, N, min(N.y, 1.0 - 0.7 * face), hgt2, macro, macro2, dist, step(0.01, steep), mossy);
+    alb2 = rockColor(alb2, p, N, lay + (big - 0.5) * 2.0, min(N.y, 1.0 - 0.7 * face), hgt2, macro, macro2, dist, loose, nrm2, mossy);
+    nrm2 /= mix(1.0, 1.0 - far * 0.6, 1.0 - loose);         // what relief a cliff has is seen from far off (it's faded below, with the rest)
     rgh2 = mix(rgh2, 0.95, mossy);
     alb = mix(alb, alb2, r); nrm = mix(nrm, nrm2, r); hgt = mix(hgt, hgt2, r); rgh = mix(rgh, rgh2, r);
   }
@@ -323,6 +393,10 @@ Ground ground(vec3 p, vec3 N, vec4 surf, vec4 wetHint, float turf, float dist, f
   rgh = mix(rgh, rgh * 0.45, uWet * (1.0 - snow));
 
   vec3 n = normalize(N + nrm * (1.0 - far * 0.6) * (1.0 - canopy));
+  // rock's bumps lean toward the light only as far as the land under them can see it: on a face turned from the sun they'd catch
+  // light that the shadow map stops only here and there, in patches that flickered as one walked by
+  float lit = smoothstep(-0.12, 0.2, dot(N, uToLight));
+  n = normalize(n - uToLight * max(dot(n, uToLight) - lit, 0.0) * r * (1.0 - snow));
   return Ground(alb, n, clamp(rgh, 0.04, 1.0), hgt);
 }
 `;
@@ -337,7 +411,7 @@ export function makeTerrainMaterial() {
 
 /** Turns a MeshStandardMaterial's shader into the ground's. `terrain`: vertices carry surface hints. */
 export function patchGround(shader, terrain) {
-  Object.assign(shader.uniforms, terrainUniforms, shoreUniforms, { uTime: atmos.uTime }, terrain ? { ...mouthUniforms, ...caveUniforms } : {});
+  Object.assign(shader.uniforms, terrainUniforms, shoreUniforms, { uTime: atmos.uTime, uToLight: atmos.uLightDir }, terrain ? { ...mouthUniforms, ...caveUniforms } : {});
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', `#include <common>
       ${terrain ? 'attribute vec4 aSurf; attribute vec4 aWet; attribute float aTurf, aSkirt; varying float vSkirt;' : ''}
