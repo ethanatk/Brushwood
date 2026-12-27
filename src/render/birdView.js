@@ -13,7 +13,7 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { lens } from './lens.js';
 import { carried } from './motion.js';
 
-const RUNS = new Set(['flap', 'soar', 'perch', 'walk', 'float']);      // movements that go round and round, and aren't timed by the host
+const RUNS = new Set(['flap', 'soar', 'perch', 'walk', 'float', 'swim', 'under', 'patter']);      // movements that go round and round, and aren't timed by the host
 
 const NECK = [['neck1', 0.15], ['neck2', 0.2], ['neck3', 0.25], ['head', 0.4]];      // how a look round is shared out along it
 const UP = new THREE.Vector3(0, 1, 0);
@@ -24,7 +24,7 @@ export class BirdView {
   /** B: what sets this kind apart: file (its model) · K (its game's: ACT, ACTS, KINDS, PATHS, SOLE, STANDS …) · FAR, NEAR: m, not drawn beyond the one, nor with all its
    *  feathers beyond the other · ROUGH: by material · coat(material): is that drawn in the inks for an animal's coat (true), or a black, gray or white bird's ('plume' …)? · LOOKS: m, it looks at whoever is within this ·
    *  TILT: how far it lays its head over as it does · EASE: 1/s, how fast each movement takes over from the last (the rest: 6) · FROM: where in a wingbeat it begins, by what it did before · REACH: m, half as wide as it gets ·
-   *  NECK: how a look round is shared out along it, if not as most have it · TURN: 1/s, how quickly its head comes round (13) */
+   *  NECK: how a look round is shared out along it, if not as most have it · SEA: does it dive, so that what's under water is dim (motion.js)? · CALLED: other names for clips · OVER: m, how much higher than afloat its trunk is in one · TURN: 1/s, how quickly its head comes round (13) */
   /** ground(x, z): as drawn. water(x, z): how high the water stands there now, less its usual level. people(): [{ x, y, z }], everyone as drawn (their eyes).
    *  splash(x, y, z, hard): something hits the water. compile(root): get its shaders ready, without holding anything up. */
   constructor(B, scene, ground, shadowed, { people, water, splash, compile }) {
@@ -38,13 +38,14 @@ export class BirdView {
   }
 
   async load() {
-    const { ACT, KINDS, PATHS, STANDS, SOLE, AFLOAT } = this.B.K, gltf = await new GLTFLoader().loadAsync(`assets/models/${this.B.file}.glb`);
+    const { ACT, KINDS, PATHS, STANDS, WET, SOLE, AFLOAT } = this.B.K, gltf = await new GLTFLoader().loadAsync(`assets/models/${this.B.file}.glb`);
     this.model = gltf.scene;
     for (const c of gltf.animations) {
+      c.name = this.B.CALLED?.[c.name] ?? c.name;
       const t = c.tracks.find((k) => k.name === 'pelvis.position'), path = PATHS[c.name];         // (in the bones' own axes: y ahead, z up)
       if (!t) throw new Error(`${this.B.file}.glb: ${c.name} doesn't move its trunk`);
       for (let i = 0; i < t.times.length; i++) {
-        const [a, u] = path ? path(t.times[i]) : c.name === 'float' || c.name === 'dip' ? [0, AFLOAT] : STANDS.has(ACT[c.name]) ? [0, SOLE] : [0, 0];
+        const [a, u] = path ? path(t.times[i]) : c.name === 'float' || c.name === 'dip' || WET?.has(ACT[c.name]) ? [0, AFLOAT + (this.B.OVER?.[c.name] ?? 0)] : STANDS.has(ACT[c.name]) ? [0, SOLE] : [0, 0];
         t.values[i * 3 + 1] -= a; t.values[i * 3 + 2] -= u;
       }
     }
@@ -56,7 +57,7 @@ export class BirdView {
 
   /** A figure of one kind, to be used for one bird after another. */
   build(kind) {
-    const root = clone(this.model), r = { kind, root, near: [], afar: [], extra: [], bones: {} }, B = this.B;
+    const root = clone(this.model), r = { kind, root, near: [], afar: [], extra: [], bones: {}, sea: this.B.SEA ? { value: -1000 } : null, murk: { value: 1 } }, B = this.B;
     for (const n of B.K.KINDS.flatMap((k) => [k, `${k}Far`])) {
       const o = root.getObjectByName(n);
       if (!o) throw new Error(`${B.file}.glb has no ${n}`);
@@ -64,7 +65,7 @@ export class BirdView {
       o.traverse((m) => {
         if (!m.isMesh) return;
         const name = m.material.name, mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: B.ROUGH[name] ?? 0.8, side: m.material.side });
-        carried(mat, m, { coat: B.coat(name, kind) }); this.shadowed(mat);
+        carried(mat, m, { coat: B.coat(name, kind), sea: r.sea, murk: r.murk }); this.shadowed(mat);
         m.material = mat; m.receiveShadow = true; m.castShadow = name !== 'eyes';
         m.boundingSphere = new THREE.Sphere(new THREE.Vector3(), B.REACH);
         (n.endsWith('Far') ? r.afar : r.near).push(m);
@@ -176,7 +177,7 @@ export class BirdView {
     for (const n in C) {
       const c = C[n]; c.w /= sum || 1;
       if (n === on && !RUNS.has(n)) c.t = PATHS[n] ? Math.min(r.since, c.long - 0.001) : r.since % c.long;
-      else if (n === 'perch' && r.minds) { /* watching someone: held */ } else if (!PATHS[n]) c.t = (c.t + dt) % c.long;
+      else if ((n === 'perch' || n === 'float') && r.minds) { /* watching someone: held */ } else if (!PATHS[n]) c.t = (c.t + dt) % c.long;
     }
   }
 

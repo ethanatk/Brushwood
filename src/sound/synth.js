@@ -746,6 +746,76 @@ const hooting = (f0) => (r) => {
   return [fade(o, 0.1)];
 };
 
+// A loon's two calls: when each part begins and ends, s into its movement (the wail and the laugh in blender/waterbirds.py, whose throat goes by the same; tools/checkWaterbirds.mjs compares them)
+export const LOON_FROM = { wail: 0.6, laugh: 0.2 };      // s into its movement that the sound begins
+export const WAIL = [[0.68, 1.44], [1.52, 3.24]], LAUGH = [0.28, 1.56], TREMOR = 8;              // TREMOR: beats a second
+/** The hills and the far shore giving it back, duller and later. */
+function answered(o, r, list, dull) {
+  const back = filt(filt(Float32Array.from(o), 'lp', dull), 'hp', 300), n = o.length;
+  for (const [late, g] of list) { const d = len(late * between(r, 0.94, 1.06)); for (let i = d; i < n; i++) o[i] += g * back[i - d]; }
+  return [fade(o, 0.25)];
+}
+/** The wail: one low note, and up from it, hardly breaking, to a long high one that sinks again at the end. Nearly a pure tone, with a little breath: a wolf's howl on the water. */
+function wailing(r, k) {
+  const o = new Float32Array(len(5.4)), v = between(r, 0.96, 1.04), low = 690 * v, high = low * [1.5, 1.42, 1.56, 1.47][k % 4], [[a0, a1], [b0, b1]] = WAIL, from = LOON_FROM.wail, end = b1 - from + 0.18;
+  const n = len(end), air = filt(filt(white(n, r), 'bp', high * 1.2, 1.4), 'lp', 3600), falls = k % 4 !== 2;
+  let ph = 0;
+  for (let i = len(a0 - from); i < n; i++) {
+    const t = i / RATE + from, up = smooth(a1 - 0.10, b0 + 0.13, t), down = falls ? smooth(b1 - 0.75, b1 - 0.20, t) : 0.2 * smooth(b1 - 0.6, b1, t);
+    const hz = low * (0.93 + 0.07 * smooth(a0, a0 + 0.22, t)) + (high - low) * up * (1 - 0.72 * down) + 4 * Math.sin(TAU * 5.2 * t) * smooth(b0 + 0.3, b0 + 0.8, t);
+    const e = smooth(a0, a0 + 0.20, t) * (1 - smooth(b1 - 0.35, b1 + 0.16, t)) * (0.55 + 0.45 * up) * (1 - 0.45 * Math.exp(-(((t - (a1 + b0) / 2) / 0.05) ** 2))) * (1 - 0.35 * down);
+    ph += (TAU * hz) / RATE;
+    o[i] += e * (Math.sin(ph) + 0.16 * Math.sin(2 * ph + 0.4) + 0.05 * Math.sin(3 * ph) + 0.16 * air[i]);
+  }
+  return answered(o, r, [[0.31, 0.13], [0.62, 0.11], [0.98, 0.10], [1.45, 0.06], [2.0, 0.035]], 1500);
+}
+/** The tremolo, that sounds like someone laughing out of their mind: something has worried it. */
+function laughing(r) {
+  const o = new Float32Array(len(3)), v = between(r, 0.95, 1.06), [a, b] = LAUGH, from = LOON_FROM.laugh;
+  let ph = 0;
+  for (let i = len(a - from); i < len(b - from); i++) {
+    const t = i / RATE + from, u = (t - a) / (b - a), beat = 0.5 + 0.5 * Math.sin(TAU * TREMOR * t), hz = v * (930 + 200 * Math.sin(Math.PI * Math.min(u * 1.25, 1)) + 330 * beat), e = smooth(0, 0.07, u) * (1 - smooth(0.80, 1, u)) * (0.28 + 0.72 * beat);
+    ph += (TAU * hz) / RATE;
+    o[i] += e * (Math.sin(ph) + 0.30 * Math.sin(2 * ph + 0.3) + 0.10 * Math.sin(3 * ph));
+  }
+  return answered(o, r, [[0.29, 0.11], [0.60, 0.09], [0.95, 0.07], [1.35, 0.04]], 1900);
+}
+/** A soft short "hoo", said to each other, close by. */
+function hooing(r) {
+  const o = new Float32Array(len(0.6)), v = between(r, 0.95, 1.06);
+  whistle(o, 0.01, between(r, 0.24, 0.34), (u) => v * 560 * (0.94 + 0.10 * Math.sin(Math.PI * u)), (u) => swell(u, 0.25, 0.45), 0.12);
+  return [fade(o, 0.05)];
+}
+/** A harlequin's squeak: more like a mouse than a duck, and several at once. */
+function squealing(r) {
+  const o = new Float32Array(len(1.7)), v = between(r, 0.92, 1.1), n = 3 + Math.floor(r() * 3);
+  for (let k = 0, t = 0.01; k < n; k++) { const T = between(r, 0.07, 0.13); whistle(o, t, T, (u) => v * (2350 + 750 * Math.sin(Math.PI * u) - 500 * u), (u) => between(r, 0.96, 1) * (0.7 + 0.3 * (k % 2)) * swell(u, 0.12, 0.45), 0.24); t += T + between(r, 0.08, 0.2); }
+  return [fade(o, 0.04)];
+}
+/** A goldeneye drake's call as he flings his head back: a short, harsh, double buzz through the nose. */
+function peent(r) {
+  const o = new Float32Array(len(0.75)), v = between(r, 0.95, 1.06);
+  for (const [at, T, f, g] of [[0.01, 0.16, 640, 0.75], [0.20, 0.34, 760, 1]]) voiced(o, at, T, r, { hz: (t) => v * f * (1 + 0.10 * smooth(0, 0.05, t) - 0.10 * (t / T)), tone: (h) => 0.7 * hump(h, 1500, 500) + 0.8 * hump(h, 2700, 700), loud: (u) => g * swell(u, 0.08, 0.35), buzz: 0.5, buzzAt: 92, breath: 0.12 });
+  return [fade(filt(o, 'hp', 500), 0.05)];
+}
+/** A sea duck put up: a few low hoarse croaks. */
+function growl(r) {
+  const o = new Float32Array(len(0.8)), v = between(r, 0.92, 1.08), n = 2 + Math.floor(r() * 2);
+  for (let k = 0; k < n; k++) voiced(o, 0.01 + 0.2 * k, 0.12, r, { hz: (t) => v * (330 - 500 * t), tone: (h) => hump(h, 1100, 500) + 0.4 * hump(h, 2300, 700), loud: (u) => (1 - 0.15 * k) * swell(u, 0.1, 0.5), buzz: 0.45, buzzAt: 58, breath: 0.35 });
+  return [fade(filt(o, 'hp', 300), 0.06)];
+}
+/** A goldeneye's wings: "the whistler", hunters call it. A thin ringing whistle at each beat, nine a second (blender/waterbirds.py). It comes and goes at the ends, to run on into the next. */
+function whistler(r) {
+  const T = 1.2, n = len(T), o = new Float32Array(n), v = between(r, 0.97, 1.03), air = filt(white(n, r), 'bp', 2500 * v, 5);
+  let ph = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / RATE, u = (t * 9) % 1, beat = smooth(0, 0.16, u) * (1 - smooth(0.42, 0.85, u)), e = Math.sin((Math.PI * i) / n) ** 0.7;
+    ph += (TAU * v * (2050 + 420 * beat)) / RATE;
+    o[i] = e * (0.12 + 0.88 * beat) * (0.55 * Math.sin(ph) + 0.18 * Math.sin(1.503 * ph) + 1.1 * air[i]);
+  }
+  return [fade(o, 0.02)];
+}
+
 /** A red squirrel's bark at whoever is under its tree: short, sharp and hoarse, falling as it goes. One to each jerk of its body (the scold in blender/squirrel_moves.py). */
 function chk(r) {
   const o = new Float32Array(len(0.2)), v = between(r, 0.93, 1.08), T = between(r, 0.055, 0.075), n = len(T);
@@ -912,6 +982,14 @@ export const SOUNDS = {
 
   hoot: H('AMB-05', 'A great horned owl hoots: he', 4, hooting(262), 0.7),
   hootHer: H('AMB-05', 'A great horned owl hoots: she', 4, hooting(345), 0.7),
+
+  wail: H('AMB-07', 'A loon wails', 4, wailing, 0.7),
+  laugh: H('AMB-07', 'A loon laughs, uneasy', 4, laughing, 0.7),
+  loonHoo: H('AMB-07', 'A loon to its mate', 4, hooing, 0.5),
+  squeal: H('AMB-19', 'Harlequin ducks squeak', 5, squealing, 0.6),
+  peent: H('AMB-19', 'A goldeneye drake calls', 4, peent, 0.6),
+  growl: H('AMB-19', 'A sea duck, put up', 4, growl, 0.6),
+  whistler: H('AMB-19', 'A goldeneye’s wings', 4, whistler, 0.5),
 
   chk: H('AMB-18', 'A red squirrel scolds', 6, chk, 0.65),
   rattle: H('AMB-18', 'A red squirrel’s rattle', 4, rattling, 0.6),

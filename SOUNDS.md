@@ -201,7 +201,7 @@ priorities count only within this group. Wildlife should go quiet in heavy rain 
 | [x] | AMB-04 | Dawn chorus: the thrushes and wrens themselves (AMB-01), who sing most at first light | Woods around sunrise | Hit | Place | 2 |
 | [x] | AMB-05 | Great horned owl: five soft hoots, his deep and hers higher | Woods at night, now and then | Hit ×4 each | Place | 2 |
 | [ ] | AMB-06 | Frogs | Lakes and slow streams at dusk and night | Loop | Place | 2 |
-| [ ] | AMB-07 | Loon | Lakes at dusk and dawn, rarely | Hit ×3 | Place | 2 |
+| [x] | AMB-07 | Common loon: the wail over the water, the laugh when it's worried, a soft hoot close by | Lakes and bays: the wail mostly at dusk and by night | Hit ×4 each | Place | 2 |
 | [x] | AMB-08 | Raven: croaks, a hollow knocking to its mate, and the swish of its wings close by (cloth recording) | Woods and mountains by day | Hit | Place | 2 |
 | [ ] | AMB-09 | Woodpecker | Woods by day, now and then | Hit ×3 | Place | 3 |
 | [x] | AMB-10 | Bald eagle: its chattering call, with wingbeats close by and the splash of a strike (cloth and swimming recordings) | Along the shore by day | Hit ×4 | Place | 1 |
@@ -212,6 +212,7 @@ priorities count only within this group. Wildlife should go quiet in heavy rain 
 | [x] | AMB-16 | Deer: hooves and the stamp (the footstep recordings) | Running, or uneasy | Hit | Place | 2 |
 | [x] | AMB-17 | Harbor seals: a blown breath as one comes up, grunts on the beach, the slap of humping along (thud and footstep recordings), and splashes (swimming recordings) | Along the shore | Hit | Place | 1 |
 | [x] | AMB-18 | Red squirrel: barks at whoever is near its tree, its long rattle, a squeak as it bolts, claws on bark, and light feet on the ground (footstep recordings) | Conifer woods by day | Hit | Place | 1 |
+| [x] | AMB-19 | Sea ducks: harlequins' squeaks, the goldeneye drake's double buzz and their whistling wings, a croak when put up, with splashes and wingbeats (swimming and cloth recordings) | Along the shore and on lakes by day | Hit ×4 or 5 each | Place | 2 |
 
 ## Silent on purpose
 
@@ -234,7 +235,7 @@ priorities count only within this group. Wildlife should go quiet in heavy rain 
   - Every recording needs a license that allows use in the game. Note its source, author and license
     in the project when it's added.
 - **Wildlife (19DEC2026):** no wildlife sounds until the animals are built and in the game. The deer, the bald eagle, the raven, the
-  gulls, the songbirds, the harbor seal and the red squirrel are (25DEC2026). The snort, the seal's breath and grunt, the squirrel's barks and rattle, and the birds' calls are made in code, not judged by ear; recordings would be better. No crickets or insects: it's March (AMB-02 and AMB-11 dropped).
+  gulls, the songbirds, the harbor seal, the red squirrel, the great horned owl, the loon and the sea ducks are (26DEC2026). The snort, the seal's breath and grunt, the squirrel's barks and rattle, and the birds' calls are made in code, not judged by ear; recordings would be better. No crickets or insects: it's March (AMB-02 and AMB-11 dropped).
 
 ## Notes for whoever builds it
 

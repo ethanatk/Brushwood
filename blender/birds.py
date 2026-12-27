@@ -123,7 +123,7 @@ class Maker:
         q, base = self.standing(), sp.J_foot()
         thigh, knee, calf, shank = L.LEG                                # how thick: the feathered thigh, the knee, the feathered shin at its foot, and the bare shank
         long = max(t[1] + t[2] for t in sp.toes.values()) + 0.012
-        f = S.Field((base[0] - long, -long - 0.015, -sp.sole - 0.004), (base[0] + long, long + 0.02, 0.012), 0.00085)
+        f = S.Field((base[0] - long, base[1] - long - 0.015, -sp.sole - 0.004), (base[0] + long, base[1] + long + 0.02, 0.012), 0.00085)
         f.limb(q["hip"], q["knee"], thigh, knee, 0.025)
         f.limb(q["knee"], q["ankle"] * 0.86 + q["knee"] * 0.14, knee * 0.96, calf, 0.02)
         f.limb(q["ankle"] * 0.86 + q["knee"] * 0.14, q["ankle"], calf * 0.9, shank * 1.15, 0.005)

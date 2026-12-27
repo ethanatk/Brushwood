@@ -1,4 +1,4 @@
-// How birds fly, and all else that those of the island have in common: the eagles (eagles.js), the ravens (ravens.js) and the gulls (gulls.js).
+// How birds fly, and all else that those of the island have in common: the eagles (eagles.js), the ravens (ravens.js), the gulls (gulls.js), the loons and the ducks (waterbirds.js) and the rest.
 //
 // A flight is planned whole before it's begun: a curve over the ground (two turns and a straight between them), a height all
 // along it that clears the land and the trees, and a speed. It ends just where, which way and how fast the next thing it does
@@ -188,7 +188,7 @@ export class Flyers {
     // leaning into its turns, and with the way it climbs (the clips that move by themselves have their own)
     const free = d.act === this.K.ACT.flap || d.act === this.K.ACT.soar, k = 1 - Math.exp(-dt * this.K.LEAN);
     d.bank += ((free ? clamp(Math.atan((d.v * turnTo(d.yaw - was)) / dt / 9.8), -0.8, 0.8) : 0) - d.bank) * k * (free ? 1 : 1.8);
-    d.pitch += ((free ? Math.atan(d.slope) * 0.75 : 0) - d.pitch) * k * (free ? 1 : 1.8);
+    d.pitch += ((free ? Math.atan(d.slope) * 0.75 : d.act === this.K.ACT.under ? Math.atan(d.slope) : 0) - d.pitch) * k * (free ? 1 : 1.8);
   }
   doing() { return false; }
 
@@ -211,10 +211,10 @@ export class Flyers {
   floorOf(x, z, r) { let y = this.need(x, z, 1e3); for (let k = 0; k < 10; k++) y = Math.max(y, this.need(x + Math.cos(k * 0.628) * r, z + Math.sin(k * 0.628) * r, 1e3)); return y + 5; }
 
   // ------------------------------------------------------------ a flight
-  /** The height one must keep at (x, z), m along being the distance from the nearer end. */
+  /** The height one must keep at (x, z), m along being the distance from the nearer end. (K.LOW: at the very end of it, for one that leaves the water running.) */
   need(x, z, m) {
     const s = this.island.sample(x, z), top = Math.max(s.h, s.water.depth > 0 ? s.h + s.water.depth : 0, 0);
-    return top + Math.min(s.e > 14 && s.h > 2.3 ? this.K.TREES : this.K.OPEN, 0.5 + this.K.STEEP * m);
+    return top + Math.min(s.e > 14 && s.h > 2.3 ? this.K.TREES : this.K.OPEN, (this.K.LOW ?? 0.5) + this.K.STEEP * m);
   }
 
   /** The best flight from `from` to one of `ends`, or null if none will do: { from, end, parts, L, ys, dy, gap }. Each: { x, y, z, h, v, slope }. */
@@ -265,7 +265,7 @@ export class Flyers {
     d.x = p.x; d.z = p.z; d.yaw = yawOf(p.h);
     // beating its wings to climb or gain speed; gliding down, and as it slows; on the level, first the one and then the other
     d.beats += dt; d.wing += dt;
-    const glide = d.v >= brake - 0.01 || d.slope < -0.07 ? true : d.slope > 0.03 || d.v < this.K.CRUISE - 2 ? false : d.beats % 5.2 > 3;
+    const glide = d.v >= brake - 0.01 || d.slope < -0.07 ? true : d.slope > 0.03 || d.v < this.K.CRUISE - 2 || this.K.STEADY ? false : d.beats % 5.2 > 3;        // (K.STEADY: small wings, always beating)
     if (glide !== (d.act === this.K.ACT.soar) && d.wing > 0.9) { d.wing = 0; this.start(d, glide ? this.K.ACT.soar : this.K.ACT.flap); }
   }
 
@@ -300,7 +300,7 @@ export class Flyers {
     const done = c.until <= 0 || this.bad || this.night, want = d.y < floor ? 2.4 + 0.25 * (floor - d.y) : done && d.y > floor + 14 ? -1.9 : d.y < d.top && !done ? 1.0 : 0;
     d.lift += (want - d.lift) * (1 - Math.exp(-dt * 0.8));
     d.y += Math.max(d.lift * dt, Math.min(this.need(x, z, 6) - d.y, 8 * dt)); d.slope = d.lift / d.v; d.x = x; d.z = z; d.yaw = yawOf(c.a + (c.dir * Math.PI) / 2);
-    if (d.act !== this.K.ACT.soar && d.since > 3) this.start(d, this.K.ACT.soar); else if (d.act === this.K.ACT.soar && want > 2 && d.since > 1) this.start(d, this.K.ACT.flap);
+    if (this.K.STEADY) { if (d.act !== this.K.ACT.flap) this.start(d, this.K.ACT.flap); } else if (d.act !== this.K.ACT.soar && d.since > 3) this.start(d, this.K.ACT.soar); else if (d.act === this.K.ACT.soar && want > 2 && d.since > 1) this.start(d, this.K.ACT.flap);
     if (!done || (c.wait = (c.wait ?? 0) - dt) > 0) return;
     c.wait = 0.8;                                                                // each second or so: is there a way down from here?
     const at = { x, y: d.y, z, h: c.a + (c.dir * Math.PI) / 2, v: d.v, slope: d.slope }, goal = this.choose(d, f, at);

@@ -38,7 +38,7 @@ nesting puffins and no salmon runs.
 | [x] | Raven | Everywhere; curious about camps | Daily |
 | [x] | Gulls | Beaches, the sea just off them, behind the boat | Constant on the coast |
 | [ ] | Great blue heron | Still water's edge | Some days |
-| [ ] | Loons and sea ducks | Bays and lakes | Often |
+| [x] | Loons and sea ducks: common loon, harlequin duck, Barrow's goldeneye | Bays and lakes | Often |
 | | **Woodland birds, heard more than seen** | | |
 | [x] | Songbirds: varied thrush, Pacific wren, chestnut-backed chickadee | Woods by day, most at dawn | Heard daily, small ones flitting |
 | [ ] | Sooty grouse | Hooting from conifers on the slopes | Heard often, seen rarely |
@@ -330,3 +330,34 @@ At night the white throat is what's seen first. A flashlight from under 3 m wash
 - The hoots (AMB-05) are made in code, timed to the clip; the wings are silent on purpose.
 - In a flashlight it keeps inks of its own, with the glare held back (paint.js): its browns and bars were bleached away within 6 m.
 - Check: `node tools/checkOwls.mjs`. Looked over in the game 26DEC2026: perched, hooting, roosting, gliding, landing, flashlight, eye shine. The voice hasn't been judged by ear.
+
+## The loon and the sea ducks (designs approved by Ethan 26DEC2026; in the game the same day)
+
+**The birds.** `blender/waterbirds.py` writes `loon`, `harlequin` and `goldeneye` (`.glb` and `.json` in `assets/models`), on the shared bird code; `design/waterbirds.html` shows them, with clear water so their feet can be seen.
+Each comes in two coats, about 27,000 triangles near and 4,000 afar.
+
+- **Common loon**, 0.8 m: *summer*, black and white, checkered back, white necklace, red eye; and *winter*, gray above and white below with a pale bill. At the end of March both are about, so both were made.
+- **Harlequin duck**, 0.42 m: the drake slate blue with chestnut sides and white bands edged in black; the hen dusky brown with white spots on her face.
+- **Barrow's goldeneye**, 0.47 m: the drake black and white, his head black with a purple sheen, a white crescent before a yellow eye and a row of white spots along the shoulder; the hen gray with a brown head and a yellow bill.
+
+**Movements.** All three float, swim, look for fish with the face under, dive, swim under water, come up, preen (rolled on one side), sleep with the head on the back, rear up and flap, take off, fly, glide and land on the water.
+The loon also wails, laughs and runs along the water to get into the air; its legs are set so far back that it has no standing pose, and it should never be put ashore.
+The harlequin also stands on rocks, nods to his hen, and flies on and off a rock; it opens its wings a little under water. The goldeneye drake throws his head back onto his rump and kicks up water, his spring show.
+Clips are in place: a dive goes down 0.45 m and `under` carries on from there.
+
+**In the Painted style:** the loon takes the gulls' inks (`plume`); the ducks have 14 of their own (`duck`, `DUCK_INKS` in `paint.js`), as the songbirds' made the harlequin plain gray and his hen orange.
+Afloat, `murk` in `motion.js` hides what is under water sooner, or a pale band showed at the waterline. The loon's checkers run together into gray a few meters off, and are clear through binoculars.
+
+### How they live (src/game/waterbirds.js, drawn by src/render/waterbirdView.js; not reviewed by Ethan yet)
+
+- On seed 1701: 49 parties of loons (one or two, sometimes three; 17 on lakes), 38 of harlequins (about six, only on the sea) and 59 of goldeneyes (about seven; 26 on lakes).
+- Their day: swimming, looking under, diving to feed (a loon for some 24 s and as deep as 9 m), preening, sleeping afloat, flying low to another part of their water. A loon has to run along the water first.
+- Harlequins rest between meals on the tops of boulders at the sea's edge, the same ones that are drawn there (`rockAt`, `BOULDER` in `limbs.js`; run `tools/findLimbs.mjs` if the boulders change). 20 of the 38 parties have one near enough.
+- By night the ducks sleep afloat. The loons wail: most at dusk, some all night, seldom by day, never in storms, and one often answers another.
+- People: they mostly dive and come up farther off, or else fly. A loon goes at about 11 m from someone walking, 7 m from a canoe, 34 m from the motorboat; a harlequin at 9, 6 and 25; a goldeneye at 15, 9 and 32. A worried loon laughs first.
+- Sit still by the water and they come nearer: to about 10 m in ten minutes.
+- Voices (AMB-07, AMB-19) are made in code and timed to the bill: wail, laugh and a soft hoot; harlequins squeak; the goldeneye drake buzzes as he throws his head back, and their wings whistle. None has been judged by ear.
+- Testing tools (`;`): find each kind, and have the nearest one call.
+- Check: `node tools/checkWaterbirds.mjs`. Looked over in the game 26DEC2026: afloat, wailing at dusk, the takeoff run, flying, on a boulder. Not yet tried with a second player really joined.
+
+**Not built:** loons nesting or with chicks (it's March); harlequins on rapids, where they go to breed later in spring; ducks on sea stacks.
