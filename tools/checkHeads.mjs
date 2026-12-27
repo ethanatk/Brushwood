@@ -35,7 +35,7 @@ THREE.TextureLoader.prototype.load = (url, done) => { const t = new THREE.Textur
 globalThis.fetch = async (url) => new Response(file(url));
 
 const { createIsland } = await import('../src/world/island.js');
-const V = Object.fromEntries(await Promise.all(['deer', 'seal', 'eagle', 'raven', 'gull', 'songbird', 'squirrel', 'owl', 'waterbird', 'heron'].map(async (n) => [n, (await import(`../src/render/${n}View.js`))[`${n[0].toUpperCase()}${n.slice(1)}View`]])));
+const V = Object.fromEntries(await Promise.all(['deer', 'seal', 'eagle', 'raven', 'gull', 'songbird', 'squirrel', 'owl', 'waterbird', 'heron', 'grouse'].map(async (n) => [n, (await import(`../src/render/${n}View.js`))[`${n[0].toUpperCase()}${n.slice(1)}View`]])));
 const { ACT: DEER } = await import('../src/game/deer.js'), { ACT: SEAL } = await import('../src/game/seals.js');
 
 let seed = 7, people = [];
@@ -46,7 +46,7 @@ const sight = { people: () => people, water: () => 0, splash() {}, compile: asyn
 const ALL = {
   loon: [() => new V.waterbird('loon', isl, ...own), 'float'], harlequin: [() => new V.waterbird('harlequin', isl, ...own), 'float'], goldeneye: [() => new V.waterbird('goldeneye', isl, ...own), 'float'],
   eagle: [() => new V.eagle(...own), 'perch'], raven: [() => new V.raven(...own), 'perch'], gull: [() => new V.gull(...own), 'perch'], owl: [() => new V.owl(isl, ...own), 'perch'],
-  heron: [() => new V.heron(isl, ...own), 'perch'],
+  heron: [() => new V.heron(isl, ...own), 'perch'], grouse: [() => new V.grouse(isl, ...own), 'perch'],
   thrush: [() => new V.songbird('thrush', isl, ...own), 'perch'], wren: [() => new V.songbird('wren', isl, ...own), 'perch'], chickadee: [() => new V.songbird('chickadee', isl, ...own), 'perch'],
   squirrel: [() => new V.squirrel({ boughs: () => [] }, ...own), 'stand'], seal: [() => new V.seal(...own), 'watch', SEAL, 'pup'], deer: [() => new V.deer(...own), 'watch', DEER, 'doe'],
 };

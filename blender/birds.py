@@ -251,7 +251,8 @@ class Maker:
             for q, m, d, long, wide, lift, sharp, (a, b) in L.face_feathers(h, F, f["skull"], kind, rng):
                 fp, ff, fn, fc, who = small(q, m, d, long, wide, a, b, rng, lift=lift, f=f["skull"], sharp=sharp)
                 k = ramp(0.003, back, q[:, 1])[:, None] * 0.6
-                parts.append((self.H(fp), ff, fn @ self.HR.T, fc, (self.all(len(q), "head") * (1 - k) + self.all(len(q), "neck3") * k)[who], PLUME))
+                w = self.trunk_w(self.H(q)) if getattr(L, "ONE_NECK", False) else self.all(len(q), "head") * (1 - k) + self.all(len(q), "neck3") * k          # (as what they lie on)
+                parts.append((self.H(fp), ff, fn @ self.HR.T, fc, w[who], PLUME))
         h, F, n = skinned(f["lower"], "lower", 90 if far else getattr(L, "CHIN_FACES", 700))
         col, horn = L.chin(h, n, kind)
         parts.append((self.H(h), F, n @ self.HR.T, col, self.all(len(h), "jaw"), np.where(horn[F].mean(1) > 0.5, beak, PLUME)))

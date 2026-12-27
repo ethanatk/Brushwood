@@ -41,7 +41,7 @@ nesting puffins and no salmon runs.
 | [x] | Loons and sea ducks: common loon, harlequin duck, Barrow's goldeneye | Bays and lakes | Often |
 | | **Woodland birds, heard more than seen** | | |
 | [x] | Songbirds: varied thrush, Pacific wren, chestnut-backed chickadee | Woods by day, most at dawn | Heard daily, small ones flitting |
-| [ ] | Sooty grouse | Hooting from conifers on the slopes | Heard often, seen rarely |
+| [x] | Sooty grouse | Hooting from conifers on the slopes | Heard often, seen rarely |
 | [x] | Owl | Woods at night | Heard some nights, seen rarely |
 | | **A showpiece** | | |
 | [ ] | The herring spawn | One bay turned milky turquoise, with gulls, eagles, sea lions and whales gathered | One place, for a while |
@@ -394,3 +394,32 @@ Its neck has eight bones, posed as one slope each (`SHAPES`), so it can stand in
 **Not built:** colonies and nests; its prey (the fish appears in its bill).
 
 **A fault found with it, in other birds too:** clips that hold the trunk equally high share one list of numbers in the `.glb`, and `birdView.js` took the standing height off that list once for each. The heron sank into the ground as it swallowed; the owl roosted and preened 18 cm too low, and the loon wailed 6 cm too low. Fixed for all, and `tools/checkHeads.mjs` checks it (`low`).
+
+## The sooty grouse (design approved by Ethan 26DEC2026; in the game the same day)
+
+**The bird.** `blender/grouse.py` writes `grouse.glb` and `grouse.json`, on the shared bird code; `design/grouse.html` shows it. The male is 0.50 m long and 0.70 m across the wings; the hen is drawn at 0.87 of his size (the file has both equally large).
+
+- Male: slate gray, brownish wings, white flecks on chin and flanks, a blackish tail with a broad pale band, a yellow comb over the eye.
+- His neck sacs: warty yellow skin in a ring of white feathers, on bones of their own (`sacR`, `sacL`). They lie inside the neck and swing out through it only for `hoot` and `strut`; `bib` swells the front of the neck.
+- Hen: barred and mottled brown, buff and dark, for sitting unseen on the forest floor. No comb, no sacs; `hoot` and `strut` are his alone.
+
+**Movements:** perch, watch (neck up, frozen), rest, hoot (5 s, six hoots, at 0.14 + 0.112 i of the clip), strut (tail fanned upright, wings let down, a bow with one hoot), browse (conifer needles), peck, preen, walk, takeoff (a steep burst, 1 s), flap (nine beats a second), soar (on set, bowed wings), land (from a little above, on ground or bough).
+
+**Painted style.** Tried on seed 1701 in sun, forest shade and dusk, and on a bough. No new inks: the male takes the raven's and gulls' (`plume`), the hen the owl's (`owl`). The ducks' turned him purple, the squirrel's turned her orange.
+
+### How it lives (src/game/grouse.js, drawn by src/render/grouseView.js; not reviewed by Ethan yet)
+
+- On seed 1701: 49 homes with 99 grouse, a male and up to two hens in each; a male lives within 450 m of 55% of the woods.
+- By day about half their time is on open ground at the wood's edge (pecking, walking a little, sitting tight), the rest in firs and on dead treetops, where he also eats needles.
+- He hoots about once a minute, only from a tree: six low notes (AMB-21), heard some 500 m off. On the ground he struts, tail fanned and yellow neck sacs out, about 3 m from a hen: some 17 times an hour.
+- By night and in storms they sit in firs, silent.
+- People: they trust to their colors. The neck goes up at about 12 m from someone walking, and they burst up at 3; creeping, 7 and 2; running, 30 and 8; from an ATV, 52 and 15. Some walk off first. One sitting tight doesn't raise its neck at all. They come down some 90 m off.
+- Sit still in one of their clearings, and one is likely to come within about 11 m in a quarter of an hour.
+- A tree felled within 45 m, or chopping within 12 m, puts them up.
+- The sounds are made in code, timed to the movements: the hoots, one soft hoot in the strut, the roar of wings. The pitch (112 to 126 Hz) is from memory, not looked up. Not judged by ear.
+- Testing tools (`;`): find the grouse, and have the nearest one hoot (or strut, if he's on the ground).
+- Check: `node tools/checkGrouse.mjs`. Looked over in the game 26DEC2026: standing, strutting, hooting on a bough, a hen freezing, walking off and bursting up. Not yet tried with a second player really joined.
+
+**Not built:** nests and chicks.
+
+**Shared code touched:** `birds.py` has an option, `ONE_NECK`, that hangs the feathers at the back of the head on the same bones as the neck under them. Only the grouse uses it; no other bird was rebuilt.

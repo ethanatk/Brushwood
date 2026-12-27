@@ -214,6 +214,7 @@ priorities count only within this group. Wildlife should go quiet in heavy rain 
 | [x] | AMB-18 | Red squirrel: barks at whoever is near its tree, its long rattle, a squeak as it bolts, claws on bark, and light feet on the ground (footstep recordings) | Conifer woods by day | Hit | Place | 1 |
 | [x] | AMB-19 | Sea ducks: harlequins' squeaks, the goldeneye drake's double buzz and their whistling wings, a croak when put up, with splashes and wingbeats (swimming and cloth recordings) | Along the shore and on lakes by day | Hit ×4 or 5 each | Place | 2 |
 | [x] | AMB-20 | Great blue heron: two deep, harsh croaks as it stands, one as it's put up, with heavy wingbeats and splashes (swimming and cloth recordings) | Still water's edge, some days | Hit ×4 or 5 each | Place | 2 |
+| [x] | AMB-21 | Sooty grouse: his six low hoots from a tree, one soft hoot as he struts, and the roar of wings when one bursts up, with a rustle as it lands (cloth recording) | Woods by day in spring, most at first light and toward evening | Hit ×5, 3 and 5 | Place | 2 |
 
 ## Silent on purpose
 
@@ -236,7 +237,7 @@ priorities count only within this group. Wildlife should go quiet in heavy rain 
   - Every recording needs a license that allows use in the game. Note its source, author and license
     in the project when it's added.
 - **Wildlife (19DEC2026):** no wildlife sounds until the animals are built and in the game. The deer, the bald eagle, the raven, the
-  gulls, the songbirds, the harbor seal, the red squirrel, the great horned owl, the loon, the sea ducks and the great blue heron are (26DEC2026). The snort, the seal's breath and grunt, the squirrel's barks and rattle, and the birds' calls are made in code, not judged by ear; recordings would be better. No crickets or insects: it's March (AMB-02 and AMB-11 dropped).
+  gulls, the songbirds, the harbor seal, the red squirrel, the great horned owl, the loon, the sea ducks, the great blue heron and the sooty grouse are (26DEC2026). The snort, the seal's breath and grunt, the squirrel's barks and rattle, and the birds' calls are made in code, not judged by ear; recordings would be better. No crickets or insects: it's March (AMB-02 and AMB-11 dropped).
 
 ## Notes for whoever builds it
 

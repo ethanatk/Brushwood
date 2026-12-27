@@ -816,6 +816,43 @@ function whistler(r) {
   return [fade(o, 0.02)];
 }
 
+// A sooty grouse's hoots: when each begins, s into its movement, and the one as he bows to a hen (the hoot and the strut in blender/grouse.py; tools/checkGrouse.mjs compares them)
+export const BOOMS = [0.70, 1.26, 1.82, 2.38, 2.94, 3.50], BOW = 3.6;
+export const GROUSE_FROM = 0.6;         // s into his hooting that the sound begins
+/** One of them: as low as a big drum, soft at both ends, like breath over the mouth of a jug. The notes above it are there so that small speakers have something of it. */
+function boomed(o, at, r, f, T, g) {
+  const n = len(T), a0 = len(at), air = filt(filt(white(n, r), 'bp', f * 2, 1.2), 'lp', f * 4);
+  let ph = 0;
+  for (let i = 0; i < n && a0 + i < o.length; i++) {
+    const u = i / n, e = g * smooth(0, 0.26, u) * (1 - smooth(0.42, 1, u));
+    ph += (TAU * f * (0.90 + 0.13 * Math.sin(Math.PI * Math.min(u * 1.2, 1)) - 0.05 * smooth(0.6, 1, u))) / RATE;
+    o[a0 + i] += e * (Math.sin(ph) + 0.42 * Math.sin(2 * ph + 0.4) + 0.16 * Math.sin(3 * ph + 0.9) + 0.05 * Math.sin(4 * ph)) + 0.35 * e * air[i];
+  }
+}
+/** Six, the first ones softer; and the woods giving back a little. */
+function booms(r) {
+  const n = len(4.3), o = new Float32Array(n), f = between(r, 112, 126);
+  BOOMS.forEach((t, k) => boomed(o, t - GROUSE_FROM, r, f * (1 + 0.012 * Math.min(k, 3)), between(r, 0.40, 0.46), [0.55, 0.75, 0.92, 1, 1, 0.86][k] * between(r, 0.95, 1.04)));
+  const back = filt(Float32Array.from(o), 'lp', 260);
+  for (const [late, g] of [[0.11, 0.13], [0.21, 0.10], [0.34, 0.07], [0.5, 0.04]]) { const d = len(late * between(r, 0.92, 1.08)); for (let i = d; i < n; i++) o[i] += g * back[i - d]; }
+  return [fade(o, 0.15)];
+}
+/** One, close to her. */
+function boom(r) { const o = new Float32Array(len(0.8)); boomed(o, 0.02, r, between(r, 114, 128), 0.52, 1); return [fade(o, 0.05)]; }
+/** Put up: short stiff wings beating nine times a second, each beat a thud and a rush of air. It makes one jump. */
+function burst(r) {
+  const T = 2.1, n = len(T), o = new Float32Array(n), air = filt(white(n, r), 'bp', 620, 0.7), thin = filt(white(n, r), 'bp', 2100, 0.8), low = filt(white(n, r), 'lp', 190), rate = 9 * between(r, 0.96, 1.05);
+  let ph = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / RATE, b = t * rate, u = b % 1, e = smooth(0, 0.02, t) * (1 - 0.35 * smooth(0.4, 1, t)) * (1 - smooth(0.9, T, t)) ** 1.4;
+    const down = smooth(0, 0.12, u) * (1 - smooth(0.24, 0.52, u)), back = 0.4 * smooth(0.5, 0.62, u) * (1 - smooth(0.7, 0.95, u));
+    if (u < rate / RATE) ph = 0;
+    ph += (TAU * (118 - 60 * Math.min(u * 3, 1))) / RATE;
+    o[i] = e * ((down + back) * (2.2 * air[i] + 1.1 * thin[i]) + down * (2.4 * low[i] + 0.32 * Math.sin(ph)) + 0.12 * air[i]);
+  }
+  return [fade(o, 0.05)];
+}
+
 // A great blue heron's croaks: when each begins, s into its call (the clip in blender/heron.py; tools/checkHerons.mjs compares them); and when the sound of each movement begins
 export const FRAANK = [0.576, 1.2], HERON_FROM = { call: 0.5, takeoff: 0.6 };
 /** One of them: deep in a long throat, a rasp more than a note, wide open in the middle and choked off at the end. "Fraaank." */
@@ -1018,6 +1055,10 @@ export const SOUNDS = {
 
   fraanks: H('AMB-20', 'A great blue heron croaks', 4, fraanks, 0.75),
   fraank: H('AMB-20', 'A great blue heron, put up', 5, fraank, 0.75),
+
+  booms: H('AMB-21', 'A sooty grouse hoots', 5, booms, 0.8),
+  boom: H('AMB-21', 'A sooty grouse, to his hen', 3, boom, 0.7),
+  burst: H('AMB-21', 'A grouse bursts up', 5, burst, 0.8),
 
   chk: H('AMB-18', 'A red squirrel scolds', 6, chk, 0.65),
   rattle: H('AMB-18', 'A red squirrel’s rattle', 4, rattling, 0.6),

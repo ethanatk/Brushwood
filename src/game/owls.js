@@ -30,11 +30,22 @@ export const K = {
 /** Where one can sit out the day in a tall fir, in its own meters: [x, y, z, which way the bough goes, how much it sways, when]. (tools/findRoosts.mjs; the slimmer
  *  firs have no room. 5 cm over the twig, as the needles beside it stand higher.) */
 const ROOSTS = [[1.157, 10.513, -0.4, -0.332, 0.193, 0.01], [-1.065, 13.513, 0.234, 2.925, 0.208, 0.456]];
-/** Those of a tree, as it stands: [{ x, y, z, along: which way the bough goes on the map, from: the tree, sway, phase }]. */
-export function roostsOf(t) {
+/** Those of a tree, as it stands: [{ x, y, z, along: which way the bough goes on the map, from: the tree, sway, phase }]. list: others than the owls' (grouse.js). */
+export function roostsOf(t, list = ROOSTS) {
   if (!t || t.kind !== 0) return [];
   const c = Math.cos(t.rot), s = Math.sin(t.rot), k = t.scale;
-  return ROOSTS.map(([x, y, z, way, sway, phase]) => ({ x: t.x + (x * c + z * s) * k, y: t.y + y * k, z: t.z + (z * c - x * s) * k, along: way - t.rot, from: t, sway, phase }));
+  return list.map(([x, y, z, way, sway, phase]) => ({ x: t.x + (x * c + z * s) * k, y: t.y + y * k, z: t.z + (z * c - x * s) * k, along: way - t.rot, from: t, sway, phase }));
+}
+
+/** Which ways one can go from a bough like that, and come to it: headings. */
+export function boughWays(A, p) {
+  const outs = [], ways = [], up = (m) => (m < 5 ? 0.2 * m : 1 + 0.32 * (m - 5)), down = (m) => (m < 9 ? -0.6 : 0.25 * (m - 9) - 0.6);
+  for (const k of [0, 0.25, -0.25, 0.5, -0.5]) {
+    const h = p.along + k;
+    if (A.clear(p.x, p.y, p.z, h, 42, up, p.from)) outs.push(h);
+    if (A.clear(p.x, p.y, p.z, h, 42, down, p.from)) ways.push(h + Math.PI);
+  }
+  return { outs, ways };
 }
 
 export class Owls extends Walkers {
@@ -71,12 +82,7 @@ export class Owls extends Walkers {
 
   /** Puts p in `out` if one can fly in to it, toward the trunk, and out again. */
   roost(A, p, out) {
-    const outs = [], ways = [], up = (m) => (m < 5 ? 0.2 * m : 1 + 0.32 * (m - 5)), down = (m) => (m < 9 ? -0.6 : 0.25 * (m - 9) - 0.6);
-    for (const k of [0, 0.25, -0.25, 0.5, -0.5]) {
-      const h = p.along + k;
-      if (A.clear(p.x, p.y, p.z, h, 42, up, p.from)) outs.push(h);
-      if (A.clear(p.x, p.y, p.z, h, 42, down, p.from)) ways.push(h + Math.PI);
-    }
+    const { outs, ways } = boughWays(A, p);
     if (outs.length && ways.length) out.push({ x: p.x, y: p.y, z: p.z, id: null, low: false, flat: false, roost: true, along: p.along, calm: 0.55, ways, outs });
   }
 
