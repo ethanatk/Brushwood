@@ -910,6 +910,37 @@ function claws(r) {
   return [fade(o, 0.02)];
 }
 
+/** A river otter up from a dive with somebody near: blown out hard through nose and mouth, a "hah!", and a sniff after it. */
+function huff(r) {
+  const n = len(0.75), f = between(r, 1050, 1350), out = between(r, 0.07, 0.10), blow = (t) => smooth(0, 0.012, t) * Math.exp(-Math.max(t - 0.035, 0) / out), sniff = (t) => 0.16 * smooth(0.36, 0.41, t) * (1 - smooth(0.46, 0.56, t));
+  const o = mul(sweep(white(n, r), 'bp', (i) => f * (0.85 + 0.7 * Math.exp(-(i / RATE) / 0.05) + 0.8 * smooth(0.3, 0.4, i / RATE)), 0.8), (i) => blow(i / RATE) + sniff(i / RATE));
+  add(o, mul(filt(pink(n, r), 'lp', 620), (i) => blow(i / RATE)), 0.55);
+  add(o, mul(filt(filt(white(n, r), 'hp', 2600), 'lp', 7500), (i) => blow(i / RATE)), 0.2);
+  return [fade(filt(o, 'hp', 110), 0.08)];
+}
+/** Otters keeping track of one another: one short clear chirp, almost a bird's, up and down again; sometimes two. */
+function chirp(r, k) {
+  const o = new Float32Array(len(0.75)), v = between(r, 0.93, 1.08), one = (at, g) => {
+    const T = between(r, 0.13, 0.18), hz = (u) => v * (2350 + 1500 * Math.sin(Math.PI * Math.min(u * 1.25, 1)) - 500 * u);
+    whistle(o, at, T, hz, (u) => g * swell(u, 0.12, 0.45), 0.35);
+    whistle(o, at, T, (u) => hz(u) * 3.01, (u) => 0.12 * g * swell(u, 0.15, 0.5), 0.1);
+  };
+  one(0.005, 0.9);
+  if (k % 3 === 2) one(between(r, 0.26, 0.34), 0.75);
+  return [fade(filt(o, 'hp', 900), 0.05)];
+}
+/** ... and among themselves, at play or lying close: a low chuckling mumble. */
+function chuckle(r) {
+  const many = 4 + Math.floor(r() * 4), o = new Float32Array(len(many * 0.13 + 0.3)), f0 = between(r, 215, 280);
+  let t = 0.005;
+  for (let k = 0; k < many; k++) {
+    const T = between(r, 0.05, 0.085), f = f0 * between(r, 0.9, 1.12), g = between(r, 0.6, 1) * (1 - (0.35 * k) / many);
+    voiced(o, t, T, r, { hz: (s) => f * (1.12 - 0.3 * (s / T)), buzz: 0.45, buzzAt: between(r, 48, 62), breath: 0.3, tone: (h) => 0.8 * hump(h, 520, 260) + 0.45 * hump(h, 1250, 380) + 0.2 * hump(h, 2300, 600), loud: (u) => g * smooth(0, 0.18, u) * (1 - smooth(0.55, 1, u)) });
+    t += T + between(r, 0.025, 0.06);
+  }
+  return [fade(filt(o, 'hp', 140), 0.06)];
+}
+
 // ---------------------------------------------------------------- the thing in the sky
 /** A low hum that is never quite one note, with something higher wavering in it. Every pitch comes round whole. */
 function hum(secs, r) {
@@ -1064,6 +1095,10 @@ export const SOUNDS = {
   rattle: H('AMB-18', 'A red squirrel’s rattle', 4, rattling, 0.6),
   squeak: H('AMB-18', 'A red squirrel bolts', 3, squeak, 0.5),
   claws: H('AMB-18', 'Claws on bark', 6, claws, 0.5),
+
+  huff: H('AMB-22', 'An otter huffs at you', 5, huff, 0.65),
+  chirp: H('AMB-22', 'An otter chirps to the others', 6, chirp, 0.55),
+  chuckle: H('AMB-22', 'Otters chuckling together', 5, chuckle, 0.55),
 
   hum: L('UFO-01', 'The saucer', (r) => hum(16, r)),
   beam: L('UFO-02', 'Its beam', (r) => beam(8, r)),

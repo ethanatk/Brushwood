@@ -24,7 +24,7 @@ nesting puffins and no salmon runs.
 | [x] | Sitka black-tailed deer | Meadow edges, open woods and beaches, mostly dawn and dusk, in twos to fours | Most days |
 | [ ] | Mountain goat | Ledges and summits, small bands | Most trips up high |
 | [ ] | Brown bear | One early male, far off on a beach or open slope; leaves when he notices you | Rare |
-| [ ] | River otter | Lake and river banks, sheltered shores | Some days |
+| [x] | River otter | Lake and river banks, sheltered shores | Some days |
 | [ ] | Mink | Tide line and stream banks | Now and then |
 | [x] | Red squirrel | Conifer woods; scolds from a trunk | Often |
 | | **In the sea** | | |
@@ -423,3 +423,49 @@ Its neck has eight bones, posed as one slope each (`SHAPES`), so it can stand in
 **Not built:** nests and chicks.
 
 **Shared code touched:** `birds.py` has an option, `ONE_NECK`, that hangs the feathers at the back of the head on the same bones as the neck under them. Only the grouse uses it; no other bird was rebuilt.
+
+## The river otter (design approved by Ethan 27DEC2026; in the game the same day)
+
+**The animal.** `blender/otter.py` (shape and coats) and `blender/otter_moves.py` (skeleton and movements) write `otter.glb` and `otter.json`; `design/otter.html` shows it. Life-size: 1.15 m long with the tail, 0.23 m at the shoulder.
+
+- A long tube of a body, broadest at the hips; a neck as thick as the head; a flat head with small ears and eyes set high; a thick tail tapering from the hips, a little over a third of head and body; webbed feet; stout whiskers.
+- Chocolate brown, darker on the legs and tail, with grayish buff on cheeks, chin and throat.
+- Two coats on one skeleton: `otterCoat` (dry, soft) and `otterWet` (dark, in shining spikes). When wet, the skin's color (`hide`, and the far version) is multiplied by `wet` from `otter.json`, and its roughness goes from 0.85 to 0.5.
+- `otterFar`: 2,306 triangles, both coats; near, about 42,500 dry and 36,000 wet. `fish` is a small Dolly Varden, to be shown only in `eat`.
+
+**Movements.** On land: stand (nosing about), alert, sit (upright on its haunches), rest (curled asleep, opening an eye), groom, roll (on its back), eat (a fish between the forepaws), shake (wet to dry), walk (0.55 m/s), lope (1.9, the humped bound), run (4.2), slide (on its belly). In water: enter, paddle (0.8 m/s, head, back and tail at the surface), float (rises to look about), dive (back and tail rolling under), swim (1.4 m/s, under water), out.
+
+- `paddle`, `float` and `dive` have the water's surface at height 0; `swim` has its own middle there.
+- `enter`, `dive` and `out` end somewhere else than they begin: `ends` in `otter.json` says how far on and up to move the figure, and how far its nose is tipped down, when `swim` or `stand` takes over. `out` climbs a bank 0.10 m above the water (`bank`). "The whole trip" on the design page plays them all joined.
+- Checked by measuring: loops close exactly, joins are within 0.2 mm, feet slip under 0.1 m/s while down (one running forefoot reads 0.5 in the single frame it lands), and nothing goes more than 1.5 cm into the ground.
+
+**Painted style.** Tried on seed 1701 on a lakeshore: sun, forest shade, dusk, and in the water. No new inks: the deer's (`coat: true`) suit it, dry and wet. The owl's come close, a little darker; the seal's turned it nearly black, the squirrel's rust. In the lake, `sea` at the water's height hides what's under, as for the loons.
+
+**For the mink and the sea otter:** `otter_moves.py` keeps the cross-sections (`SECT`), joints (`J`) and gaits (`GAITS`) in tables at the top, apart from the posing; the path-following that bends a long body through a dive (`Line`, `thread`) and the wet coat carry over.
+
+**Facts used:** size, colors, groups usually under ten, swimming about 6 mph, small catches eaten in the water and larger ones ashore (Alaska Department of Fish and Game; Animal Diversity Web); paddling at the surface and undulating under water (Fish 1994, Journal of Mammalogy).
+
+### How it lives (src/game/otters.js, drawn by src/render/otterView.js; not reviewed by Ethan yet)
+
+- On seed 1701: 50 families of one to four, 118 otters in all, 23 of the families on fresh water, the rest on sheltered sea shores. Each has two to five landing places. On any day about 60% are home, so from 44% of the shores there's a family within 300 m.
+- A family does things together: fishing (paddling, diving, coming up), ashore (shaking dry, grooming, rolling, chasing about), asleep, and moving on along the shore. They're ashore about 40% of the time, and sleep more at midday, at night and in storms.
+- Most shores are gentle, and there they wade or slide in and out. The plunge and the climb out are for steep banks (23 of 196 landing places).
+- They don't land by fires, tents or vehicles, and keep clear of logs and driftwood when they settle.
+
+| How you come, while they're ashore | Heads come up at | All gone by |
+|---|---|---|
+| Boat, motor on | 50 m | 35 m |
+| Running | 41 m | 27 m |
+| Walking | 24 m | 13 m |
+| Canoe, easy strokes | 3 m | 3 m |
+| Creeping, and stopping whenever they look | 4 m | most stay, down to about 5 m |
+| Sitting still 15 m off | they don't | they stay |
+
+- Frightened, all are in the water in about 2.5 s. About 27 s later one is up to look at you, huffing; they come ashore again after about two and a half minutes, if you back off. In the water they come nearer to somebody who keeps still.
+- A tree felled within 55 m sends them into the water; within 110 m it makes them look up.
+- The host moves them; about 0.4 KB/s for each otter. The behavior takes about 0.04 ms a step, and drawing a family about 0.3 ms.
+- The sounds (AMB-22) are made in code, not judged by ear: a huff, a chirp and a chuckle. Splashes, feet and chewing are the recordings.
+- Testing tools (`;`): the Otters folder finds them.
+- Check: `node tools/checkOtters.mjs`; `checkHeads.mjs` covers them too. Looked over in the game 27DEC2026, on a lake and a beach. Not yet tried with a second player really joined, nor watched on a river.
+
+**Not built:** pups, slides worn into banks, tracks and leavings.

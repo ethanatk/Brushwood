@@ -9,6 +9,7 @@
 // The loons wail across the water, and laugh when something worries them; harlequins squeak; a goldeneye drake buzzes as he throws back his head, and their wings whistle.
 // The sooty grouse hoots from high in a fir, so low that it's hard to say from where, and goes up from underfoot with a roar of wings.
 // The great blue herons croak, deep and harsh, above all as they're put up; their big wings are heard close by, and so is the water as they strike.
+// The river otters huff at whoever they come up to look at, chirp to keep together, and chuckle at play; and there's the water, their feet, and what they're eating.
 import { ACT } from '../game/deer.js';
 import { ACT as SEAL } from '../game/seals.js';
 import { ACT as DOING, BARKS } from '../game/squirrels.js';
@@ -16,20 +17,23 @@ import { ACT as DOES, TOUCH } from '../game/eagles.js';
 import { ACT as OWL } from '../game/owls.js';
 import { ACT as HERON } from '../game/herons.js';
 import { ACT as GROUSE, LEAP } from '../game/grouse.js';
+import { ACT as OTTER } from '../game/otters.js';
 import { BOW, GROUSE_FROM, HERON_FROM, LOON_FROM, OWL_FROM } from './synth.js';
 import { underfoot } from './underfoot.js';
 import { also, GROUND } from './doings.js';
 
 const any = (a, b) => a + (b - a) * Math.random(), clamp = (x, a = 0, b = 1) => Math.min(Math.max(x, a), b);
-const FAR = { puff: 48, grunt: 85, slap: 34, dip: 60, snort: 170, stamp: 45, step: 16, run: 75, chatter: 480, wings: 45, strike: 150, croak: 420, tok: 130, gull: 330, kek: 90, settle: 40, thrush: 215, wren: 125, dee: 75, tsip: 42, scold: 45, flutter: 11, bark: 85, rattle: 150, squeak: 40, claws: 15, hoot: 640, wail: 760, laugh: 420, hoo: 60, squeal: 75, peent: 95, growl: 60, whistler: 130, dive: 38, fraank: 420, booms: 520, boom: 90, burst: 85 };               // m
+const FAR = { puff: 48, grunt: 85, slap: 34, dip: 60, snort: 170, stamp: 45, step: 16, run: 75, chatter: 480, wings: 45, strike: 150, croak: 420, tok: 130, gull: 330, kek: 90, settle: 40, thrush: 215, wren: 125, dee: 75, tsip: 42, scold: 45, flutter: 11, bark: 85, rattle: 150, squeak: 40, claws: 15, hoot: 640, wail: 760, laugh: 420, hoo: 60, squeal: 75, peent: 95, growl: 60, whistler: 130, dive: 38, fraank: 420, booms: 520, boom: 90, burst: 85, huff: 75, chirp: 130, chuckle: 32, plop: 42, paws: 17, crunch: 20 };               // m
 const STAMP = 1.65;                     // s into the clip that the foot comes down (blender/deer_moves.py)
 /** When hooves land in each gait, as shares of a stride: those that come down as good as together are one sound. */
 const LANDS = { walk: [0, 0.25, 0.5, 0.75], trot: [0, 0.5], bound: [0.02], gallop: [0, 0.14, 0.42, 0.55] };
 
 export class AnimalSounds {
   /** deer: Deer; view: DeerView; the rest: the birds' views. */
-  constructor({ doings, scape, island, ground, weather, deer, view, sealView, eagleView, ravenView, gullView, squirrelView, owlView, heronView, grouseView, waterfowl, singers }) {
-    Object.assign(this, { doings, scape, island, ground, weather, view, sealView, eagleView, ravenView, gullView, squirrelView, owlView, heronView, grouseView, waterfowl, singers });
+  constructor({ doings, scape, island, ground, weather, deer, view, sealView, eagleView, ravenView, gullView, squirrelView, owlView, heronView, grouseView, otterView, waterfowl, singers }) {
+    Object.assign(this, { doings, scape, island, ground, weather, view, sealView, eagleView, ravenView, gullView, squirrelView, owlView, heronView, grouseView, otterView, waterfowl, singers });
+    also(otterView, 'onSplash', (x, y, z, hard) => this.doings.at('otter', 'slosh', x, y, z, { size: 1.8, far: FAR.plop * (0.5 + hard), gain: 0.2 + 0.9 * hard, rate: 1.75 - 0.35 * hard, vary: 0.08 }));
+    also(otterView, 'onShake', (x, y, z) => { for (const [wait, gain] of [[0, 0.35], [0.22, 0.5], [0.45, 0.4]]) this.doings.at('otter', 'cloth', x, y, z, { size: 1.4, far: FAR.paws, gain, rate: 2.1, vary: 0.1, wait }); });
     also(heronView, 'onSplash', (x, y, z, hard) => this.doings.at('heron', 'slosh', x, y, z, { size: 2.2, far: FAR.dive * (0.5 + hard), gain: 0.15 + 0.7 * hard, rate: 1.6 - 0.2 * hard, vary: 0.08 }));
     for (const kind in waterfowl) also(waterfowl[kind], 'onSplash', (x, y, z, hard) => { const loon = kind === 'loon'; this.doings.at(kind, 'slosh', x, y, z, { size: loon ? 2.2 : 1.6, far: FAR.dive * (0.6 + hard), gain: 0.25 + 0.55 * hard, rate: (loon ? 1.45 : 1.85) - 0.2 * hard, vary: 0.08 }); });
     also(gullView, 'onSplash', (x, y, z) => this.doings.at('gull', 'slosh', x, y, z, { size: 2, far: FAR.settle, gain: 0.45, rate: 1.7 }));
@@ -39,7 +43,7 @@ export class AnimalSounds {
     also(eagleView, 'onSplash', (x, y, z) => { const D = this.doings, how = { size: 4, far: FAR.strike }; D.at('eagle', 'plunge', x, y, z, { ...how, gain: 1.1, rate: 1.75 }); D.at('eagle', 'slosh', x, y, z, { ...how, gain: 0.9, rate: 1.3, wait: 0.12 }); });
     this.forget();
   }
-  forget() { this.was = new Map(); this.birds = new Map(); this.others = new Map(); this.small = new Map(); this.seals = new Map(); this.squirrels = new Map(); this.owls = new Map(); this.fowl = new Map(); this.tall = new Map(); this.grouse = new Map(); this.cried = {}; }
+  forget() { this.was = new Map(); this.birds = new Map(); this.others = new Map(); this.small = new Map(); this.seals = new Map(); this.squirrels = new Map(); this.owls = new Map(); this.fowl = new Map(); this.tall = new Map(); this.grouse = new Map(); this.otters = new Map(); this.cried = {}; }
 
   /** One blows, and now and then again as it goes. */
   snort({ x, z }) {
@@ -65,6 +69,7 @@ export class AnimalSounds {
     if (this.owlView.ready) this.hooters();
     if (this.heronView.ready) this.herons();
     if (this.grouseView.ready) this.hens();
+    if (this.otterView.ready) this.family();
     const fowl = new Map();
     for (const kind in this.waterfowl) if (this.waterfowl[kind].ready) this.afloat(kind, this.waterfowl[kind], fowl);
     this.fowl = fowl;
@@ -100,6 +105,31 @@ export class AnimalSounds {
       D.at('seal', on[0], p.x, p.y, p.z, { size: 2.5, far: FAR.slap, gain: 0.5 * on[1] * hard, rate: on[2] * 0.8, cut: on[3] });
     }
     this.seals = now;
+  }
+
+  /** The river otters: from where the game has them, as a chirp carries a good way over the water. */
+  family() {
+    const D = this.doings, S = this.scape, now = new Map(), time = performance.now() / 1000, C = (this.cried.otter ??= { at: 0 });
+    for (const q of this.otterView.about) {
+      const d = Math.hypot(q.x - S.x, q.y - S.y, q.z - S.z), was = this.otters.get(q.id), n = { act: q.act, since: q.since, t: time, x: q.x, z: q.z, run: 0 };
+      now.set(q.id, n);
+      if (!was || d > FAR.chirp) continue;
+      const dt = Math.min(time - was.t, 0.5), new_ = was.act !== n.act, went = Math.hypot(q.x - was.x, q.z - was.z), say = (name, how) => { C.at = time; D.at('otter', name, q.x, q.y + 0.2, q.z, { wait: d / 343, vary: 0.04, rate: q.size < 0.93 ? 1.1 : 1, ...how }); };
+      if (new_ && d < FAR.huff && ((n.act === OTTER.float && Math.random() < 0.75) || (n.act === OTTER.alert && Math.random() < 0.3))) say('huff', { size: 3, far: FAR.huff });
+      else if (time - C.at > 2.2) {
+        const many = this.otterView.about.length > 1, play = n.act === OTTER.lope || n.act === OTTER.roll || n.act === OTTER.groom;
+        if (many && Math.random() < dt * (n.act === OTTER.paddle ? 0.035 : n.act === OTTER.lope || n.act === OTTER.float ? 0.05 : 0)) say('chirp', { size: 5, far: FAR.chirp });
+        else if (many && play && d < FAR.chuckle && Math.random() < dt * 0.07) say('chuckle', { size: 2, far: FAR.chuckle });
+      }
+      if (n.act === OTTER.eat && d < FAR.crunch && Math.floor(n.since / 0.85) !== Math.floor(was.since / 0.85)) D.at('otter', 'chew', q.x, q.y + 0.1, q.z, { size: 1.4, far: FAR.crunch, gain: any(0.4, 0.8), rate: 1.25, vary: 0.1 });
+      if (d > FAR.paws || went > 1 || !(n.act === OTTER.walk || n.act === OTTER.lope || n.act === OTTER.run)) continue;
+      n.run = was.run + went;
+      if (n.run < (n.act === OTTER.walk ? 0.19 : 0.42)) continue;
+      n.run = 0;
+      const [name, loud, rate, cut] = GROUND[underfoot(this.island, q.x, q.z, this.weather.now, this.ground).on];
+      D.at('otter', name, q.x, q.y, q.z, { size: 1.4, far: FAR.paws, gain: (n.act === OTTER.walk ? 0.2 : 0.4) * loud, rate: rate * 1.45, cut, vary: 0.08 });
+    }
+    this.otters = now;
   }
 
   eagles() {
