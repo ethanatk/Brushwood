@@ -197,7 +197,14 @@ void rockLayer(vec3 p, vec3 N, float bold, inout vec3 alb, inout vec3 nrm, inout
 // hard ones stand out and the soft ones are worn back, so nrm leans up on a ledge and down where rock hangs over.
 float bed(float x) { float i = floor(x), f = fract(x); return mix(fract(sin(i * 127.1) * 43758.5), fract(sin((i + 1.0) * 127.1) * 43758.5), smoothstep(0.32, 0.68, f)); }
 // how far up through the beds a spot is, gently tilted and bent (by blurred noise: the sharp kind would scramble them)
-float layAt(vec3 p) { return p.y + dot(p.xz, vec2(0.085, -0.052)) + (textureLod(tDat, vec3(p.xz / 700.0, 2.0), 5.0).b - 0.5) * 60.0; }
+// (blended here and not by the graphics card, which does it in 256 steps: spread over 60 m of bend, each was a shift of some cm in the rock at arm's length)
+float layAt(vec3 p) {
+  ivec2 n = textureSize(tDat, 5).xy;
+  vec2 u = p.xz / 700.0 * vec2(n) - 0.5, f = fract(u);
+  ivec2 a = ivec2(floor(u)) & (n - 1), b = (a + 1) & (n - 1);
+  float bend = mix(mix(texelFetch(tDat, ivec3(a, 2), 5).b, texelFetch(tDat, ivec3(b.x, a.y, 2), 5).b, f.x), mix(texelFetch(tDat, ivec3(a.x, b.y, 2), 5).b, texelFetch(tDat, ivec3(b, 2), 5).b, f.x), f.y);
+  return p.y + dot(p.xz, vec2(0.085, -0.052)) + (bend - 0.5) * 60.0;
+}
 vec3 rockColor(vec3 alb, vec3 p, vec3 N, float lay, float upness, float hgt, float macro, float macro2, float dist, float boulder, inout vec3 nrm, out float moss) {
   float steepK = smoothstep(0.12, 0.45, 1.0 - upness) * (1.0 - boulder);
   // the thin beds fade out before they are too small to draw
@@ -221,10 +228,11 @@ vec3 rockColor(vec3 alb, vec3 p, vec3 N, float lay, float upness, float hgt, flo
   float st = textureLod(tDat, vec3(p.z / 190.0, p.y / 2600.0, 1.0), 4.0).b * sw.x + textureLod(tDat, vec3(p.x / 190.0, p.y / 2600.0, 1.0), 4.0).b * sw.y;
   float streak = smoothstep(0.5, 0.64, st + warp2 * 0.9 + (macro2 - 0.5) * 0.12) * steepK * smoothstep(0.35, 0.75, 1.0 - upness);
   alb *= mix(vec3(1.0), vec3(0.5, 0.5, 0.54), streak * 0.55);
+  alb *= 1.0 + boulder * 1.1 * smoothstep(0.1, -0.7, N.y);              // the light that rock below throws up at the underside of a ledge
   alb *= 0.86 + 0.24 * hgt;              // (its hollows are dark already: cliff.py)
   alb = mix(alb, vec3(dot(alb, vec3(0.333))) * vec3(1.3, 1.27, 1.22), smoothstep(260.0, 620.0, p.y + (macro - 0.5) * 120.0) * 0.5);
   // on a face it only takes hold on the ledges
-  float hold = mix((hgt - 0.5) * 0.2 + 0.3 * clamp(nrm.y, 0.0, 0.6) - 0.12 * steepK, (hgt - 0.5) * 0.55, boulder);
+  float hold = mix((hgt - 0.5) * 0.2 + 0.3 * clamp(nrm.y, 0.0, 0.6) - 0.12 * steepK, (hgt - 0.5) * 1.1 - 0.12, boulder);
   moss = smoothstep(0.42, 0.72, upness + hold + (macro2 - 0.5) * 0.4) * (1.0 - smoothstep(230.0, 420.0, p.y)) * smoothstep(3.0, 9.0, p.y) * (1.0 - 0.45 * boulder);
   return mix(alb, vec3(0.05, 0.078, 0.022) * (0.6 + 0.9 * hgt), moss * 0.75);
 }

@@ -6,6 +6,7 @@ import { ROCK } from './rapids.js';
 import { FALL } from './rivers.js';
 import { Ground } from './ground.js';
 import { caveWorld, inMouth, planCaves } from './caveSites.js';
+import { ledgesIn } from './ledges.js';
 import { WOOD_CELL, woodAt } from './wood.js';
 import { NO_SNOW, WOODED } from './chart.js';
 import { BRUSH_CELL, DEAD, ROCK_CELL, TREE_CELL, brushAt, rockAt, slopeAt as slope, treeAt } from './trees.js';
@@ -24,7 +25,7 @@ onmessage = ({ data }) => {
   }
   if (data.type === 'mouths') { isl.mouths = data.mouths; return; }         // where caves open: nothing grows there
   if (data.type === 'caves') { postMessage({ type: 'caves', id: data.id, plan: planCaves(caveWorld(isl, new Ground(isl, FALL)), data.kit) }); return; }
-  const fn = { tile, scatter, grass, brush, tallgrass, wood, map, chart }[data.type];
+  const fn = { tile, scatter, ledges, grass, brush, tallgrass, wood, map, chart }[data.type];
   if (fn) fn(data);
 };
 
@@ -199,6 +200,13 @@ function scatter({ id, x0, z0, size }) {
   for (let k = 0; k < R.length; k += ROCK) if (R[k] >= x0 && R[k + 1] >= z0 && R[k] < x0 + size && R[k + 1] < z0 + size) rocks.push(R[k], R[k + 9], R[k + 1], R[k + 4], R[k + 6], R[k + 5]);
   const t = new Float32Array(trees), d = new Float32Array(dead), b = new Float32Array(rocks);
   postMessage({ type: 'scatter', id, trees: t, dead: d, rocks: b }, [t.buffer, d.buffer, b.buffer]);
+}
+
+/** The ledges on the cliffs of a square (ledges.js). */
+let drawn = null;
+function ledges({ id, x0, z0, size }) {
+  const a = new Float32Array(ledgesIn(isl, (drawn ??= new Ground(isl, FALL)), x0, z0, size));
+  postMessage({ type: 'ledges', id, ledges: a }, [a.buffer]);
 }
 
 /** Boulders a waterfall has brought down: round its pool (leaving the outlet open), beside where it

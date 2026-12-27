@@ -5,10 +5,10 @@ import { SINK } from './swim.js';
 
 const HAUL = 0.4;               // m below the water: in it, one gets out on anything less than a step above that
 
-/** The ground as waterAt() and the rest ask for it (x, z), with the caves': for someone else, whose feet were last at height y. */
-export const groundFor = (caves, ground, y) => {
+/** The ground as waterAt() and the rest ask for it (x, z), with the caves' and the cliffs' ledges (world/ledges.js): for someone else, whose feet were last at height y. */
+export const groundFor = (caves, ground, y, ledges = null) => {
   const from = (x, z) => { const w = caves.water(x, z); return w !== null && y < w - HAUL ? w - HAUL : y; };
-  return Object.assign((x, z) => (caves.clearOf(x, z) ? ground.height(x, z) : caves.footing(x, z, from(x, z), caves.inside(x, y, z))), { water: (x, z) => (caves.inside(x, y, z) ? caves.water(x, z) : undefined) });
+  return Object.assign((x, z) => (caves.clearOf(x, z) ? Math.max(ground.height(x, z), ledges?.top(x, z, y) ?? -Infinity) : caves.footing(x, z, from(x, z), caves.inside(x, y, z))), { water: (x, z) => (caves.inside(x, y, z) ? caves.water(x, z) : undefined) });
 };
 
 /** What there is to put a thing down on in a cave at (x, z), for someone with their feet at about y: { y: the floor, mouth: is that in
@@ -28,7 +28,7 @@ export const caveFloor = (caves, y) => ({ height: (x, z) => caveSpot(caves, x, y
 
 export class Caving {
   /** ground: world/ground.js. The caves come later (`caves`): they're planned while the rest of the island loads. */
-  constructor(ground) { this.ground = ground; this.caves = null; this.y = 0; this.inside = false; this.day = 1; }
+  constructor(ground) { this.ground = ground; this.caves = null; this.ledges = null; this.y = 0; this.inside = false; this.day = 1; }
 
   /** Their feet are at (x, y, z). */
   at(x, y, z) {
@@ -44,7 +44,10 @@ export class Caving {
   from(x, z) { const w = this.inside ? this.caves.water(x, z) : null; return w !== null && this.y < w - HAUL ? w - HAUL : this.y; }
 
   /** How high the ground is at (x, z), for them. */
-  height(x, z) { return this.caves ? this.caves.footing(x, z, this.from(x, z), this.inside) : this.ground.height(x, z); }
+  height(x, z) {
+    const h = this.caves ? this.caves.footing(x, z, this.from(x, z), this.inside) : this.ground.height(x, z);
+    return this.ledges && !this.inside ? Math.max(h, this.ledges.top(x, z, this.y)) : h;          // (or that of a ledge on a cliff)
+  }
 
   /** The cave's water at (x, z): how high its top is; null if there's none; undefined out on the land, which has its own. */
   water(x, z) { return this.inside ? this.caves.water(x, z) : undefined; }

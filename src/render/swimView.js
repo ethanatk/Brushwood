@@ -166,6 +166,7 @@ export class SwimView {
     const { controls, camera, fig } = this, s = controls.swim, p = camera.position;
     if (s.on && !this.taught) { this.taught = true; this.ui.toast('You’re swimming. W swims, Shift goes easy, and stopping treads water.', { id: 'swim', time: 5500 }); }
     if (controls.climbing && !this.taughtClimb) { this.taughtClimb = true; this.ui.toast('You’re climbing. W climbs, S climbs down, A and D go across, and Space lets go.', { id: 'climb', time: 6000 }); }
+    if (controls.stopped > 0.5 && !this.taughtLedge) { this.taughtLedge = true; this.ui.toast('A ledge is in the way. Go round it with A or D, and rest on top if you like.', { id: 'climb', time: 6000 }); }
     if (controls.climbing) this.climbing = true; else if (s.on) this.climbing = false;
     const on = s.on || controls.climbing;
     this.out += ((on ? 1 : 0) - this.out) * (1 - Math.exp(-dt * (on ? 4 : 9)));

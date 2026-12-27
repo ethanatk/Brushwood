@@ -2,7 +2,7 @@
 // the mouse; / gives it back (ui/ui.js).
 import * as THREE from 'three';
 import { Jump, STEEP } from './game/jump.js';
-import { ACROSS, DOWN, HOLD, LET_GO, SEE, UP, across, hang, rock, tall } from './game/climb.js';
+import { ACROSS, DOWN, HOLD, LET_GO, SEE, UP, across, barred, hang, rock, tall } from './game/climb.js';
 
 const WALK = 3.6;              // m/s, an easy walking pace
 const RUN = 6;                 // m/s, a hard run (about 13 mph)
@@ -13,6 +13,9 @@ const RISE = 5;                // m/s: up a step quicker than this, the knees be
 const PUSH = 2.2;              // m/s: letting go of rock, how hard one pushes off from it
 const CLEAR = 0.45;            // m the eyes are kept from the ground as drawn: the camera draws nothing nearer than 0.3 m,
                                // and the corners of what it does draw reach 0.42 m, so any nearer and the rock shows a hole
+const NIGH = 0.34;             // m the eyes are kept from the rock of a ledge
+const AROUND = [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+const ASIDE = [[1, 0, 0], [0.7, -0.7, 0], [0, -1, 0], [0.7, 0, 0.7], [0.7, 0, -0.7], [0, 0, 1], [0, 0, -1], [0, -0.7, 0.7], [0, -0.7, -0.7], [0.7, 0.7, 0], [0, 1, 0], [-1, 0, 0]];      // which ways to draw aside: out, up, along
 
 const smooth = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
 
@@ -48,6 +51,11 @@ export class Controls {
     this.out = { x: 0, y: 0, z: 0 };    // where it leans out to, from over the feet, on the rock last climbed
     this.g = {}; this.g2 = {};
     this.cave = null;          // whether we're in one, and what's underfoot and in the way there (game/caving.js)
+    this.ledges = null;        // the ledges on the cliffs (world/ledges.js): in the way of climbers, and to stand on
+    this.resting = false;      // standing on one
+    this.rested = 0;           // s for which we'll still take hold of the bare rock, having walked off the end of one
+    this.stopped = 0;          // s for which one has been in our way, climbing
+    this.shy = new THREE.Vector3();     // how far the view has drawn aside from the rock of one
     this.ground = null;        // the ground as it's drawn (world/ground.js), to keep the eyes out of
     this.jolt = { pitch: 0, yaw: 0 };   // a knock to the view, which settles by itself
     this.tilt = null;          // a quaternion: how far what we're riding leans the view
@@ -98,7 +106,7 @@ export class Controls {
   place(p, at, mode = this.mode) {
     this.held = this.tilt = null; this.eye = 1.7;
     this.swim?.reset(); this.jump.stop(); this.feet = null;
-    this.climbing = false; this.off.set(0, 0, 0); this.lean = 0;
+    this.climbing = this.resting = false; this.rested = 0; this.off.set(0, 0, 0); this.shy.set(0, 0, 0); this.lean = 0;
     this.camera.position.copy(p);
     const d = new THREE.Vector3().subVectors(at, p).normalize();
     this.yaw = Math.atan2(-d.x, -d.z);
@@ -121,7 +129,7 @@ export class Controls {
     this.solids.update(p, dt);
     const s = this.swim, k = s ? s.surge() : 1, cx = s ? s.carry.x : 0, cz = s ? s.carry.z : 0;      // a stroke's own rhythm, and the current
     const mx = this.vel.x * k + cx, mz = this.vel.z * k + cz, n = Math.max(1, Math.ceil((Math.hypot(mx, mz) * dt) / 0.15)), x = p.x, z = p.z;
-    let hit = false;
+    let hit = false, bar = false;
     const over = this.jump.on ? this.jump.y : s?.over;                                              // jumping over what's low enough
     const c = this.cave;
     for (let i = 0; i < n; i++) {
@@ -129,7 +137,9 @@ export class Controls {
       p.x += (mx * dt) / n; p.z += (mz * dt) / n;
       hit = this.solids.push(p, undefined, over, !!c?.inside) || hit;
       if (c) hit = c.step(p, x, z, this.jump.on) || hit;
+      if (this.ledges && !c?.inside && this.byLedge(p, x, z)) hit = bar = true;
     }
+    this.stopped = bar && this.climbing ? this.stopped + dt : 0;
     if (!hit || dt <= 0) return;
     if (s?.on) {                                                                                     // carried into a rock
       const lost = Math.hypot(mx, mz) - Math.hypot(p.x - x, p.z - z) / dt;
@@ -161,7 +171,7 @@ export class Controls {
     // on foot W runs and Shift walks; Caps Lock swaps the two
     const running = shift === this.capsLock;
     const foot = !fly && !this.held && !!this.solids && !!this.swim;       // on our own two feet, where there's rock to climb
-    if (!foot) this.climbing = false;
+    if (!foot) this.climbing = this.resting = false;
     if (this.climbing) this.stillOn(p, dt);
     if (this.climbing && this.jump.want > 0) this.release();
     let land = running ? RUN * this.lift : WALK;
@@ -171,6 +181,7 @@ export class Controls {
     if (this.climbing) this.climb(dir, dt);
     else this.vel.lerp(want.multiplyScalar(speed), 1 - Math.exp(-dt * (fly ? 3 : this.swimming ? 2.4 : this.jump.on ? AIRBORNE : 10)));
     const x0 = p.x, z0 = p.z, y0 = this.feet;
+    this.rested = this.resting ? 0.5 : Math.max(this.rested - dt, 0);
     if (this.held) {
       this.vel.set(0, 0, 0);
       this.swim?.reset(); this.jump.stop(); this.feet = null; this.climbing = false; this.lean = 0;
@@ -183,11 +194,13 @@ export class Controls {
     if (fly || !this.solids) p.addScaledVector(this.vel, dt);
     else this.walk(p, dt);
     if (foot && !this.climbing && !this.jump.on && !this.swimming && this.feet !== null) this.takeHold(p, x0, z0, fwd);
+    if (this.rested > 0 && foot && !this.climbing && !this.swimming) this.offLedge(p);
     const ground = this.heightAt(p.x, p.z);
     if (fly) { p.y = Math.max(p.y, Math.max(ground, 0) + 1.5); this.swim?.reset(); this.jump.stop(); this.feet = null; }
     else if (!this.swim) p.y = ground + this.eye;
     else if (this.climbing) {
       this.swim.reset(); this.jump.stop();
+      this.eye = Math.max(this.eye - Math.max(ground - (y0 ?? ground) - RISE * dt, 0), 0.9);          // up on to a ledge from beside it: the knees bend
       this.feet = ground; p.y = ground + this.eye;
       this.climbed(p.x - x0, ground - (y0 ?? ground), p.z - z0, dt);
     } else {
@@ -197,7 +210,7 @@ export class Controls {
     }
     this.base.set(p.x, p.y - this.eye, p.z);
     if (!fly) this.leanOut(p, dt); else this.lean = 0;
-    if (foot) this.keepClear(p);
+    if (foot) { this.keepClear(p); this.keepOffLedges(p, dt); }
     this.settle(dt);
   }
 
@@ -219,6 +232,59 @@ export class Controls {
     }
   }
 
+  // ---- ledges on the cliffs (world/ledges.js)
+
+  /** Keep the eyes out of the rock of ledges too, drawing the view aside to the nearest place that's clear of it: gently, but never through the rock. */
+  keepOffLedges(p, dt) {
+    const L = this.ledges, s = this.shy;
+    if (!L || this.cave?.inside || (!L.about(p.x, p.z).length && s.lengthSq() < 1e-6)) { s.set(0, 0, 0); return; }
+    const by = (x, y, z) => { for (const [a, b, c] of AROUND) if (L.solid(x + a * NIGH, y + b * NIGH, z + c * NIGH)) return true; return false; };
+    let tx = 0, ty = 0, tz = 0;
+    if (by(p.x, p.y, p.z)) {
+      const g = this.ground, f = this.climbing ? this.face : { x: Math.sin(this.yaw) * -1, z: Math.cos(this.yaw) * -1 };      // out from the rock first, or back from what we face
+      search: for (const r of [0.08, 0.16, 0.25, 0.35, 0.5, 0.7, 0.95, 1.25]) for (const [out, up, side] of ASIDE) {
+        const x = (-f.x * out - f.z * side) * r, y = up * r, z = (-f.z * out + f.x * side) * r;
+        if (by(p.x + x, p.y + y, p.z + z) || (g && (p.y + y < g.height(p.x + x, p.z + z) + NIGH || g.nearest(p.x + x, p.y + y, p.z + z, NIGH).d < NIGH))) continue;
+        tx = x; ty = y; tz = z;
+        break search;
+      }
+    }
+    const k = 1 - Math.exp(-dt * 12);
+    s.x += (tx - s.x) * k; s.y += (ty - s.y) * k; s.z += (tz - s.z) * k;
+    if (L.solid(p.x + s.x, p.y + s.y, p.z + s.z)) s.set(tx, ty, tz);
+    p.add(s); this.off.add(s);
+  }
+
+  /** Moved to p from (x, z): kept out of the rock of ledges, going along it if that will do; and, on foot on top of one, from
+   *  walking off its rim. True if one was in the way. */
+  byLedge(p, x, z) {
+    const L = this.ledges;
+    if (!L.about(p.x, p.z).length && !L.about(x, z).length) { this.resting = false; return false; }
+    const j = this.jump, h = this.heightAt, feet = j.on ? j.y : this.feet;
+    let bad;
+    // holding on to the rock behind a ledge, our feet still on it: we stand on it again, unless we're going up
+    const over = this.climbing && feet !== null && L.top(x, z, feet) > this.ground.height(x, z) + 0.3;
+    if (over && (p.x - x) * this.face.x + (p.z - z) * this.face.z <= 1e-6) this.climbing = false;
+    if (this.climbing) {
+      const f = this.face, at = (a, b) => barred(L, f, a, h(a, b), b) || (over && h(a, b) < feet - 0.5);          // (nor off its rim)
+      if (at(x, z)) bad = (a, b) => (a - x) * f.x + (b - z) * f.z > 1e-6;           // in the way already, as the rock turned: across or down, not up
+      else bad = at;
+    } else if (feet === null || this.swimming) { this.resting = false; return false; }
+    else {
+      const top = L.top(x, z, feet), on = (this.resting = !j.on && top >= this.ground.height(x, z) - 0.02 && Math.abs(top - feet) < 0.5);
+      const stuck = L.solid(x, feet + 1, z) || L.solid(x, feet + 1.6, z);
+      bad = (a, b) => (on && h(a, b) < feet - (L.top(a, b, feet) === -Infinity ? 0.3 : 0.5)) || (!stuck && (L.solid(a, feet + 1, b) || L.solid(a, feet + 1.6, b)));
+    }
+    if (!bad(p.x, p.z)) return false;
+    // across the rock; or, climbing, across and down a little, under the lumps of it; or only up or down; or not at all
+    const f = this.climbing ? this.face : { x: 1, z: 0, s: 0 }, dx = p.x - x, dz = p.z - z, u = dx * f.x + dz * f.z, ax = dx - u * f.x, az = dz - u * f.z, dip = Math.hypot(ax, az) * across(f.s);
+    const go = (a, b) => { p.x = a; p.z = b; return !bad(a, b); };
+    if (go(x + ax, z + az)) return true;
+    if (this.climbing && dip > 1e-6) for (const k of [0.5, 1, 2, 4]) if (go(x + ax - f.x * dip * k, z + az - f.z * dip * k) && h(p.x, p.z) > h(x, z) - 0.06) return true;
+    if (!go(x + u * f.x, z + u * f.z)) { p.x = x; p.z = z; }
+    return true;
+  }
+
   // ---- climbing (game/climb.js)
 
   /** Going `dir` on foot from p: how much of one's pace is left, for how steeply that goes up. */
@@ -231,7 +297,8 @@ export class Controls {
   /** On foot, having just moved from (x0, z0) to p: if that was up into a rock face, or backward off the top of one,
    *  take hold of it there. */
   takeHold(p, x0, z0, fwd) {
-    const dx = p.x - x0, dz = p.z - z0, d = Math.hypot(dx, dz), h = this.heightAt;
+    const dx = p.x - x0, dz = p.z - z0, d = Math.hypot(dx, dz), y = this.feet;
+    const h = this.resting ? (a, b) => Math.max(this.ground.height(a, b), y) : this.heightAt;       // on a ledge: of the rock behind it, not its own rim
     if (this.letGo > 0 || d < 1e-5 || this.cave?.climbs === false) return;
     const ux = dx / d, uz = dz / d, back = ux * fwd.x + uz * fwd.z < -0.3, n = Math.max(1, Math.ceil(d / 0.05)), step = d / n;
     let was = h(x0, z0);
@@ -241,6 +308,7 @@ export class Controls {
       const way = grade > STEEP ? 1 : grade < -STEEP && back ? -1 : 0;
       if (!way) continue;
       const x = x0 + dx * ((i - 0.5) / n), z = z0 + dz * ((i - 0.5) / n);           // halfway into that bit of it
+      if (this.resting && this.ground.height(x, z) < y - 0.4) return;               // (nothing to hold on to there but the ledge)
       const g = rock(h, x + ux * 0.15, z + uz * 0.15, 0.3, this.g);
       if (g.s < STEEP || way * (ux * g.x + uz * g.z) < 0.3 || this.swim.water(x, z).depth > 0.6) return;
       if (!tall(h, x, z, g.x, g.z, way)) return;
@@ -248,6 +316,17 @@ export class Controls {
       this.hold(g, way);
       return;
     }
+  }
+
+  /** Walked off the end of a ledge, on to the bare face beside it: hold on to that. */
+  offLedge(p) {
+    const j = this.jump, under = this.ground.height(p.x, p.z), feet = j.on ? j.y : this.feet;
+    if (feet > under + (j.on ? 0.3 : 0.6) || (j.on && j.vy > 0)) return;          // jumped off, out into the air; or it's too far down to reach
+    if (this.ledges.top(p.x, p.z, feet) > under - 0.35) return;                   // still on it, or only brushing the rock behind it
+    const g = rock((x, z) => this.ground.height(x, z), p.x, p.z, 0.3, this.g);
+    if (g.s < STEEP) return;
+    j.stop(); this.feet = under;
+    this.hold(g, 1);
   }
 
   /** In the air, just come down on rock too steep to stand on (and sliding down it): pushing into it, take hold. */
@@ -272,7 +351,7 @@ export class Controls {
   }
 
   hold(g, way) {
-    this.climbing = true; this.upward = way;
+    this.climbing = true; this.resting = false; this.upward = way;
     this.face.x = g.x; this.face.z = g.z; this.face.s = g.s;
     this.vel.set(0, 0, 0);
   }

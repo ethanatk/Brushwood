@@ -311,7 +311,7 @@ const weatherClock = () => ({ t: state.day * 24 + state.hour + state.wx, shift: 
 const ground = new Ground(island, FALL);       // the ground as it's drawn: what feet stand on
 let caves = null, caveView = null;             // the island's caves, once they're planned (world/caves.js), and what they look like
 /** How high the ground is at (x, z): for someone whose feet are about y, if that's given, since they may be in a cave. */
-const groundAt = Object.assign((x, z, y) => (caves && y !== undefined ? groundAt.by(y)(x, z) : ground.height(x, z)), { by: (y) => (caves ? groundFor(caves, ground, y) : null) });
+const groundAt = Object.assign((x, z, y) => (caves && y !== undefined ? groundAt.by(y)(x, z) : ground.height(x, z)), { by: (y) => (caves ? groundFor(caves, ground, y, flora?.ledges) : null) });
 const caving = new Caving(ground), myGround = Object.assign((x, z) => caving.height(x, z), { water: (x, z) => caving.water(x, z), rock: (x, y, z) => caves.solid(x, y, z) });       // …and for you
 const controls = new Controls(camera, canvas, myGround);
 controls.ground = ground; controls.cave = caving;
@@ -506,6 +506,7 @@ async function start() {
   say('Loading trees, rocks and grass made in Blender…');
   flora = new Flora(scene, pool);
   await flora.load();
+  controls.ledges = caving.ledges = flora.ledges;
   for (const sp of flora.species) { shadowed(sp.bark.material); shadowed(sp.foliage.material); shadowed(sp.imp.material); }
   shadowed(flora.rocks[0].material);
   shadowed(flora.grass.material);
@@ -641,7 +642,7 @@ function whereYouAre() {
 /** Back to where you were, as whereYouAre() put it; false if it makes no sense. */
 function standAt(me) {
   if (!me || ![me.x, me.y, me.z, me.yaw, me.pitch].every(Number.isFinite)) return false;
-  controls.swim.reset(); caving.at(me.x, me.y - 1.7, me.z);
+  controls.swim.reset(); flora.sureOfLedges(island, ground, me.x, me.z); caving.at(me.x, me.y - 1.7, me.z);
   const y = me.mode === 'fly' ? me.y : controls.footing(me.x, me.z) + 1.7;
   controls.place(new THREE.Vector3(me.x, y, me.z), new THREE.Vector3(me.x, y, me.z - 1), me.mode === 'fly' ? 'fly' : 'walk');
   controls.yaw = me.yaw; controls.pitch = me.pitch;
@@ -789,8 +790,12 @@ net.onWelcome = ({ seed, near }) => {
   }
   history.replaceState(null, '', location.pathname);         // loading the page again brings you home, not back here on your own
   const a = Math.random() * Math.PI * 2;
-  const within = !!caves?.inside(near.x, near.y, near.z), off = within ? 0 : 3;       // (in a cave: right where they are, or it may be in the rock)
-  const x = near.x + Math.cos(a) * off, z = near.z + Math.sin(a) * off;
+  flora?.sureOfLedges(island, ground, near.x, near.z);
+  // in a cave right where they are, or it may be in the rock; on a ledge a step along it from them, if there's room; else a few steps off
+  const up = (x, z) => (flora?.ledges.top(x, z, near.y) ?? -Infinity) > Math.max(ground.height(x, z), near.y - 0.6);
+  const ledge = up(near.x, near.z), within = ledge || !!caves?.inside(near.x, near.y, near.z);
+  const step = ledge ? [1.4, 1, 0.7].flatMap((r) => [0, 1, 2, 3, 4, 5, 6, 7].map((k) => [r, a + (k * Math.PI) / 4])).find(([r, b]) => up(near.x + Math.cos(b) * r, near.z + Math.sin(b) * r)) : null;
+  const [off, to] = step ?? [within ? 0 : 3, a], x = near.x + Math.cos(to) * off, z = near.z + Math.sin(to) * off;
   caving.at(x, within ? near.y : groundAt(x, z), z);
   controls.place(new THREE.Vector3(x, controls.footing(x, z) + controls.eye, z), new THREE.Vector3(near.x, near.y + 1.6, near.z), 'walk');
   rideHands?.start();

@@ -2,12 +2,14 @@
 //   trees    full models close by; a picture of the tree (impostor, three crossed cards) further out;
 //            beyond that the ground's material paints the forest as a canopy colour
 //   boulders the ground's own rock material, mapped from three sides
+//   ledges   and outcrops on the cliffs, of the same rock as the boulders
 //   grass    clumps near the camera only, swaying, shrinking away at the edge of their range
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { atmos } from './atmosphere.js';
 import { lens } from './lens.js';
 import { patchGround, terrainUniforms } from './terrainMaterial.js';
+import { LEDGE, Ledges, ledgesIn } from '../world/ledges.js';
 import { SPECIES } from '../world/trees.js';
 import { motion, MOTION_VERTEX_PARS, MOTION_FRAGMENT_PARS, MOTION_WRITE, motionVertex } from './motion.js';
 
@@ -19,6 +21,7 @@ const IMP_FAR = 2600;              // impostors out to here
 // ~50,000 distant impostors into the shadow maps cost about 3 ms a frame (measured in the forest).
 const IMP_SHADOW = 400;
 const ROCK_FAR = 520;
+const LEDGE_NEAR = 80, LEDGE_FAR = 500;    // m: ledges on the cliffs, in full; and drawn at all
 const GRASS_FAR = 48, GRASS_SPACING = 0.72;
 const STEP = 3;                    // m moved before the small plants are laid again: no more, or those coming into range would pop up part grown
 const FAR_STEP = 40;               // and the far trees
@@ -325,6 +328,8 @@ export class Flora {
     this.scene = scene; this.pool = pool;
     this.scatter = new Map();       // key → { trees, dead, rocks } | 'asked' (dead ones: snagView.js)
     this.version = 0;               // goes up whenever more of it arrives
+    this.ledges = null;             // the ledges on the cliffs (world/ledges.js), once load() has their shapes
+    this.ledgeTiles = new Map();    // key → those of a square | 'asked'
     this.grassTiles = new Map();
     this.last = new THREE.Vector3(1e9, 0, 0); this.lastFar = new THREE.Vector3(1e9, 0, 0); this.lastFarAt = -1e9;
     this.at = []; this.more = true; this.waiting = 0;       // the square we're in; squares still to ask for; asked for
@@ -342,7 +347,7 @@ export class Flora {
   async load() {
     const loader = new GLTFLoader();
     const glb = (n) => loader.loadAsync(`assets/models/${n}.glb`);
-    const [info, ...gl] = await Promise.all([fetch('assets/models/trees.json').then((r) => r.json()), ...SPECIES.map(glb), glb('boulders'), glb('grass'), glb('brush'), glb('tallgrass')]);
+    const [info, shapes, ...gl] = await Promise.all([...['trees', 'ledges'].map((n) => fetch(`assets/models/${n}.json`).then((r) => r.json())), ...SPECIES.map(glb), glb('boulders'), glb('grass'), glb('brush'), glb('tallgrass'), glb('ledges')]);
     const trees = gl.slice(0, 3), boulders = gl[3], grass = gl[4], brushGlb = gl[5], tallGlb = gl[6];
     const bark = barkMaterial();
     const fol = { fir: foliageMaterial('fir'), leaf: foliageMaterial('leaf') };
@@ -368,6 +373,10 @@ export class Flora {
     boulders.scene.traverse((o) => { if (o.isMesh) this.rocks.push(o); });
     this.rocks.sort((a, b) => a.name.localeCompare(b.name));
     this.rocks = this.rocks.map((o) => new Instances(o.geometry, rockMat, 512, this.scene));   // geometry is local: the node held the offset
+    this.ledges = new Ledges(shapes);
+    const rock = {};
+    gl[7].scene.traverse((o) => { if (o.isMesh) rock[o.name] = o.geometry; });
+    this.shelves = [128, 512].map((cap, far) => shapes.map((_, k) => new Instances(rock[`${far ? 'far' : 'ledge'}_${k}`], rockMat, cap, this.scene)));      // near, and from afar
 
     let grassGeo = null;
     grass.scene.traverse((o) => { if (o.isMesh) grassGeo = o.geometry; });
@@ -498,6 +507,7 @@ export class Flora {
         });
       }
     }
+    this.askLedges(c);
     // binoculars up or down, or turned nearly to where the full trees end
     const L = (this.lens ??= { zoom: 1, x: 0, z: -1 });
     if (L.zoom !== lens.zoom || (lens.zoom > 1 && L.x * lens.x + L.z * lens.z < Math.cos(LENS_WIDE * 0.55))) { Object.assign(L, { zoom: lens.zoom, x: lens.x, z: lens.z }); this.nearDirty = true; }
@@ -522,6 +532,32 @@ export class Flora {
       if (is && (!first || this.since[k] > this.since[first[0]])) first = job;
     }
     if (first) { this.since[first[0]] = 0; first[2].call(this, c); }
+  }
+
+  /** Ask for the ledges of the squares within LEDGE_FAR. */
+  askLedges(c) {
+    const n = Math.ceil(LEDGE_FAR / SCATTER_TILE), ci = Math.floor(c.x / SCATTER_TILE), cj = Math.floor(c.z / SCATTER_TILE);
+    if (this.ledgeAt === this.key(ci, cj)) return;
+    this.ledgeAt = this.key(ci, cj);
+    for (let j = cj - n; j <= cj + n; j++) for (let i = ci - n; i <= ci + n; i++) {
+      const k = this.key(i, j), d = Math.hypot((i + 0.5) * SCATTER_TILE - c.x, (j + 0.5) * SCATTER_TILE - c.z);
+      if (this.ledgeTiles.has(k) || d > LEDGE_FAR + SCATTER_TILE * 1.5) continue;
+      this.ledgeTiles.set(k, 'asked');
+      this.pool.run({ type: 'ledges', x0: i * SCATTER_TILE, z0: j * SCATTER_TILE, size: SCATTER_TILE }, 4 + d / 300).then((r) => {
+        if (!r) { this.ledgeTiles.delete(k); this.ledgeAt = null; return; }
+        this.ledgeTiles.set(k, r.ledges); this.ledges.add(k, r.ledges);
+        if (r.ledges.length) this.nearDirty = true;
+      });
+    }
+  }
+
+  /** The ledges about (x, z) have to be known now, whatever is still to come from the workers: someone is to stand there. */
+  sureOfLedges(island, ground, x, z) {
+    const at = (v) => Math.floor(v / SCATTER_TILE);
+    for (let j = at(z - 6); j <= at(z + 6); j++) for (let i = at(x - 6); i <= at(x + 6); i++) {
+      const k = this.key(i, j);
+      if (!this.ledges.squares.has(k)) this.ledges.add(k, ledgesIn(island, ground, i * SCATTER_TILE, j * SCATTER_TILE, SCATTER_TILE));
+    }
   }
 
   /** Is a square near enough to p, or soon to be, that its trees are sorted one by one? The rest are drawn whole. */
@@ -592,8 +628,24 @@ export class Flora {
     }
     this.species.forEach((sp) => { sp.bark.end(); sp.foliage.end(); sp.imp.end(); sp.impRing.end(); });
     this.rocks.forEach((r) => r.end());
+    this.layLedges(c);
     this.count();
   }
+
+  /** The ledges round about. Far off they sink back into the face, so that none appears out of nothing. */
+  layLedges(c) {
+    const lists = [...this.ledgeTiles.values()].filter((L) => L !== 'asked' && L.length), need = this.shelves.map((s) => s.map(() => 0)), far2 = LEDGE_FAR * LEDGE_FAR;
+    const each = (fn) => { for (const L of lists) for (let t = 0; t < L.length; t += LEDGE) { const dx = L[t] - c.x, dy = L[t + 1] - c.y, dz = L[t + 2] - c.z, d2 = dx * dx + dy * dy + dz * dz; if (d2 < far2) fn(L, t, d2 < LEDGE_NEAR * LEDGE_NEAR ? 0 : 1, d2); } };
+    each((L, t, far) => { need[far][L[t + 5]]++; });
+    this.shelves.forEach((s, far) => s.forEach((r, k) => r.begin(need[far][k])));
+    each((L, t, far, d2) => {
+      const s = L[t + 3], rot = L[t + 4], k = Math.min(Math.max((Math.sqrt(d2) / LEDGE_FAR - 0.75) / 0.25, 0), 1), back = 2 * s * k * k * (3 - 2 * k);
+      this.shelves[far][L[t + 5]].push(matrix(L[t] - Math.sin(rot) * back, L[t + 1], L[t + 2] - Math.cos(rot) * back, s, rot));
+    });
+    this.shelves.forEach((s) => s.forEach((r) => r.end()));
+    this.counts.ledges = this.shelves.flat().reduce((n, r) => n + r.n, 0);
+  }
+
 
   count() {
     this.counts.near = this.species.reduce((n, sp) => n + sp.bark.n, 0);

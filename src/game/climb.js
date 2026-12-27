@@ -6,9 +6,13 @@
 // way out from it, leaning in as far as the rock does (all the way up a sheer face, a long way over on a slab), so its
 // hands and feet are on the rock and nothing of it is in it. The clip is 'climb' in blender/hiker_moves.py, made for a
 // sheer face WALL ahead of the figure.
+//
+// Ledges and outcrops (world/ledges.js) are in a climber's way: up, down or across, one has to go round them. On top of
+// one a climber is on their feet, and can stay. Walking doesn't take one off its rim, but Space does, and off
+// either end one takes hold of the rock.
 import { STEEP } from './jump.js';
 
-export const UP = 0.7, DOWN = 0.8, ACROSS = 0.6;   // m/s along the rock
+export const UP = 1.05, DOWN = 1.2, ACROSS = 0.9;   // m/s along the rock
 export const HOLD = STEEP * 0.85;               // keep climbing while the rock is at least this steep
 export const TALL = 1.8;                        // m: rock that goes up less than this isn't climbed, but scrambled over
 export const WALL = 0.30;                       // m out from the rock to a climber's middle (WALL in blender/hiker_moves.py)
@@ -35,6 +39,16 @@ export function tall(heightAt, x, z, ux, uz, way = 1) {
 export function hang(s, off) {
   const up = Math.atan(s);
   return { lean: Math.PI / 2 - up, back: off / Math.sin(up) };
+}
+
+const TRUNK = [0.35, 0.75, 1, 1.32], WIDE = [0, -0.5, 0.5];      // where on a climber's body to feel for ledges: of the way from feet to eyes, and m to either side
+const BROW = 0.4;                               // m kept over and under the eyes: the camera draws nothing nearer than 0.3 m
+
+/** Is a climber on the rock `face` (which way is up it, and how steep), their feet at (x, y, z), in the way of a ledge? */
+export function barred(ledges, face, x, y, z, eye = 1.7) {
+  const { lean, back } = hang(face.s, SEE), ahead = eye * Math.sin(lean) - back, up = eye * Math.cos(lean);
+  for (const t of TRUNK) for (const w of WIDE) if (ledges.solid(x + face.x * ahead * t - face.z * w, y + up * t, z + face.z * ahead * t + face.x * w, t === 1 ? BROW : 0)) return true;
+  return false;
 }
 
 /** Of a speed along rock of slope s, how much goes across the ground. */

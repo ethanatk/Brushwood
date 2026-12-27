@@ -82,6 +82,7 @@ export class Interact {
     if (!this.pack.slots[slot] || this.waiting()) return;
     const feet = this.camera.position.y - this.controls.eye, s = this.spot(), no = this.loose.refuse(s.x, s.z, s.y);
     if (this.controls.climbing) this.ui.no('Not while you’re climbing.', { id: 'climb' });
+    else if (this.controls.resting) this.ui.no('It would roll off the ledge.');
     else if (this.controls.swimming) this.ui.no('It would float away. Find dry ground.');
     else if (no === 'cave') this.ui.no('Not in a cave’s mouth. Farther in, or outside.', { id: 'cave' });
     else if (no === 'wall') this.ui.no('There’s no room for it here.');

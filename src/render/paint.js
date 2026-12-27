@@ -227,9 +227,10 @@ export class PaintPass extends Pass {
             torch = smoothstep(0.1, 1.6, torch * uTorch) * smoothstep(-0.045, -0.015, lab.z);       // only what has taken its warm light: not water, nor the sky's blue
           }
 
-          // how steep what's drawn here is: 0 level, 1 a wall
+          // how steep what's drawn here is: 0 level, 1 a wall, or the underside of something
           vec3 spot = (uCamWorld * vec4((vUv * 2.0 - 1.0) * uLens * min(zc, 1e5), -min(zc, 1e5), 1.0)).xyz, facing = cross(dFdx(spot), dFdy(spot));
-          float upright = sky ? 0.0 : smoothstep(0.85, 0.7, abs(facing.y) / max(length(facing), 1e-9));
+          facing *= dot(facing, spot - uCamWorld[3].xyz) > 0.0 ? -1.0 : 1.0;
+          float upright = sky ? 0.0 : smoothstep(0.85, 0.7, facing.y / max(length(facing), 1e-9));
 
           // ---- inks: pulled toward the nearest ink (hue and colourfulness mostly, lightness a little)
           if (uInkMix > 0.0) {
