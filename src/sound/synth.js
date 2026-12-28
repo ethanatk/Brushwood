@@ -941,6 +941,19 @@ function chuckle(r) {
   return [fade(filt(o, 'hp', 140), 0.06)];
 }
 
+/** A mink with somebody too near: a dry hiss, sharp at first and let out slowly, with a catch or two in it. */
+function hiss(r) {
+  const T = between(r, 0.38, 0.62), n = len(T + 0.1), f = between(r, 3400, 4300), c1 = between(r, 0.3, 0.5) * T, c2 = between(r, 0.6, 0.8) * T;
+  const o = mul(sweep(white(n, r), 'bp', (i) => f * (1.15 - (0.35 * i) / n), 0.9), (i) => { const t = i / RATE; return smooth(0, 0.018, t) * (1 - smooth(0.35 * T, T, t)) * (1 - 0.6 * hump(t, c1, 0.012) - 0.5 * hump(t, c2, 0.014)); });
+  add(o, mul(filt(white(n, r), 'hp', 6000), (i) => smooth(0, 0.01, i / RATE) * Math.exp(-(i / RATE) / (0.4 * T))), 0.35);
+  return [fade(filt(o, 'hp', 1200), 0.05)];
+}
+/** ... and as it bolts: one short harsh screech, falling. */
+function screech(r) {
+  const T = between(r, 0.15, 0.24), o = new Float32Array(len(T + 0.08)), f = between(r, 1150, 1450);
+  voiced(o, 0.004, T, r, { hz: (s) => f * (1.05 + 0.22 * Math.sin(Math.PI * Math.min((s / T) * 1.7, 1)) - 0.3 * (s / T)), buzz: 0.65, buzzAt: between(r, 95, 130), breath: 0.35, tone: (h) => 0.55 * hump(h, 1500, 600) + 0.6 * hump(h, 3200, 900) + 0.28 * hump(h, 5600, 1300), loud: (u) => smooth(0, 0.07, u) * (1 - smooth(0.55, 1, u)) });
+  return [fade(filt(o, 'hp', 700), 0.03)];
+}
 /** A mountain goat to her young, or the other way about: a short low bleat, through the nose, trembling a little. They're quiet animals. */
 function bleat(r) {
   const T = between(r, 0.42, 0.62), o = new Float32Array(len(T + 0.1)), f = between(r, 205, 245), shake = between(r, 10, 13), at = between(r, 0, TAU);
@@ -1108,6 +1121,9 @@ export const SOUNDS = {
   chuckle: H('AMB-22', 'Otters chuckling together', 5, chuckle, 0.55),
 
   bleat: H('AMB-23', 'A mountain goat bleats', 6, bleat, 0.5),
+
+  hiss: H('AMB-24', 'A mink hisses', 5, hiss, 0.45),
+  screech: H('AMB-24', 'A mink bolts', 4, screech, 0.5),
 
   hum: L('UFO-01', 'The saucer', (r) => hum(16, r)),
   beam: L('UFO-02', 'Its beam', (r) => beam(8, r)),

@@ -35,7 +35,7 @@ THREE.TextureLoader.prototype.load = (url, done) => { const t = new THREE.Textur
 globalThis.fetch = async (url) => new Response(file(url));
 
 const { createIsland } = await import('../src/world/island.js');
-const V = Object.fromEntries(await Promise.all(['deer', 'seal', 'eagle', 'raven', 'gull', 'songbird', 'squirrel', 'owl', 'waterbird', 'heron', 'grouse', 'otter', 'goat'].map(async (n) => [n, (await import(`../src/render/${n}View.js`))[`${n[0].toUpperCase()}${n.slice(1)}View`]])));
+const V = Object.fromEntries(await Promise.all(['deer', 'seal', 'eagle', 'raven', 'gull', 'songbird', 'squirrel', 'owl', 'waterbird', 'heron', 'grouse', 'otter', 'mink', 'goat'].map(async (n) => [n, (await import(`../src/render/${n}View.js`))[`${n[0].toUpperCase()}${n.slice(1)}View`]])));
 const { ACT: DEER } = await import('../src/game/deer.js'), { ACT: SEAL } = await import('../src/game/seals.js');
 
 let seed = 7, people = [];
@@ -49,7 +49,7 @@ const ALL = {
   heron: [() => new V.heron(isl, ...own), 'perch'], grouse: [() => new V.grouse(isl, ...own), 'perch'],
   thrush: [() => new V.songbird('thrush', isl, ...own), 'perch'], wren: [() => new V.songbird('wren', isl, ...own), 'perch'], chickadee: [() => new V.songbird('chickadee', isl, ...own), 'perch'],
   goat: [() => new V.goat(...own), 'alert', undefined, 'nanny'],
-  otter: [() => new V.otter({ wet: () => null }, ...own), 'stand'],
+  otter: [() => new V.otter({ wet: () => null }, ...own), 'stand'], mink: [() => new V.mink({ wet: () => null }, ...own), 'stand'],
   squirrel: [() => new V.squirrel({ boughs: () => [] }, ...own), 'stand'], seal: [() => new V.seal(...own), 'watch', SEAL, 'pup'], deer: [() => new V.deer(...own), 'watch', DEER, 'doe'],
 };
 const ROUND = { turnL: Math.PI, turnR: -Math.PI }, UP = new THREE.Vector3(0, 1, 0);      // a mountain goat's, on a ledge
@@ -64,7 +64,7 @@ for (const [name, [make, home, acts, kind]] of Object.entries(ALL)) {
   camera.position.set(0, 1.6, 6); camera.updateMatrixWorld();
   for (let k = 0; k < 500 && !view.ready; k++) view.update(camera, D, []);
   assert(view.ready, name);
-  if (view.anims && view.B?.K?.STANDS && !['squirrel', 'otter', 'goat'].includes(name)) {
+  if (view.anims && view.B?.K?.STANDS && !['squirrel', 'otter', 'mink', 'goat'].includes(name)) {
     const { K, OVER, CALLED } = view.B, raw = (await new GLTFLoader().loadAsync(`assets/models/${view.B.file}.glb`)).animations, high = (c) => c.tracks.find((t) => t.name === 'pelvis.position').values[2];
     for (const c of raw) {
       const n = CALLED?.[c.name] ?? c.name, less = high(c) - high(view.anims.find((o) => o.name === n)), afloat = n === 'float' || n === 'dip' || K.WET?.has(K.ACT[n]);

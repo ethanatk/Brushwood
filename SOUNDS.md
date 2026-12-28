@@ -217,6 +217,7 @@ priorities count only within this group. Wildlife should go quiet in heavy rain 
 | [x] | AMB-21 | Sooty grouse: his six low hoots from a tree, one soft hoot as he struts, and the roar of wings when one bursts up, with a rustle as it lands (cloth recording) | Woods by day in spring, most at first light and toward evening | Hit ×5, 3 and 5 | Place | 2 |
 | [x] | AMB-22 | River otters: a huff as one comes up to look at you, chirps to keep together, a low chuckle at play, with splashes, feet and chewing (the recordings) | Lakes, slow rivers and sheltered shores, some days | Hit ×5, 6 and 5 | Place | 2 |
 | [x] | AMB-23 | Mountain goats: a quiet, low bleat between a nanny and her young, with hooves on rock and pebbles let loose (the step recordings) | Up high, by the bands | Hit ×6 | Place | 2 |
+| [x] | AMB-24 | Mink: a dry hiss at somebody close by, a short harsh screech as it bolts, now and then; close to, light feet, stones nosed over, chewing and small splashes (the recordings) | Tide line and stream banks, some days | Hit ×5 and 4 | Place | 3 |
 
 ## Silent on purpose
 
@@ -239,7 +240,7 @@ priorities count only within this group. Wildlife should go quiet in heavy rain 
   - Every recording needs a license that allows use in the game. Note its source, author and license
     in the project when it's added.
 - **Wildlife (19DEC2026):** no wildlife sounds until the animals are built and in the game. The deer, the bald eagle, the raven, the
-  gulls, the songbirds, the harbor seal, the red squirrel, the great horned owl, the loon, the sea ducks, the great blue heron, the sooty grouse and the river otter are (27DEC2026). The snort, the seal's breath and grunt, the squirrel's barks and rattle, and the birds' calls are made in code, not judged by ear; recordings would be better. No crickets or insects: it's March (AMB-02 and AMB-11 dropped).
+  gulls, the songbirds, the harbor seal, the red squirrel, the great horned owl, the loon, the sea ducks, the great blue heron, the sooty grouse, the river otter, the mountain goat and the mink are (27DEC2026). The snort, the seal's breath and grunt, the squirrel's barks and rattle, and the birds' calls are made in code, not judged by ear; recordings would be better. No crickets or insects: it's March (AMB-02 and AMB-11 dropped).
 
 ## Notes for whoever builds it
 

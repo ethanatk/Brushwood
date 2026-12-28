@@ -25,7 +25,7 @@ nesting puffins and no salmon runs.
 | [x] | Mountain goat | Ledges and summits, small bands | Most trips up high |
 | [ ] | Brown bear | One early male, far off on a beach or open slope; leaves when he notices you | Rare |
 | [x] | River otter | Lake and river banks, sheltered shores | Some days |
-| [ ] | Mink | Tide line and stream banks | Now and then |
+| [x] | Mink | Tide line and stream banks | Now and then |
 | [x] | Red squirrel | Conifer woods; scolds from a trunk | Often |
 | | **In the sea** | | |
 | [x] | Harbor seal | Hauled out on low beaches, or a head watching from the water | Most coast trips |
@@ -561,3 +561,50 @@ Its neck has eight bones, posed as one slope each (`SHAPES`), so it can stand in
 **Finding them.** Testing tools (`;`), "Mountain goats": where the nearest are, or take me near them. (If the band is lying up, that puts it out to graze, where it can be seen; from there it climbs back up by itself.) `node tools/checkGoats.mjs` checks all of this without the game (over a minute, as it maps every home first).
 
 **Not done:** goats of two bands never meet; no salt licks, snow slides or shed wool on the bushes; single hooves aren't fitted to the rock; not tried with a second player in the game, only in the check.
+
+## The mink (design approved by Ethan 27DEC2026; in the game the same day)
+
+**The animal.** `blender/mink.py` (shape and coats) and `blender/mink_moves.py` (skeleton and movements) write `mink.glb` and `mink.json`; `design/mink.html` shows it. Life-size: 0.62 m long with the tail, 0.11 m at the shoulder.
+
+- What sets it apart from the otter: half the length, a much thinner body that arches when it stands, a small flat pointed face, round ears just clear of the fur, short legs with only partly webbed toes, and a bushy tail that is a third of its length instead of a thick tapering one. From a marten: short ears, a dark face, and no pale bib.
+- Dark chocolate brown, nearly black on the feet and tail, with a white chin and a small white fleck on throat and breast.
+- One body in two sizes (`sizes` in `mink.json`: male 1, female 0.87). The sexes differ in size and hardly in shape; the female's larger white patches are on the belly, where nobody sees them.
+- Two coats on one skeleton, as for the otter: `minkCoat` (dry) and `minkWet` (dark, in points). When wet, the skin's color (`mink`, and `minkFar`) is multiplied by `wet` from `mink.json`, and its roughness goes from 0.7 to 0.4.
+- Near, about 22,600 triangles dry or wet; `minkFar` 1,512. The file is 2.7 MB. `gunnel` (a small shore fish) is to be shown only in `eat`, and `carried` (the same fish in its jaws) only in `carry`; `shows` in `mink.json` says so.
+
+**Movements** (speeds at the male's size; times 0.87 for the female). On land: stand (sniffing about), alert, sit (upright on its haunches), forage (poking under stones), eat (a gunnel under the forepaws), groom (washing its face), shake (wet to dry), walk (0.38 m/s), bound (1.5, how it usually travels), carry (1.2, bounding with a fish), run (2.6), slip (0.5, low and stretched, for going between rocks). In water: enter, paddle (0.5 m/s, head and a strip of back out), float (looking about), dive, swim (0.6 m/s, under water), out.
+
+- `paddle`, `float` and `dive` have the water's surface at height 0; `swim` has its own middle there. `mink.json` marks these `afloat`, and the ones that play a single time `once`.
+- `enter`, `dive` and `out` end somewhere else than they begin: `ends` says how far on and up to move the figure, and how far its nose is tipped down, when `swim` or `stand` takes over. `out` climbs a bank 0.07 m above the water (`bank`). All of these are for the male; multiply by the size. "The whole trip" on the design page plays them joined.
+- It turns in little room but swims slowly: after `enter` it needs about 1.8 m of open water to come round, surface and climb out where it went in.
+- Checked by measuring: loops close exactly, joins are within 0.1 mm, feet slip under 0.04 m/s while down (running, up to 0.16; single frames of landing and lifting read more), and nothing goes more than 3.1 mm into the ground.
+
+**Painted style.** Tried on seed 1701 on a beach (sun, dry and wet), a stream bank in the shade, in a lake, and at dusk. No new inks: the deer's (`coat: true`) suit it, dry and wet. The owl's turned it nearly black in shade, the squirrel's fox red, the seal's gray. In the lake, `sea` at the water's height hides what's under. At dusk it's close to a silhouette, as the otter is. From 6 m with the game's own lens it's small but clearly a mink.
+
+### How it lives (src/game/minks.js, drawn by src/render/minkView.js; not reviewed by Ethan yet)
+
+What it shares with the otters, the shore and going in and out of the water, is in `src/game/shore.js`.
+
+**Where.** One at most in each 640 m square, by itself, where there are boulders by the water and rather by a stream than not. Its beat is a string of posts every 5 m along the edge, up to 65 m each way, with a den or two: the hollows under boulders at least 0.55 m wide.
+
+- On seed 1701: 64 minks, of which 48 are about on any one day (7 in 10, a different lot each day): 16 by the sea, 17 by lakes, 15 on streams. 36% of the shores have one within 200 m. No two beats come nearer than 63 m.
+- Steep banks to plunge from are few (2% of the posts). Elsewhere it wades in and out.
+
+**What it does.** Out of its den about 60% of the time, day and night, somewhat less around noon and much less in storms. It bounds on to the next post, noses under the stones, stands up for a look, slips into quiet water, dives a few times for up to a quarter of a minute, comes out and shakes. A catch it eats on the spot or carries home in its jaws.
+
+**What it makes of you.** One number, its worry, as with the otters. In the check: walking straight at it, it looks up at 14 m and is off at 8; running, 23 and 15; a motorboat, about 33 and 20; stopping whenever it looks, 5 m.
+
+- Off means round the far side of a boulder and under it, or under water, whichever is sooner: 5 s, as a rule. About one in seven finds neither and runs on along its beat, and is some 50 m away by the time it stops.
+- About 17 s later it looks out again, on the side where it can see you.
+- Keep still and it takes you for part of the shore. Then it comes to look: within 5 m for more than 8 in 10 in ten minutes, usually about 3.5, sitting up. Sit still and none run off.
+- Felling a tree startles it to 70 m, chopping at a snag to 20.
+
+**Drawing.** Seen to 170 m, in full with its coat to 13 m (farther through binoculars). Its eyes shine green in a flashlight. One makes no difference to a frame that could be measured; moving it takes 0.014 ms. Looked over on seed 1701 on a beach, by a stream, on a steep lake bank going in and out, among rocks, and at night with the flashlight. In grass it's easily lost from sight, as a real one is.
+
+**Sounds** (AMB-24): a dry hiss at somebody close, now and then a short screech as it bolts; close to, its feet, stones nosed over, chewing and small splashes. Not judged by ear.
+
+**Finding them.** Testing tools (`;`), "Minks": where the nearest is, or take me near it. (If it's in its den, that brings it out.) `node tools/checkMinks.mjs` checks all of this without the game (about two minutes; one part alone: `homes`, `day`, `near`, `away`, `quiet` or `friends`).
+
+**Not done:** minks and otters pay each other no heed; they take nothing from the fishing; no musk, tracks or young; not tried with a second player in the game, only in the check.
+
+**Facts used:** size, color, white patches, tail, food and quick, darting ways (Alaska Department of Fish and Game); pointed flat face, partly webbed toes, living alone (Animal Diversity Web); mink of Southeast Alaska keeping to a narrow strip of beach in winter, feeding in tide pools (U.S. Forest Service, FEIS); bounding up to 6.5 km/h (Wikipedia); dives of about ten seconds, under half a meter deep (Bagniewska 2015, Animal Biotelemetry); a mink with a gunnel (Bob Armstrong's photograph, Juneau Empire). The run's 2.6 m/s is an estimate for a short dash.
