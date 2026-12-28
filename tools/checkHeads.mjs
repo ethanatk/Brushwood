@@ -35,7 +35,7 @@ THREE.TextureLoader.prototype.load = (url, done) => { const t = new THREE.Textur
 globalThis.fetch = async (url) => new Response(file(url));
 
 const { createIsland } = await import('../src/world/island.js');
-const V = Object.fromEntries(await Promise.all(['deer', 'seal', 'eagle', 'raven', 'gull', 'songbird', 'squirrel', 'owl', 'waterbird', 'heron', 'grouse', 'otter', 'mink', 'goat'].map(async (n) => [n, (await import(`../src/render/${n}View.js`))[`${n[0].toUpperCase()}${n.slice(1)}View`]])));
+const V = Object.fromEntries(await Promise.all(['deer', 'seal', 'eagle', 'raven', 'gull', 'songbird', 'squirrel', 'owl', 'waterbird', 'heron', 'grouse', 'otter', 'mink', 'seaOtter', 'goat'].map(async (n) => [n, (await import(`../src/render/${n}View.js`))[`${n[0].toUpperCase()}${n.slice(1)}View`]])));
 const { ACT: DEER } = await import('../src/game/deer.js'), { ACT: SEAL } = await import('../src/game/seals.js');
 
 let seed = 7, people = [];
@@ -49,10 +49,11 @@ const ALL = {
   heron: [() => new V.heron(isl, ...own), 'perch'], grouse: [() => new V.grouse(isl, ...own), 'perch'],
   thrush: [() => new V.songbird('thrush', isl, ...own), 'perch'], wren: [() => new V.songbird('wren', isl, ...own), 'perch'], chickadee: [() => new V.songbird('chickadee', isl, ...own), 'perch'],
   goat: [() => new V.goat(...own), 'alert', undefined, 'nanny'],
-  otter: [() => new V.otter({ wet: () => null }, ...own), 'stand'], mink: [() => new V.mink({ wet: () => null }, ...own), 'stand'],
+  otter: [() => new V.otter({ wet: () => null }, ...own), 'stand'], mink: [() => new V.mink({ wet: () => null }, ...own), 'stand'], seaOtter: [() => new V.seaOtter({ wet: () => null }, ...own), 'drift'],
   squirrel: [() => new V.squirrel({ boughs: () => [] }, ...own), 'stand'], seal: [() => new V.seal(...own), 'watch', SEAL, 'pup'], deer: [() => new V.deer(...own), 'watch', DEER, 'doe'],
 };
 const ROUND = { turnL: Math.PI, turnR: -Math.PI }, UP = new THREE.Vector3(0, 1, 0);      // a mountain goat's, on a ledge
+const TURNED = { seaOtter: ['cruise', 'over', 'settle', 'dive', 'under', 'up', 'rear'] };      // on its front, and by way of turning over only: seen to as it lives, at the end
 const QUICK = 2600;                     // °/s: more than the quickest look round (some 1300, on top of what the head is doing), far less than one that spins (8000 and up)
 const HEAD = ['chest', 'neck', 'neck1', 'neck2', 'neck3', 'neck4', 'neck5', 'neck6', 'neck7', 'neck8', 'head'], D = 1 / 60, DEG = 180 / Math.PI;
 const only = process.argv.slice(2).filter((a) => a !== 'tell'), tell = process.argv.includes('tell'), wrong = [];
@@ -64,7 +65,7 @@ for (const [name, [make, home, acts, kind]] of Object.entries(ALL)) {
   camera.position.set(0, 1.6, 6); camera.updateMatrixWorld();
   for (let k = 0; k < 500 && !view.ready; k++) view.update(camera, D, []);
   assert(view.ready, name);
-  if (view.anims && view.B?.K?.STANDS && !['squirrel', 'otter', 'mink', 'goat'].includes(name)) {
+  if (view.anims && view.B?.K?.STANDS && !['squirrel', 'otter', 'mink', 'seaOtter', 'goat'].includes(name)) {
     const { K, OVER, CALLED } = view.B, raw = (await new GLTFLoader().loadAsync(`assets/models/${view.B.file}.glb`)).animations, high = (c) => c.tracks.find((t) => t.name === 'pelvis.position').values[2];
     for (const c of raw) {
       const n = CALLED?.[c.name] ?? c.name, less = high(c) - high(view.anims.find((o) => o.name === n)), afloat = n === 'float' || n === 'dip' || K.WET?.has(K.ACT[n]);
@@ -81,7 +82,7 @@ for (const [name, [make, home, acts, kind]] of Object.entries(ALL)) {
     const was = new THREE.Quaternion(), stood = {}, now = new THREE.Quaternion(), whole = new THREE.Quaternion(), facing = new THREE.Quaternion();
     let r = null, first = true;
     const at = () => { r.root.getWorldQuaternion(whole).invert(); return r.bones.head.getWorldQuaternion(now).premultiply(whole).premultiply(facing.setFromAxisAngle(UP, d.yaw)); };
-    for (const a of Object.keys(ACT)) for (const [n, long] of [[home, 16], [a, 12]]) {
+    for (const a of Object.keys(ACT)) if (!TURNED[name]?.includes(a)) for (const [n, long] of [[home, 16], [a, 12]]) {
       if (d.act !== ACT[n]) { d.act = ACT[n]; d.since = 0; }
       for (let t = 0; t < long; t += D) {
         d.since += D;
@@ -106,5 +107,35 @@ for (const [name, [make, home, acts, kind]] of Object.entries(ALL)) {
   if (tell) for (const n in beside) console.log(`    ${n.padEnd(9)} alone ${alone[n].quick.toFixed(0).padStart(5)}°/s   beside ${beside[n].toFixed(0).padStart(5)}°/s   again ${twice[n].toFixed(2).padStart(7)}°`);
   if (again > 0.5) wrong.push(`${name}: its head goes on turning by itself (${s}: ${again.toFixed(1)}° at every frame)`);
   if (quick > QUICK) wrong.push(`${name}: its head turns too fast (${q}: ${quick.toFixed(0)}°/s)`);
+}
+
+// The sea otters turn over, dive and come up, one movement only ever after another: so as they live, the game's own and as drawn. Neither head nor trunk may jump.
+if (!only.length || only.includes('seaOtter')) {
+  const { SeaOtters } = await import('../src/game/seaOtters.js');
+  isl.useWater(isl.planWater());
+  const P = { id: 'host', x: 0, y: 1, z: 0, yaw: 0, mode: 'canoe' }, g = new SeaOtters({ island: isl, people: () => [P], hour: () => 8, net: { event() {} } }), view = new V.seaOtter(g, ...own);
+  g.here = () => true;
+  await view.load(); for (let k = 0; k < 500 && !view.ready; k++) view.update(camera, D, []);
+  const pose = view.pose; view.pose = function (r, d, far, dt, who) { pose.call(this, r, d, Math.min(far, 10), dt, who, true); };       // (all of them, wherever one looks)
+  const at = new THREE.Vector3(), turn = new THREE.Quaternion(), worst = { head: { v: 0 }, trunk: { v: 0 }, spin: { v: 0 } }, seen = {}, was = new Map();
+  let homes = 0;
+  for (let i = -5; i < 5 && homes < 3; i++) for (let j = -5; j < 5 && homes < 3; j++) {
+    const h = g.home(i, j); if (!h || h.birds.length < 3) continue;
+    homes++; was.clear(); P.x = h.x + (homes === 1 ? 20 : 60); P.z = h.z; people = [{ x: P.x, y: 1, z: P.z }];
+    camera.position.set(h.x, 6, h.z); camera.updateMatrixWorld(); g.flocks.clear();
+    for (let t = 0; t < 420; t += D) {
+      if (t > 300 && t < 312) P.x -= 4 * D;                                       // and then one comes at them
+      g.step(D); view.update(camera, D, g.where(false));
+      for (const d of g.where(false)) {
+        const r = view.rigs.get(d.id), n = view.B.K.ACTS[d.act]; if (!r) continue;
+        seen[n] = true;
+        const now = { head: r.bones.head.getWorldPosition(at).clone(), trunk: r.bones.pelvis.getWorldPosition(at).clone(), turn: r.bones.head.getWorldQuaternion(turn).clone(), n }, w = was.get(d.id);
+        if (w) for (const [k, v] of [['head', w.head.distanceTo(now.head) / D], ['trunk', w.trunk.distanceTo(now.trunk) / D], ['spin', (w.turn.angleTo(now.turn) * DEG) / D]]) if (v > worst[k].v) worst[k] = { v, what: `${w.n} to ${n}` };
+        was.set(d.id, now);
+      }
+    }
+  }
+  console.log(`seaOtter  as it lives: head at most ${worst.head.v.toFixed(1)} m/s (${worst.head.what}), trunk ${worst.trunk.v.toFixed(1)} m/s (${worst.trunk.what}), head turning at ${worst.spin.v.toFixed(0)}°/s (${worst.spin.what}); never seen: ${view.B.K.ACTS.filter((n) => !seen[n]).join(', ') || 'nothing'}`);
+  if (worst.head.v > 5 || worst.trunk.v > 5 || worst.spin.v > 900) wrong.push('sea otter: it jumps from one thing to the next');
 }
 assert.deepEqual(wrong, []);

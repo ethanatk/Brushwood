@@ -29,7 +29,7 @@ nesting puffins and no salmon runs.
 | [x] | Red squirrel | Conifer woods; scolds from a trunk | Often |
 | | **In the sea** | | |
 | [x] | Harbor seal | Hauled out on low beaches, or a head watching from the water | Most coast trips |
-| [ ] | Sea otter | On its back in calm bays | Some boat trips |
+| [x] | Sea otter | On its back in calm bays | Some boat trips |
 | [ ] | Steller sea lion | Offshore rocks, in noisy groups | Some boat trips |
 | [ ] | Humpback whale | Offshore: a spout, a back, a tail, very rarely a breach | Every few days |
 | [ ] | Orca | Passing offshore, a few together | Rare |
@@ -470,7 +470,7 @@ Its neck has eight bones, posed as one slope each (`SHAPES`), so it can stand in
 
 **Not built:** pups, slides worn into banks, tracks and leavings.
 
-## The sea otter (design approved by Ethan 27DEC2026; not in the game yet)
+## The sea otter (design approved by Ethan 27DEC2026; in the game the same day)
 
 **The animal.** `blender/sea_otter.py` (shape, coats, pup, food) and `blender/sea_otter_moves.py` (skeleton and movements) write `seaotter.glb` and `seaotter.json`; `design/seaotter.html` shows it. The northern sea otter, life-size: a male is 1.36 m long with the tail. It borrows the river otter's scripts and changes nothing in them.
 
@@ -485,12 +485,13 @@ Its neck has eight bones, posed as one slope each (`SHAPES`), so it can stand in
 
 - None on land. They hardly ever come ashore in Alaska, and are clumsy there; hauled-out otters would need a body, clips and shores of their own.
 - Checked by measuring: loops close within 0.002 mm and joins within 0.05 mm. On its back about 70% of the trunk is under water.
-- Seen only as still poses and evenly timed strips: the browser pane was hidden and drew 2.5 pictures a second. Nobody has reported on how it moves at full speed; look at that first in the game.
+- Seen only as still poses and evenly timed strips: the browser pane was hidden and drew 2.5 pictures a second. Nobody has reported on how it moves at full speed yet.
 
-**For whoever builds how it lives** (all in `seaotter.json`):
+**What the movements ask for** (all in `seaotter.json`):
 
 - `water`: the surface is at height 0 in every clip but `under`, which has its own middle there.
 - `waves`: lift it by the mean of the water's height `long` meters ahead and behind, and tilt it by the difference; the same across (`wide`), but only by `roll` of the slope. `deep`: how fast that dies away with depth.
+- Turning over, diving and coming up only ever follow one another in one order (over, cruise, dive, under, up; or cruise, settle). `checkHeads.mjs` therefore watches the sea otters living, not each movement by itself.
 - `ends.dive` and `starts.up`: how far on and up, and how steeply tipped, the figure is where `under` takes over and lets go. `up` turns half over, so its heading stays the same. "The whole trip" on the design page plays them all joined.
 - `raft`: how far apart they lie, middle to middle (1.6 to 3.5 m), and how far each may drift. These are guesses; no source gave a figure. Each should be out of step with the rest, as in "A resting group" on the design page.
 - `murk` (5): for `carried()`, so that what's just under doesn't show as a pale rim. The tail is posed to lie along the surface for the same reason.
@@ -501,6 +502,30 @@ Its neck has eight bones, posed as one slope each (`SHAPES`), so it can stand in
 **Only suggested, not made:** beds of kelp to rest in, which they wrap about themselves.
 
 **Facts used:** size, colors, pups, dives, food and stones, seldom ashore (Alaska Department of Fish and Game); head graying with age, small rafts, diving before a boat gets close (National Park Service, Kenai Fjords); lengths and weights by sex, tail, feet, time of births (Naturalis, Marine Mammals); toes, paler head and chest (Wikipedia); rafts of one sex, 10 to 100 (US Geological Survey); swimming under 0.8 m/s at the surface and 0.6 to 1.4 under it (Williams 1989, Journal of Comparative Physiology B).
+
+### How it lives (src/game/seaOtters.js, drawn by src/render/seaOtterView.js; not reviewed by Ethan yet)
+
+It goes by the shore animals' rules (`shore.js`, with the river otter and the mink), but never leaves the sea.
+
+- **Where:** in the calmest water of about every other kilometer of coast, 4 to 26 m deep, with land around it. On the default island 12 bays have a raft and 6 to 11 of them are there on any one day. About a third of the shoreline has one within 300 m; the check holds it below 35% so that they stay a find.
+- **Who:** alone (a male), three to five males, or three to six females, a few of them with a pup. On the default island: 49 otters, 4 of them with a pup.
+- **The raft's day:** it does things together: sleep, wash, feed, and now and then move to another of its bay's two to four places. They feed most in the morning and toward evening; at midday and at night they mostly sleep. They lie about 2.2 m apart, facing much the same way.
+- **Feeding** is each by itself: over onto its front, a few meters along, down to the bottom for about 45 s (up to a minute; in life one to two, shortened so that you see it come up), and four times in five up with an urchin or a clam. It eats on its back, then often rolls the scraps off. A mother with a pup doesn't feed while you're about: she holds, licks and ferries it.
+- **You:** one worry for the whole raft. First they wake and look; then they paddle off together on their backs, faces toward you; then they dive, stay under for half a minute and come up some 70 m off, and are at ease again after about three minutes. A mother paddles as long as she can, and dives with the pup held to her only if she must.
+
+| How you come | They look | They paddle off | They dive |
+|---|---|---|---|
+| Canoe, easy strokes | 15 m | 9 m | 7 m |
+| Swimming | 20 m | 14 m | 12 m |
+| Canoe, paddling hard | 27 m | 18 m | 14 m |
+| Motorboat | 76 m | 53 m | 39 m |
+
+- **Keep still** within 45 m and one may stand up in the water to look at you, and they come up from dives nearer to you. A tree felled within 130 m wakes them, and close by sends them down.
+- **An easy canoe** counts as lying still for the other shore animals (`canoe.js`), but not here ("glides"): otherwise one could drift to within 3 m of them asleep.
+- **Drawn** within 420 m (through binoculars, by how near it looks), with hair within 20 m. Head age comes from its name, so everyone sees the same one gray.
+- **Sounds (AMB-25):** the clam knocked on its stone, heard up to 150 m over the water, each blow as the paws come down; close to, chewing, a breath as one comes up, a mother's murmur; and now and then a pup's thin cry.
+- **Testing panel:** "Sea otters (to find them)". Friends are told of them under `u` (`net.js`), those within 420 m.
+- **Checks:** `node tools/checkSeaOtters.mjs` and `node tools/checkHeads.mjs seaOtter`. Looked at in the game on seed 1701 as stills and evenly timed strips: resting, turning over, diving with and without a pup, coming up, eating, cracking a clam, standing, from the beach through binoculars, and in a windstorm. A real player put down in the water beside a raft sent it under. Not seen: at full speed, at night, with a second player, or from a canoe actually paddled up to them (only by the check).
 
 ## The mountain goat (design approved by Ethan 27DEC2026; in the game the same day)
 

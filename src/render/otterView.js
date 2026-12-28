@@ -13,9 +13,9 @@ import { SHINES, shining } from './eyeShine.js';
 import { carried } from './motion.js';
 import { ring as rings } from './ripples.js';
 
-/** What sets the otter apart, on top of what the birds have (birdView.js); the mink is drawn by the same rules, with its own (minkView.js).
+/** What sets the otter apart, on top of what the birds have (birdView.js); the mink and the sea otter are drawn by the same rules, with their own (minkView.js, seaOtterView.js).
  *  GAITS, LAND: its game's · PARTS: the meshes of its hide, its coat dry and wet, the figure for far off, and its catch · SLEEK: how rough its hide is when that's wet · NOSE: m, how far that is before its middle · BULK: how much
- *  it stirs the water, an otter being 1 · STRETCH: m, half as long as the ground it stands on · WARM: do its eyes shine orange? · TURNS: rad, how far round it looks at somebody, in what · REELS: s into shaking itself at which drops fly */
+ *  it stirs the water, an otter being 1 · STRETCH: m, half as long as the ground it stands on · WARM: do its eyes shine orange? · TURNS: rad, how far round it looks at somebody, in what · SHUT: what else its eyes don't show in · REELS: s into shaking itself at which drops fly */
 const KIND = {
   file: 'otter', K: OTTER, FAR: 260, NEAR: 16, REACH: 1.3, LOOKS: 70, GAITS, LAND, NOSE: 0.55, BULK: 1, STRETCH: 0.3, WARM: true, REELS: [0.35, 0.65, 0.95],
   PARTS: { near: 'otter', dry: 'otterCoat', drenched: 'otterWet', afar: 'otterFar', fishes: 'fish' },
@@ -40,15 +40,15 @@ export class OtterView extends BirdView {
 
   async load() {
     const [info, gltf] = await Promise.all([fetch(`assets/models/${this.B.file}.json`).then((r) => r.json()), new GLTFLoader().loadAsync(`assets/models/${this.B.file}.glb`)]);
-    const { ENDS, LONG } = this.B.K;
+    const { ENDS, LONG, STARTS } = this.B.K;
     this.wet = info.wet; this.model = gltf.scene; this.anims = gltf.animations;
     for (const c of this.anims) {
-      const e = ENDS[c.name];
+      const e = ENDS[c.name], from = STARTS?.[c.name] ?? { on: 0, up: 0 };          // (STARTS: where one begins, if not at its own middle)
       if (!e) continue;
       const t = c.tracks.find((k) => k.name === 'pelvis.position');
       if (!t) throw new Error(`${this.B.file}.glb: ${c.name} doesn't move its trunk`);
       t.values = t.values.slice();
-      for (let i = 0; i < t.times.length; i++) { const k = smooth(0.08, 0.95, t.times[i] / LONG[c.name]); t.values[i * 3 + 1] -= e.on * k; t.values[i * 3 + 2] -= e.up * k; }          // (in the bones' own axes: y ahead, z up)
+      for (let i = 0; i < t.times.length; i++) { const k = smooth(0.08, 0.95, t.times[i] / LONG[c.name]); t.values[i * 3 + 1] -= from.on + e.on * k; t.values[i * 3 + 2] -= from.up + e.up * k; }          // (in the bones' own axes: y ahead, z up)
     }
     const r = this.build('adult');
     this.warming = [r]; r.root.visible = true;
@@ -102,7 +102,7 @@ export class OtterView extends BirdView {
     super.update(camera, dt, all);
     this.about = all; this.sparks = [];
     const { ACT } = this.B.K, lamps = this.ready ? this.lamps() : [], c = camera.position;
-    if (lamps.length) for (const r of this.rigs.values()) if (r.act !== ACT.rest && r.act !== ACT.hid && r.act !== ACT.swim && r.act !== ACT.dive && r.root.position.distanceTo(c) < SHINES) shining(r.bones.head, r.eyes, c, lamps, this.sparks, this.B.WARM);
+    if (lamps.length) for (const r of this.rigs.values()) if (r.act !== ACT.rest && r.act !== ACT.hid && r.act !== ACT.swim && r.act !== ACT.dive && !this.B.SHUT?.has(r.act) && r.root.position.distanceTo(c) < SHINES) shining(r.bones.head, r.eyes, c, lamps, this.sparks, this.B.WARM);
   }
 
   take(d) { return Object.assign(super.take(d), { v: 0, at: { x: d.x, y: d.y, z: d.z, yaw: d.yaw }, pitch: 0, roll: 0, level: null, wake: 0 }); }

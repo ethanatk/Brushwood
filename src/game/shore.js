@@ -1,4 +1,4 @@
-// What the animals of the water's edge have in common, the river otters (otters.js) and the minks (minks.js): how the water lies, whether they're about today, how someone who
+// What the animals of the water's edge have in common, the river otters (otters.js), the minks (minks.js) and the sea otters (seaOtters.js): how the water lies, whether they're about today, how someone who
 // comes near is taken, the movements that carry them along by themselves, and swimming on without running aground. The rest of it is as for the birds (flight.js).
 //
 // K, on top of what flight.js asks for: FLOW: m/s, water faster than this is no good to them · LONG, ENDS: the movements gone through once, and how far on and up they carry it · TODAY, LUCK: how often they're there, and the die it's thrown with.

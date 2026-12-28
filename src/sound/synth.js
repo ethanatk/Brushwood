@@ -954,6 +954,30 @@ function screech(r) {
   voiced(o, 0.004, T, r, { hz: (s) => f * (1.05 + 0.22 * Math.sin(Math.PI * Math.min((s / T) * 1.7, 1)) - 0.3 * (s / T)), buzz: 0.65, buzzAt: between(r, 95, 130), breath: 0.35, tone: (h) => 0.55 * hump(h, 1500, 600) + 0.6 * hump(h, 3200, 900) + 0.28 * hump(h, 5600, 1300), loud: (u) => smooth(0, 0.07, u) * (1 - smooth(0.55, 1, u)) });
   return [fade(filt(o, 'hp', 700), 0.03)];
 }
+/** A sea otter's pup: a thin, high cry, near a gull's, over and over: "wee, wee, wee". */
+function whee(r) {
+  const many = 2 + Math.floor(r() * 3), o = new Float32Array(len(many * 0.62 + 0.3)), f0 = between(r, 1750, 2150);
+  let t = 0.005;
+  for (let k = 0; k < many; k++) {
+    const T = between(r, 0.3, 0.44), f = f0 * between(r, 0.96, 1.05), g = between(r, 0.75, 1), at = between(r, 0, TAU), shake = between(r, 17, 23), hz = (u) => f * (0.72 + 0.42 * Math.sin(Math.PI * Math.min(u * 1.15, 1) ** 0.7) + 0.012 * Math.sin(TAU * shake * u * T + at));
+    whistle(o, t, T, hz, (u) => 0.7 * g * swell(u, 0.16, 0.4), 0.3);
+    whistle(o, t, T, (u) => hz(u) * 2.005, (u) => 0.42 * g * swell(u, 0.2, 0.45), 0.2);
+    whistle(o, t, T, (u) => hz(u) * 3.01, (u) => 0.16 * g * swell(u, 0.2, 0.5), 0.2);
+    t += T + between(r, 0.1, 0.22);
+  }
+  return [fade(filt(o, 'hp', 700), 0.05)];
+}
+/** ... and its mother to it: a low soft murmur, one or two. */
+function coo(r) {
+  const many = 1 + Math.floor(r() * 2.4), o = new Float32Array(len(many * 0.6 + 0.3)), f0 = between(r, 255, 320);
+  let t = 0.005;
+  for (let k = 0; k < many; k++) {
+    const T = between(r, 0.3, 0.46), f = f0 * between(r, 0.94, 1.06), g = 1 - 0.2 * k;
+    voiced(o, t, T, r, { hz: (s) => f * (0.95 + 0.16 * Math.sin(Math.PI * Math.min((s / T) * 1.2, 1))), buzz: 0.2, buzzAt: between(r, 24, 32), breath: 0.28, tone: (h) => 0.85 * hump(h, 380, 220) + 0.25 * hump(h, 950, 320) + 0.06 * hump(h, 2100, 500), loud: (u) => g * smooth(0, 0.25, u) * (1 - smooth(0.5, 1, u)) });
+    t += T + between(r, 0.08, 0.16);
+  }
+  return [fade(filt(o, 'hp', 130), 0.06)];
+}
 /** A mountain goat to her young, or the other way about: a short low bleat, through the nose, trembling a little. They're quiet animals. */
 function bleat(r) {
   const T = between(r, 0.42, 0.62), o = new Float32Array(len(T + 0.1)), f = between(r, 205, 245), shake = between(r, 10, 13), at = between(r, 0, TAU);
@@ -1124,6 +1148,9 @@ export const SOUNDS = {
 
   hiss: H('AMB-24', 'A mink hisses', 5, hiss, 0.45),
   screech: H('AMB-24', 'A mink bolts', 4, screech, 0.5),
+
+  whee: H('AMB-25', 'A sea otter pup cries', 5, whee, 0.5),
+  coo: H('AMB-25', 'A sea otter murmurs to her pup', 5, coo, 0.5),
 
   hum: L('UFO-01', 'The saucer', (r) => hum(16, r)),
   beam: L('UFO-02', 'Its beam', (r) => beam(8, r)),

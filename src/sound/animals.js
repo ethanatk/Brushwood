@@ -11,6 +11,7 @@
 // The great blue herons croak, deep and harsh, above all as they're put up; their big wings are heard close by, and so is the water as they strike.
 // The river otters huff at whoever they come up to look at, chirp to keep together, and chuckle at play; and there's the water, their feet, and what they're eating.
 // The minks say next to nothing: a hiss at somebody close by, and now and then a screech as one bolts.
+// The sea otters knock clams on a stone, and are heard at it over the water; a pup cries, high and thin, and its mother murmurs to it.
 import { ACT } from '../game/deer.js';
 import { ACT as SEAL } from '../game/seals.js';
 import { ACT as DOING, BARKS } from '../game/squirrels.js';
@@ -21,24 +22,26 @@ import { ACT as GROUSE, LEAP } from '../game/grouse.js';
 import { ACT as OTTER } from '../game/otters.js';
 import { ACT as GOAT } from '../game/goats.js';
 import { ACT as MINK } from '../game/minks.js';
+import { ACT as SEA, BLOWS, HAS, ROUND } from '../game/seaOtters.js';
 import { BOW, GROUSE_FROM, HERON_FROM, LOON_FROM, OWL_FROM } from './synth.js';
 import { underfoot } from './underfoot.js';
 import { also, GROUND } from './doings.js';
 
 const any = (a, b) => a + (b - a) * Math.random(), clamp = (x, a = 0, b = 1) => Math.min(Math.max(x, a), b);
-const FAR = { puff: 48, grunt: 85, slap: 34, dip: 60, snort: 170, stamp: 45, step: 16, run: 75, chatter: 480, wings: 45, strike: 150, croak: 420, tok: 130, gull: 330, kek: 90, settle: 40, thrush: 215, wren: 125, dee: 75, tsip: 42, scold: 45, flutter: 11, bark: 85, rattle: 150, squeak: 40, claws: 15, hoot: 640, wail: 760, laugh: 420, hoo: 60, squeal: 75, peent: 95, growl: 60, whistler: 130, dive: 38, fraank: 420, booms: 520, boom: 90, burst: 85, huff: 75, chirp: 130, chuckle: 32, plop: 42, paws: 17, crunch: 20, hiss: 26, screech: 80, patter: 12, pebble: 14, bleat: 95, hoof: 26, leap: 85 };               // m
+const FAR = { puff: 48, grunt: 85, slap: 34, dip: 60, snort: 170, stamp: 45, step: 16, run: 75, chatter: 480, wings: 45, strike: 150, croak: 420, tok: 130, gull: 330, kek: 90, settle: 40, thrush: 215, wren: 125, dee: 75, tsip: 42, scold: 45, flutter: 11, bark: 85, rattle: 150, squeak: 40, claws: 15, hoot: 640, wail: 760, laugh: 420, hoo: 60, squeal: 75, peent: 95, growl: 60, whistler: 130, dive: 38, fraank: 420, booms: 520, boom: 90, burst: 85, huff: 75, chirp: 130, chuckle: 32, plop: 42, paws: 17, crunch: 20, hiss: 26, screech: 80, patter: 12, pebble: 14, whee: 280, coo: 34, knock: 150, bleat: 95, hoof: 26, leap: 85 };               // m
 const STAMP = 1.65;                     // s into the clip that the foot comes down (blender/deer_moves.py)
 /** When hooves land in each gait, as shares of a stride: those that come down as good as together are one sound. */
 const LANDS = { walk: [0, 0.25, 0.5, 0.75], trot: [0, 0.5], bound: [0.02], gallop: [0, 0.14, 0.42, 0.55] };
 
 export class AnimalSounds {
   /** deer: Deer; view: DeerView; the rest: the birds' views. */
-  constructor({ doings, scape, island, ground, weather, deer, view, sealView, eagleView, ravenView, gullView, squirrelView, owlView, heronView, grouseView, otterView, minkView, goatView, waterfowl, singers }) {
-    Object.assign(this, { doings, scape, island, ground, weather, view, sealView, eagleView, ravenView, gullView, squirrelView, owlView, heronView, grouseView, otterView, minkView, goatView, waterfowl, singers });
+  constructor({ doings, scape, island, ground, weather, deer, view, sealView, eagleView, ravenView, gullView, squirrelView, owlView, heronView, grouseView, otterView, minkView, seaOtterView, goatView, waterfowl, singers }) {
+    Object.assign(this, { doings, scape, island, ground, weather, view, sealView, eagleView, ravenView, gullView, squirrelView, owlView, heronView, grouseView, otterView, minkView, seaOtterView, goatView, waterfowl, singers });
     also(otterView, 'onSplash', (x, y, z, hard) => this.doings.at('otter', 'slosh', x, y, z, { size: 1.8, far: FAR.plop * (0.5 + hard), gain: 0.2 + 0.9 * hard, rate: 1.75 - 0.35 * hard, vary: 0.08 }));
     also(otterView, 'onShake', (x, y, z) => { for (const [wait, gain] of [[0, 0.35], [0.22, 0.5], [0.45, 0.4]]) this.doings.at('otter', 'cloth', x, y, z, { size: 1.4, far: FAR.paws, gain, rate: 2.1, vary: 0.1, wait }); });
     also(minkView, 'onSplash', (x, y, z, hard) => this.doings.at('mink', 'slosh', x, y, z, { size: 1.3, far: FAR.plop * (0.3 + hard), gain: 0.15 + 0.9 * hard, rate: 2.1 - 0.4 * hard, vary: 0.08 }));
     also(minkView, 'onShake', (x, y, z) => { for (const [wait, gain] of [[0, 0.25], [0.17, 0.35], [0.34, 0.25]]) this.doings.at('mink', 'cloth', x, y, z, { size: 1, far: FAR.patter, gain, rate: 2.6, vary: 0.1, wait }); });
+    also(seaOtterView, 'onSplash', (x, y, z, hard) => this.doings.at('seaotter', 'slosh', x, y, z, { size: 2.2, far: FAR.plop * (0.6 + hard), gain: 0.2 + 0.9 * hard, rate: 1.6 - 0.3 * hard, vary: 0.08 }));
     also(heronView, 'onSplash', (x, y, z, hard) => this.doings.at('heron', 'slosh', x, y, z, { size: 2.2, far: FAR.dive * (0.5 + hard), gain: 0.15 + 0.7 * hard, rate: 1.6 - 0.2 * hard, vary: 0.08 }));
     for (const kind in waterfowl) also(waterfowl[kind], 'onSplash', (x, y, z, hard) => { const loon = kind === 'loon'; this.doings.at(kind, 'slosh', x, y, z, { size: loon ? 2.2 : 1.6, far: FAR.dive * (0.6 + hard), gain: 0.25 + 0.55 * hard, rate: (loon ? 1.45 : 1.85) - 0.2 * hard, vary: 0.08 }); });
     also(gullView, 'onSplash', (x, y, z) => this.doings.at('gull', 'slosh', x, y, z, { size: 2, far: FAR.settle, gain: 0.45, rate: 1.7 }));
@@ -48,7 +51,7 @@ export class AnimalSounds {
     also(eagleView, 'onSplash', (x, y, z) => { const D = this.doings, how = { size: 4, far: FAR.strike }; D.at('eagle', 'plunge', x, y, z, { ...how, gain: 1.1, rate: 1.75 }); D.at('eagle', 'slosh', x, y, z, { ...how, gain: 0.9, rate: 1.3, wait: 0.12 }); });
     this.forget();
   }
-  forget() { this.was = new Map(); this.birds = new Map(); this.others = new Map(); this.small = new Map(); this.seals = new Map(); this.squirrels = new Map(); this.owls = new Map(); this.fowl = new Map(); this.tall = new Map(); this.grouse = new Map(); this.otters = new Map(); this.minks = new Map(); this.goats = new Map(); this.cried = {}; }
+  forget() { this.was = new Map(); this.birds = new Map(); this.others = new Map(); this.small = new Map(); this.seals = new Map(); this.squirrels = new Map(); this.owls = new Map(); this.fowl = new Map(); this.tall = new Map(); this.grouse = new Map(); this.otters = new Map(); this.minks = new Map(); this.rafts = new Map(); this.goats = new Map(); this.cried = {}; }
 
   /** One blows, and now and then again as it goes. */
   snort({ x, z }) {
@@ -77,6 +80,7 @@ export class AnimalSounds {
     if (this.otterView.ready) this.family();
     if (this.goatView.ready) this.climbers();
     if (this.minkView.ready) this.slinkers();
+    if (this.seaOtterView.ready) this.floaters();
     const fowl = new Map();
     for (const kind in this.waterfowl) if (this.waterfowl[kind].ready) this.afloat(kind, this.waterfowl[kind], fowl);
     this.fowl = fowl;
@@ -167,6 +171,24 @@ export class AnimalSounds {
       D.at('otter', name, q.x, q.y, q.z, { size: 1.4, far: FAR.paws, gain: (n.act === OTTER.walk ? 0.2 : 0.4) * loud, rate: rate * 1.45, cut, vary: 0.08 });
     }
     this.otters = now;
+  }
+
+  /** The sea otters: a clam knocked on a stone, which carries over still water; close to, what they're eating, a breath as one comes up, and a mother murmuring to her pup; and now and then the pup's thin cry. */
+  floaters() {
+    const D = this.doings, S = this.scape, now = new Map(), time = performance.now() / 1000, C = (this.cried.seaotter ??= { at: 0, cry: 0 });
+    for (const q of this.seaOtterView.about) {
+      const d = Math.hypot(q.x - S.x, q.y - S.y, q.z - S.z), was = this.rafts.get(q.id), n = { act: q.act, since: q.since, t: time };
+      now.set(q.id, n);
+      if (!was || d > FAR.whee) continue;
+      const dt = Math.min(time - was.t, 0.5), new_ = was.act !== n.act, at = (name, how) => D.at('seaotter', name, q.x, q.y + 0.2, q.z, { wait: d / 343, vary: 0.05, ...how });
+      if (n.act === SEA.crack && !new_ && d < FAR.knock) { const T = ROUND.crack, a = was.since % T, b = n.since % T; for (const t of BLOWS) if (a < t && b >= t) at('stone', { size: 3.5, far: FAR.knock, gain: any(0.5, 0.75), rate: 1.9, vary: 0.06 }); }
+      if ((n.act === SEA.eat || (n.act === SEA.crack && n.since % ROUND.crack > 3.2)) && d < FAR.crunch && Math.floor(n.since / 0.8) !== Math.floor(was.since / 0.8)) at('chew', { size: 1.5, far: FAR.crunch, gain: any(0.4, 0.8), rate: 1.2, vary: 0.1 });
+      if (new_ && n.act === SEA.up && d < 30) at('huff', { size: 2, far: 30, gain: 0.3, rate: 1.2, wait: 0.55 + d / 343 });
+      if (Math.round(q.bank) !== HAS.pup) continue;
+      if (time > C.cry && ((new_ && n.act === SEA.ferry && Math.random() < 0.5) || Math.random() < dt * (n.act === SEA.ferry ? 0.03 : 0.006))) { C.cry = time + any(14, 40); C.at = time + 3; at('whee', { size: 5, far: FAR.whee }); }
+      else if (time > C.at && d < FAR.coo && (n.act === SEA.fuss || n.act === SEA.cradle) && Math.random() < dt * (n.act === SEA.fuss ? 0.14 : 0.05)) { C.at = time + any(3, 7); at('coo', { size: 2, far: FAR.coo }); }
+    }
+    this.rafts = now;
   }
 
   /** The minks, silent for the most part: a hiss at somebody close by, a screech as one bolts, and close to, light feet, stones nosed over, and what it's eating. */
