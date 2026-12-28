@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brushwood - sea otter</title>
+<link rel="icon" href="../assets/brand/favicon.svg">
+<link rel="stylesheet" href="../src/ui/ui.css">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #8fa7ae; }
+  canvas { display: block; width: 100%; height: 100%; }
+  #bar { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); display: grid; gap: 8px; box-sizing: border-box;
+         width: max-content; max-width: calc(100% - 24px); padding: 12px 16px; border-radius: 10px; background: rgba(14, 20, 26, .82); color: #f1ead9; font: 14px system-ui, sans-serif; }
+  #bar div { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  #bar .pair { gap: 6px 18px; }
+  #bar .pair > :not(:first-child) b { width: auto; }
+  #bar b { width: 84px; font-weight: 500; opacity: .75; }
+  #bar button[aria-pressed="true"] { background: #c4622d; border-color: #e08a55; color: #fff; }
+  @media (max-width: 700px) { #bar b { width: 100%; } #bar { gap: 4px; padding: 8px 10px; } }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
+</script>
+</head>
+<body>
+<div id="bar">
+  <div role="group" aria-label="On its back" id="back"><b>On its back</b></div>
+  <div role="group" aria-label="Going about" id="going"><b>Going about</b></div>
+  <div class="pair">
+    <div role="group" aria-label="With a pup" id="young"><b>With a pup</b></div>
+    <div role="group" aria-label="Together" id="all"><b>Together</b></div>
+  </div>
+  <div class="pair">
+    <div role="group" aria-label="Coat" id="coats"><b>Coat</b></div>
+    <div role="group" aria-label="Head" id="ages"><b>Head</b></div>
+    <div role="group" aria-label="Size" id="sizes"><b>Size</b></div>
+  </div>
+  <div class="pair">
+    <div role="group" aria-label="Camera" id="views"><b>Camera</b></div>
+    <div role="group" aria-label="Light" id="lights"><b>Light</b></div>
+  </div>
+</div>
+<script type="module">
+// The sea otter on its own, for looking it over: drag to turn, scroll to zoom.
+// For checks: ?clip=crack&view=face&light=dusk&coat=wet&head=hoary&size=female&at=0.25 (at: a moment to hold, 0..1; for the trip and the raft, seconds).
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
+
+const ask = new URLSearchParams(location.search);
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.5;          // near the island's strong sun
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(35, 1, 0.01, 300);
+const orbit = new OrbitControls(camera, renderer.domElement);
+orbit.enableDamping = true;
+
+const sun = new THREE.DirectionalLight();
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { near: 1, far: 40 });
+sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.004;
+const sky = new THREE.HemisphereLight();
+scene.add(sun, sun.target, sky);
+
+// ---------------------------------------------------------------- the water: a slow swell, and the bed under it
+
+const SWELL = [[0.020, 1.9, 0.6, 0.9], [0.014, -1.1, 2.3, 1.25], [0.007, 4.1, -3.0, 2.1]];           // height, along x and z, how fast
+const swell = (x, z, t) => SWELL.reduce((h, [a, kx, kz, w]) => h + a * Math.sin(kx * x + kz * z + w * t), 0);
+function surface(base, flecks, rough) {
+  const c = Object.assign(document.createElement('canvas'), { width: 256, height: 256 }), g = c.getContext('2d');
+  g.fillStyle = base; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 900; i++) { g.fillStyle = flecks[i % 3]; g.fillRect((i * 97) % 256, (i * 57 + (i >> 3) * 31) % 256, 26, 3); }
+  const map = new THREE.CanvasTexture(c);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(160, 160); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+  return new THREE.MeshStandardMaterial({ map, roughness: rough });
+}
+const bed = new THREE.Mesh(new THREE.PlaneGeometry(160, 160).rotateX(-Math.PI / 2), surface('#5f6f66', ['#54645c', '#6b7b71', '#4d5d57'], 1));
+bed.receiveShadow = true; bed.position.y = -2.4; scene.add(bed);
+const WIDE = 14, FINE = 112;
+const sheet = new THREE.PlaneGeometry(WIDE, WIDE, FINE, FINE).rotateX(-Math.PI / 2);
+const water = new THREE.Mesh(sheet, new THREE.MeshStandardMaterial({ color: 0x2c5a5e, roughness: 0.17, transparent: true, opacity: 0.72, depthWrite: false, normalMap: await new THREE.TextureLoader().loadAsync('../assets/textures/water_normal.png'), normalScale: new THREE.Vector2(0.07, 0.07) }));
+Object.assign(water.material.normalMap, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping }); water.material.normalMap.repeat.set(WIDE / 3.7, WIDE / 3.7);
+water.renderOrder = 2; scene.add(water);
+const far = new THREE.Mesh(new THREE.ShapeGeometry(Object.assign(new THREE.Shape([[-150, -150], [150, -150], [150, 150], [-150, 150]].map((p) => new THREE.Vector2(...p))), { holes: [new THREE.Path([[-1, -1], [-1, 1], [1, 1], [1, -1]].map(([x, y]) => new THREE.Vector2(x * WIDE / 2, y * WIDE / 2)))] })).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x2c5a5e, roughness: 0.17, transparent: true, opacity: 0.72, depthWrite: false }));
+far.renderOrder = 2; scene.add(far);
+const edge = (x, z) => { const m = Math.max(Math.abs(x), Math.abs(z)) / (WIDE / 2); return 1 - Math.min(Math.max((m - 0.72) / 0.26, 0), 1); };
+function wave(t) {
+  const P = sheet.attributes.position;
+  for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i); P.setY(i, swell(x, z, t) * edge(x, z)); }
+  P.needsUpdate = true; sheet.computeVertexNormals();
+}
+
+const LIGHTS = {
+  Day: { sun: [0xfff0d8, 3.4, [-4, 7, -6]], sky: [0xbcd6ea, 0x4c6a6c, 2.3], bg: 0xa9c0c6 },
+  Overcast: { sun: [0xe8eef2, 0.9, [-3, 9, -3]], sky: [0xcfd9de, 0x62787a, 2.9], bg: 0xb4bfc2 },
+  Dusk: { sun: [0xff9a5a, 3.6, [-8, 2.4, -3]], sky: [0x8d86b8, 0x3b3f4e, 1.2], bg: 0xb98a80 },
+  Night: { sun: [0xa9c0ff, 2.6, [-5, 6, -5]], sky: [0x5a70b0, 0x20242e, 2.4], bg: 0x1d2745 },
+};
+// where the camera is, and what it looks at, about its middle
+const VIEWS = {
+  Whole: [[-1.75, 1.05, 1.35], [0, 0.02, 0]],
+  Side: [[-2.7, 0.35, 0.02], [0, 0.03, 0.02]],
+  Front: [[0.25, 0.75, -2.6], [0, 0.02, 0]],
+  Back: [[0.3, 0.8, 2.8], [0, 0.02, 0]],
+  Above: [[-0.01, 3.1, 0.02], [0, 0, 0]],
+  Face: [[-0.80, 0.42, 0.72], [0, 0.0, 0.03]],
+  Under: [[-2.2, -0.75, 0.9], [0, -0.05, 0]],
+  Boat: [[-6.2, 1.15, 5.6], [0, 0.12, 0]],
+};
+const VIEW_NAMES = { Under: 'From below', Boat: 'Beside a canoe' };
+const BACK = { drift: 'Looking about', rest: 'Asleep', doze: 'Asleep, paws over eyes', groom: 'Washing its face', scrub: 'Scrubbing its belly', roll: 'Rolling', eat: 'Eating an urchin', crack: 'Cracking a clam', backstroke: 'Paddling' };
+const GOING = { over: 'Turning over', cruise: 'Swimming', dive: 'Diving', under: 'Under water', up: 'Coming up with food', rear: 'Standing up to look', settle: 'Lying back' };
+const YOUNG = { cradle: 'Holding it', fuss: 'Washing it', ferry: 'Paddling with it' };
+const ALL = { raft: 'A resting group', trip: 'The whole trip' };
+const HEADS = { Brown: 0, Grizzled: 0.5, Hoary: 1 };
+
+/** Rows of buttons, one of them pressed; returns what presses one by its key. */
+function buttons(rows, pick) {
+  const all = {};
+  const press = (k, quiet) => { for (const n in all) all[n].setAttribute('aria-pressed', String(n === k)); if (!quiet) pick(k); };
+  for (const id in rows) for (const k in rows[id]) {
+    all[k] = Object.assign(document.createElement('button'), { className: 'ui-button', type: 'button', textContent: rows[id][k] });
+    all[k].onclick = () => press(k);
+    document.getElementById(id).append(all[k]);
+  }
+  return press;
+}
+const plain = (o) => Object.fromEntries(Object.keys(o).map((k) => [k, k]));
+const cased = (n, names) => Object.keys(names).find((x) => x.toLowerCase() === (n || '').toLowerCase());
+
+const loader = new GLTFLoader();
+const ROUGH = { hide: 0.9, coat: 0.85, wet: 0.42, horn: 0.45, eyes: 0.05, whiskers: 0.5, prey: 0.55 };
+const [gltf, info] = await Promise.all([loader.loadAsync('../assets/models/seaotter.glb'), fetch('../assets/models/seaotter.json').then((r) => r.json())]);
+const PARTS = ['seaotter', 'seaotterCoat', 'seaotterWet', 'seaotterFar', 'pup', 'urchin', 'clam', 'stone'];
+/** The same shape with its head as pale as `k` says, 0 (brown) to 1 (hoary): the file has the colors of both. */
+const shades = new Map();
+function shaded(g, k) {
+  if (!k || !g.attributes._hoary) return g;
+  const key = g.uuid + k;
+  if (!shades.has(key)) {
+    const a = g.attributes.color, b = g.attributes._hoary, c = new Float32Array(a.count * 3), n = g.clone();
+    for (let i = 0; i < a.count; i++) { c[i * 3] = a.getX(i) + (b.getX(i) - a.getX(i)) * k; c[i * 3 + 1] = a.getY(i) + (b.getY(i) - a.getY(i)) * k; c[i * 3 + 2] = a.getZ(i) + (b.getZ(i) - a.getZ(i)) * k; }
+    n.setAttribute('color', new THREE.BufferAttribute(c, 3)); shades.set(key, n);
+  }
+  return shades.get(key);
+}
+
+class SeaOtter {
+  constructor({ wet = false, head = 0, size = 'male' } = {}) {
+    this.group = new THREE.Group(); this.root = clone(gltf.scene); this.group.add(this.root); this.far = false; this.showing = []; this.at = { x: 0, z: 0, yaw: 0 };
+    this.mats = Object.fromEntries(Object.entries(ROUGH).map(([m, roughness]) => [m, new THREE.MeshStandardMaterial({ vertexColors: true, roughness, side: THREE.DoubleSide })]));
+    this.meshes = [];
+    this.root.traverse((o) => { if (o.isMesh) { o.material = this.mats[o.material.name]; o.castShadow = o.material !== this.mats.whiskers; o.receiveShadow = true; o.frustumCulled = false; o.userData.plain = o.geometry; this.meshes.push(o); } });
+    this.spine = this.root.getObjectByName('back');
+    this.mixer = new THREE.AnimationMixer(this.root);
+    this.clips = Object.fromEntries(gltf.animations.map((a) => [a.name, this.mixer.clipAction(a)]));
+    for (const c in this.clips) if (info.clips[c].once) { this.clips[c].setLoop(THREE.LoopOnce); this.clips[c].clampWhenFinished = true; }
+    Object.assign(this, { wet, head, size }); this.age(head); this.dress();
+    scene.add(this.group);
+  }
+  age(k) { this.head = k; for (const m of this.meshes) m.geometry = shaded(m.userData.plain, k); }
+  dress(shows = this.showing) {
+    this.showing = shows;
+    for (const n of PARTS) this.root.getObjectByName(n).visible = n === 'seaotter' ? !this.far : n === 'seaotterCoat' ? !this.far && !this.wet : n === 'seaotterWet' ? !this.far && this.wet : n === 'seaotterFar' ? this.far : shows.includes(n);
+    this.mats.hide.color.setScalar(this.wet ? info.wet : 1); this.mats.hide.roughness = this.wet ? 0.5 : 0.9;
+    this.group.scale.setScalar(info.sizes[this.size]);
+  }
+  play(name, at = 0) {
+    this.root.position.set(0, 0, 0); this.root.rotation.set(0, 0, 0); this.dress(info.clips[name].shows ?? []);
+    this.mixer.stopAllAction(); this.now = this.clips[name].reset().setEffectiveWeight(1).play(); this.now.time = at; this.mixer.update(0);
+  }
+  /** Hold these clips at these moments: [name, seconds, weight]. */
+  hold(list) { this.mixer.stopAllAction(); for (const [n, t, w] of list) { const a = this.clips[n].reset().play(), long = info.clips[n].seconds; a.setEffectiveWeight(w); a.time = info.clips[n].once ? Math.min(t, long - 1e-4) : t % long; } this.mixer.update(0); }
+  /** Lifted and tilted by the swell, as seaotter.json's waves says; less the deeper it is. */
+  ride(t, deep = 0) {
+    const { long, wide, roll, deep: fade } = info.waves, { x, z, yaw } = this.at, fx = -Math.sin(yaw) * long, fz = -Math.cos(yaw) * long, rx = Math.cos(yaw) * wide, rz = -Math.sin(yaw) * wide;
+    const k = Math.exp(Math.min(deep, 0) / fade), h = (a, b) => swell(a, b, t) * edge(a, b), a = h(x + fx, z + fz), b = h(x - fx, z - fz), p = h(x + rx, z + rz), q = h(x - rx, z - rz);
+    this.group.position.set(x, (a + b) / 2 * k, z); this.group.rotation.set(Math.atan2(a - b, 2 * long) * k, yaw, Math.atan2(p - q, 2 * wide) * roll * k, 'YXZ');
+  }
+  middle(v = new THREE.Vector3()) { this.group.updateMatrixWorld(true); return this.spine.getWorldPosition(v); }
+}
+
+// a canoe from the game, for scale
+const canoe = new THREE.Group();
+{
+  const g = await loader.loadAsync('../assets/models/canoe.glb'), M = { paint: 0.38, kit: 0.82, varnish: 0.42, metal: 0.35 };
+  canoe.add(g.scene);
+  g.scene.traverse((o) => {
+    if (!o.isMesh) return;
+    const n = o.material.name;
+    if (n === 'dry') { o.material = new THREE.MeshBasicMaterial({ colorWrite: false }); o.renderOrder = 1; return; }                    // keeps the water out of it
+    o.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: M[n] ?? 0.7, metalness: n === 'metal' ? 0.7 : 0 }); o.castShadow = o.receiveShadow = true;
+  });
+  canoe.position.set(1.5, 0, 0.2); canoe.rotation.y = 0.35; canoe.visible = false; scene.add(canoe);
+}
+
+// ---------------------------------------------------------------- the whole trip: turning over, off, under, up with an urchin, eating it, and a rinse
+
+const ease = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
+const TRIP = (() => {
+  // where it is and how it's turned, stepped out once: [seconds, clips held, x, y, z, turned, tipped, wet, shown]
+  const D = info.ends.dive, U = info.starts.up, C = info.clips, dt = 1 / 60, out = [];
+  let t = 0, x = 0, y = 0, z = 2.6, yaw = 0, tip = 0, wet = false, was = null, shows = [];
+  const run = (name, long, step = () => {}, blend = 0.3) => {
+    const from = was, joined = info.clips[name].once || blend === 0;
+    for (let s = 0; s < long - 1e-6; s += dt) {
+      const w = joined || !from ? 1 : ease(0, blend, s);
+      out.push([t, w < 1 ? [[name, s, w], [from[0], from[1] + s, 1 - w]] : [[name, s, 1]], x, y, z, yaw, tip, wet, shows]);
+      step(s / long, dt); t += dt;
+    }
+    was = [name, long];
+  };
+  const on = (v, dt) => { const c = Math.cos(tip); x -= Math.sin(yaw) * c * v * dt; z -= Math.cos(yaw) * c * v * dt; y += Math.sin(tip) * v * dt; };
+  const jump = (e, back = 1) => { x -= Math.sin(yaw) * e.on * back; z -= Math.cos(yaw) * e.on * back; };
+  run('drift', 3.0);
+  run('over', C.over.seconds, (u, dt) => on(0.7 * ease(0.5, 1, u), dt)); wet = true;
+  run('cruise', C.cruise.seconds * 2, (u, dt) => on(0.7, dt), 0);
+  run('dive', C.dive.seconds); jump(D); y = D.up; tip = -D.down * Math.PI / 180;
+  // under water: round in a bend, till it is as far below and as steeply tipped as "up" begins
+  const tip0 = tip, tip1 = -U.down * Math.PI / 180, long = info.clips.under.seconds * 5;
+  shows = [];
+  run('under', long, (u, dt) => { tip = tip0 * (1 - ease(0, 0.45, u)) + tip1 * ease(0.55, 1, u); yaw = -2.6 * ease(0.1, 0.9, u); on(1.2 * (1 - 0.35 * ease(0.6, 1, u)), dt); y = Math.max(y, -2.0); if (u > 0.55) y += (U.up - y) * ease(0.7, 1, u) * 0.12; }, 0);
+  y = 0; tip = 0; x += Math.sin(yaw) * U.on; z += Math.cos(yaw) * U.on; shows = ['urchin'];
+  run('up', C.up.seconds);
+  run('eat', C.eat.seconds, undefined, 0); shows = [];
+  run('drift', 0.5, undefined, 0.5);
+  run('roll', C.roll.seconds);
+  run('drift', 3, undefined, 0);
+  return { out, long: t };
+})();
+function trip(t) {
+  const [, clips, x, y, z, yaw, tip, wet, shows] = TRIP.out[Math.min(Math.floor((t % TRIP.long) * 60), TRIP.out.length - 1)];
+  if (otter.wet !== wet || otter.showing !== shows) { otter.wet = wet; otter.dress(shows); }
+  otter.at = { x, z, yaw }; otter.ride(swelling, y);
+  otter.hold(clips); otter.root.position.y = y; otter.root.rotation.x = tip;
+}
+
+// ---------------------------------------------------------------- a resting group: no two alike, or in step
+
+const RAFT = [
+  // what each does in turn, for how many seconds; where; which way; how old it looks; how big
+  { does: [['rest', 24], ['drift', 9], ['doze', 22]], x: 0.0, z: 0.0, yaw: 0.25, head: 1, size: 'male', from: 3 },
+  { does: [['doze', 33], ['rest', 24]], x: 1.7, z: 0.6, yaw: 0.05, head: 0.3, size: 'female', from: 14 },
+  { does: [['cradle', 20], ['fuss', 12], ['cradle', 10]], x: -1.8, z: -0.5, yaw: 0.45, head: 0.5, size: 'female', from: 6 },
+  { does: [['groom', 16], ['roll', 3.5], ['scrub', 14], ['drift', 9]], x: 0.7, z: -2.0, yaw: -0.15, head: 0.1, size: 'female', from: 0 },
+  { does: [['drift', 9], ['rest', 36]], x: -0.9, z: 1.9, yaw: 0.6, head: 0.7, size: 'male', from: 2 },
+];
+let raft = null;
+function rafting(t) {
+  for (const o of raft) {
+    const L = o.plan.does, whole = L.reduce((s, d) => s + d[1], 0);
+    let s = (t + o.plan.from) % whole, i = 0;
+    while (s > L[i][1]) s -= L[i++][1];
+    const w = ease(0, 0.9, s), p = L[(i + L.length - 1) % L.length];
+    const shows = info.clips[L[i][0]].shows ?? [];
+    if (o.showing !== shows) o.dress(shows);
+    o.hold(w < 1 && p[0] !== L[i][0] && !(p[0] === 'roll') ? [[L[i][0], s, w], [p[0], p[1] + s, 1 - w]] : [[L[i][0], s, 1]]);
+    o.at = { x: o.plan.x + 0.12 * Math.sin(t * 0.09 + o.plan.from), z: o.plan.z + 0.12 * Math.cos(t * 0.07 + o.plan.from), yaw: o.plan.yaw + 0.12 * Math.sin(t * 0.05 + o.plan.from) };
+    o.ride(t);
+  }
+}
+
+// ---------------------------------------------------------------- what's shown
+
+const otter = new SeaOtter();
+let move = 'drift', view = 'Whole', speed = 0, wait = 0, time = 0, swelling = 0;
+const was = new THREE.Vector3(), now = new THREE.Vector3(), trailed = new THREE.Vector3();
+let coats = null;
+function go(name) {
+  move = name; wait = time = 0; speed = info.clips[name]?.speed ?? 0;
+  const many = name === 'raft';
+  if (many && !raft) raft = RAFT.map((plan) => Object.assign(new SeaOtter(plan), { plan }));
+  otter.group.visible = !many; for (const o of raft ?? []) o.group.visible = many;
+  const s = many ? 3.4 : 1.5; Object.assign(sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s }); sun.shadow.camera.updateProjectionMatrix();
+  otter.at = { x: 0, z: 0, yaw: 0 };
+  coats?.(['cruise', 'dive', 'under', 'up', 'roll', 'settle', 'backstroke', 'rear', 'crack', 'eat'].includes(name) ? 'Wet' : 'Dry');
+  if (many) rafting(0); else if (name === 'trip') { otter.play('drift'); trip(0); } else { otter.play(name); under(); }
+  look(view);
+}
+/** "under" has its own middle at 0: put that well down. */
+function under() { otter.ride(swelling, move === 'under' ? -0.7 : 0); if (move === 'under') otter.root.position.y = -0.7; }
+function look(n) {
+  view = n; canoe.visible = n === 'Boat' && move !== 'trip' && move !== 'raft';
+  const [from, to] = VIEWS[n];
+  if (move === 'raft') { was.set(0, 0.03, 0); camera.position.set(...from).multiplyScalar(n === 'Face' ? 2.2 : n === 'Boat' ? 1.3 : 2.4).add(was); orbit.target.copy(was); }
+  else if (n === 'Face') { const h = otter.root.getObjectByName('head').getWorldPosition(new THREE.Vector3()); camera.position.set(...from).add(h); orbit.target.set(...to).add(h); }
+  else { otter.middle(was); if (move !== 'under') was.y = 0; camera.position.set(...from).add(was); orbit.target.set(...to).add(was); }
+  if (move === 'trip' && n === 'Whole') { camera.position.set(-2.6, 1.5, 2.3).add(was); orbit.target.set(0, -0.15, 0).add(was).y = otter.middle(trailed).y * 0.7 - 0.1; }
+  otter.middle(trailed);
+  orbit.update();
+}
+const lit = buttons({ lights: plain(LIGHTS) }, (n) => {
+  const l = LIGHTS[n];
+  sun.color.set(l.sun[0]); sun.intensity = l.sun[1]; sun.userData.from = new THREE.Vector3(...l.sun[2]).multiplyScalar(1.6);
+  sky.color.set(l.sky[0]); sky.groundColor.set(l.sky[1]); sky.intensity = l.sky[2];
+  scene.background = new THREE.Color(l.bg); scene.fog = new THREE.Fog(l.bg, 9, 48);
+});
+coats = buttons({ coats: { Dry: 'Dry', Wet: 'Wet' } }, (n) => { otter.wet = n === 'Wet'; otter.dress(); });
+const aged = buttons({ ages: plain(HEADS) }, (n) => otter.age(HEADS[n]));
+const sized = buttons({ sizes: { male: 'Male', female: 'Female' } }, (n) => { otter.size = n; otter.dress(); });
+const seen = buttons({ views: { ...plain(VIEWS), ...VIEW_NAMES } }, look);
+const moved = buttons({ back: BACK, going: GOING, young: YOUNG, all: ALL }, (n) => { if (n in YOUNG && otter.size !== 'female') sized('female'); go(n); });
+lit(cased(ask.get('light'), LIGHTS) ?? 'Day'); aged(cased(ask.get('head'), HEADS) ?? 'Grizzled'); sized(cased(ask.get('size'), info.sizes) ?? 'male');
+moved(cased(ask.get('clip'), { ...BACK, ...GOING, ...YOUNG, ...ALL }) ?? 'drift'); seen(cased(ask.get('view'), VIEWS) ?? 'Whole');
+if (ask.has('coat')) coats(ask.get('coat').toLowerCase() === 'wet' ? 'Wet' : 'Dry');
+const held = ask.has('at') ? Number(ask.get('at')) : null;
+function moment(at) { if (move === 'raft') rafting(at); else if (move === 'trip') trip(at); else { otter.now.time = at * otter.now.getClip().duration; otter.mixer.update(0); } }
+wave(0);
+if (held !== null) moment(held);
+
+const clock = new THREE.Clock(), bar = document.getElementById('bar');
+function shade(at) { sun.position.copy(sun.userData.from).add(at); sun.target.position.copy(at); }
+function draw() {
+  const dt = Math.min(clock.getDelta(), 0.1), w = innerWidth, h = innerHeight, size = renderer.getSize(new THREE.Vector2());
+  if (size.x !== w || size.y !== h) renderer.setSize(w, h, false);
+  camera.setViewOffset(w, h, 0, Math.min(bar.offsetHeight, h * 0.5) / 2, w, h);             // centered in what the buttons leave free
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+  if (held === null) {
+    swelling += dt; wave(swelling);
+    if (move === 'raft') rafting(swelling);
+    else if (move === 'trip') {
+      trip(time += dt);
+      const d = otter.middle(now).sub(trailed); trailed.add(d);                             // the camera goes along with it, but stays above the water
+      camera.position.x += d.x; camera.position.z += d.z; orbit.target.x += d.x; orbit.target.z += d.z; orbit.target.y += d.y * 0.7;
+    }
+    else {
+      otter.mixer.update(dt);
+      if (info.clips[move].once && !otter.now.isRunning() && (wait += dt) > 0.8) { wait = 0; otter.play(move); }
+      under();
+    }
+    canoe.position.y = swell(1.5, 0.2, swelling) * 0.6;
+    const m = bed.material.map; m.offset.y = (m.offset.y + speed * dt) % 1;
+    const n = water.material.normalMap; n.offset.y = (n.offset.y + (speed + 0.03) / 3.7 * dt) % 1;
+  }
+  orbit.update(); shade(move === 'raft' ? now.set(0, 0, 0) : otter.middle(now));
+  renderer.render(scene, camera);
+}
+renderer.setAnimationLoop(draw);
+
+// for checks: a sheet of moments, as one picture: look.sheet([{ clip, at, view, far, wet, head, size, light }], w, h, columns)
+window.look = { THREE, scene, camera, renderer, gltf, info, otter, TRIP, raft: () => raft,
+  sheet(shots, w = 420, h = 420, cols = 4) {
+    renderer.setAnimationLoop(null);
+    const out = Object.assign(document.createElement('canvas'), { width: w * cols, height: h * Math.ceil(shots.length / cols) }), x = out.getContext('2d');
+    renderer.setPixelRatio(1); renderer.setSize(w, h, false); camera.clearViewOffset(); camera.aspect = w / h; camera.updateProjectionMatrix();
+    shots.forEach((s, i) => {
+      otter.far = !!s.far; if (s.light) lit(s.light); if ('head' in s) otter.age(s.head); if (s.size) otter.size = s.size; view = s.view || 'Whole'; go(s.clip || 'drift'); if ('wet' in s) { otter.wet = s.wet; otter.dress(); }
+      moment(s.at || 0); look(view);
+      shade(move === 'raft' ? now.set(0, 0, 0) : otter.middle(new THREE.Vector3())); renderer.render(scene, camera);
+      x.drawImage(renderer.domElement, (i % cols) * w, Math.floor(i / cols) * h);
+    });
+    document.getElementById('bar').style.display = 'none'; renderer.domElement.style.display = 'none';
+    document.querySelector('#sheet')?.remove(); out.id = 'sheet'; out.style.cssText = 'width:100%;height:auto'; document.body.prepend(out);
+  } };
+document.body.dataset.ready = 'yes';
+</script>
+</body>
+</html>

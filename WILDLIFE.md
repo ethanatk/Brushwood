@@ -470,6 +470,38 @@ Its neck has eight bones, posed as one slope each (`SHAPES`), so it can stand in
 
 **Not built:** pups, slides worn into banks, tracks and leavings.
 
+## The sea otter (design approved by Ethan 27DEC2026; not in the game yet)
+
+**The animal.** `blender/sea_otter.py` (shape, coats, pup, food) and `blender/sea_otter_moves.py` (skeleton and movements) write `seaotter.glb` and `seaotter.json`; `design/seaotter.html` shows it. The northern sea otter, life-size: a male is 1.36 m long with the tail. It borrows the river otter's scripts and changes nothing in them.
+
+- What tells it from the river otter: a big, blunt, pale head with a broad nose pad and drooping whiskers; a deep barrel of a body; small mitten-like forepaws; hind feet like flippers, longest at the outer toe; a short, flat tail that doesn't taper. And it lives on its back.
+- Dark brown with silvery guard hairs. Heads go from brown to nearly white with age: every head-colored mesh has a second set of colors, `_HOARY`, to be mixed into `COLOR_0` from 0 (young) to 1 (old).
+- Two coats on one skeleton, as the river otter: `seaotterCoat` (dry) and `seaotterWet` (in spikes); when wet the skin's color is multiplied by `wet`.
+- One body in two sizes (`sizes`): female 0.9. The sources give a difference in size but describe none in build.
+- `seaotterFar`: 2,298 triangles, both coats; near, about 40,200 dry and 38,000 wet. `pup` (5,081), `urchin`, `clam` and `stone` hang on their own bones, and are to be shown only in the clips whose `shows` names them.
+- A pup, because a mother with one on her chest is the best-known sight of them. It's an extra, not a must: births come at any time of year but peak in May and June, so in late March it should be uncommon.
+
+**Movements.** On its back: drift (awake, looking about; most others begin and end near here), rest (asleep), doze (asleep, paws over its eyes), groom (its face), scrub (its belly), roll (once round), eat (an urchin), crack (a clam on a stone on its chest: seven blows, their times in `blows`), backstroke (0.5 m/s). With a pup: cradle, fuss (licking it), ferry (0.35 m/s). Going about: over (onto its front), cruise (0.7 m/s), dive, under (1.2 m/s), up (with food, onto its back), rear (upright in the water to look at you), settle (onto its back again).
+
+- None on land. They hardly ever come ashore in Alaska, and are clumsy there; hauled-out otters would need a body, clips and shores of their own.
+- Checked by measuring: loops close within 0.002 mm and joins within 0.05 mm. On its back about 70% of the trunk is under water.
+- Seen only as still poses and evenly timed strips: the browser pane was hidden and drew 2.5 pictures a second. Nobody has reported on how it moves at full speed; look at that first in the game.
+
+**For whoever builds how it lives** (all in `seaotter.json`):
+
+- `water`: the surface is at height 0 in every clip but `under`, which has its own middle there.
+- `waves`: lift it by the mean of the water's height `long` meters ahead and behind, and tilt it by the difference; the same across (`wide`), but only by `roll` of the slope. `deep`: how fast that dies away with depth.
+- `ends.dive` and `starts.up`: how far on and up, and how steeply tipped, the figure is where `under` takes over and lets go. `up` turns half over, so its heading stays the same. "The whole trip" on the design page plays them all joined.
+- `raft`: how far apart they lie, middle to middle (1.6 to 3.5 m), and how far each may drift. These are guesses; no source gave a figure. Each should be out of step with the rest, as in "A resting group" on the design page.
+- `murk` (5): for `carried()`, so that what's just under doesn't show as a pale rim. The tail is posed to lie along the surface for the same reason.
+- Resting groups are of one sex, or of females with their pups. Off Alaska's harbors they're often three to five; elsewhere ten to a hundred.
+
+**Painted style.** Tried on seed 1701 in a calm bay, and in a cliff's shade on the north shore: sun, shade, overcast and dusk; from 3 m, from 11 m, and from 30 m by eye and through the binoculars. No new inks: the deer's (`coat: true`) suit it. At 11 m the pale head at one end and flippers at the other tell it from a log; at 30 m by eye it's a few small dark curls, and the binoculars show it plainly. A thin teal rim remains at the waterline in full sun. Not tried: rough water, rain, night.
+
+**Only suggested, not made:** beds of kelp to rest in, which they wrap about themselves.
+
+**Facts used:** size, colors, pups, dives, food and stones, seldom ashore (Alaska Department of Fish and Game); head graying with age, small rafts, diving before a boat gets close (National Park Service, Kenai Fjords); lengths and weights by sex, tail, feet, time of births (Naturalis, Marine Mammals); toes, paler head and chest (Wikipedia); rafts of one sex, 10 to 100 (US Geological Survey); swimming under 0.8 m/s at the surface and 0.6 to 1.4 under it (Williams 1989, Journal of Comparative Physiology B).
+
 ## The mountain goat (design approved by Ethan 27DEC2026; in the game the same day)
 
 **The animal.** `blender/goat.py` (shape and coats) and `blender/goat_moves.py` (skeleton and movements) write `goat.glb` and `goat.json`; `design/goat.html` shows it. Three bodies on one skeleton, life-size, all in the full winter coat of late March: cream rather than white, with a mane over the shoulder hump, a beard, a skirt under the belly and long "pantaloons", and short clean hair only on the face and shanks. No newborn kids: they come in mid to late May.

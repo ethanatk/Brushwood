@@ -1,0 +1,146 @@
+{
+ "wet": 0.5,
+ "sizes": {
+  "male": 1.0,
+  "female": 0.9
+ },
+ "water": 0.0,
+ "waves": {
+  "long": 0.45,
+  "wide": 0.16,
+  "roll": 0.6,
+  "deep": 0.8
+ },
+ "raft": {
+  "apart": [
+   1.6,
+   3.5
+  ],
+  "drift": 0.4
+ },
+ "murk": 5,
+ "starts": {
+  "up": {
+   "on": -0.5828,
+   "up": -0.7556,
+   "down": -58.0
+  }
+ },
+ "ends": {
+  "dive": {
+   "on": 1.1724,
+   "up": -1.2764,
+   "down": 68.0
+  }
+ },
+ "clips": {
+  "drift": {
+   "seconds": 9.0,
+   "speed": 0
+  },
+  "rest": {
+   "seconds": 12.0,
+   "speed": 0
+  },
+  "doze": {
+   "seconds": 11.0,
+   "speed": 0
+  },
+  "groom": {
+   "seconds": 8.0,
+   "speed": 0
+  },
+  "scrub": {
+   "seconds": 7.0,
+   "speed": 0
+  },
+  "roll": {
+   "seconds": 3.5,
+   "speed": 0
+  },
+  "eat": {
+   "seconds": 7.0,
+   "speed": 0,
+   "shows": [
+    "urchin"
+   ]
+  },
+  "crack": {
+   "seconds": 4.5,
+   "speed": 0,
+   "shows": [
+    "clam",
+    "stone"
+   ],
+   "blows": [
+    0.45,
+    0.855,
+    1.26,
+    1.665,
+    2.07,
+    2.475,
+    2.88
+   ]
+  },
+  "cradle": {
+   "seconds": 10.0,
+   "speed": 0,
+   "shows": [
+    "pup"
+   ]
+  },
+  "fuss": {
+   "seconds": 6.0,
+   "speed": 0,
+   "shows": [
+    "pup"
+   ]
+  },
+  "rear": {
+   "seconds": 8.0,
+   "speed": 0
+  },
+  "backstroke": {
+   "seconds": 1.1,
+   "speed": 0.5
+  },
+  "ferry": {
+   "seconds": 1.4,
+   "speed": 0.35,
+   "shows": [
+    "pup"
+   ]
+  },
+  "cruise": {
+   "seconds": 0.9,
+   "speed": 0.7
+  },
+  "under": {
+   "seconds": 0.8,
+   "speed": 1.2
+  },
+  "over": {
+   "seconds": 1.2,
+   "speed": 0,
+   "once": true
+  },
+  "settle": {
+   "seconds": 1.4,
+   "speed": 0,
+   "once": true
+  },
+  "dive": {
+   "seconds": 1.7,
+   "speed": 0,
+   "once": true
+  },
+  "up": {
+   "seconds": 2.4,
+   "speed": 0,
+   "once": true,
+   "shows": [
+    "urchin"
+   ]
+  }
+ }
+}
