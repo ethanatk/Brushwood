@@ -148,7 +148,7 @@ async function post(path, obj) {
  *   restore(s)    take that on when joining; null: back to your own world
  *   bigfoot       tell() → where he is and what he's doing, or null (host); hear(time, that) (when joined)
  *   deer          tell() → those that have moved (host); hear(time, that) (when joined)
- *   seals, eagles, ravens, gulls, thrushes, wrens, chickadees, squirrels, owls, loons, harlequins, goldeneyes, herons, grouse, otters, goats   the same
+ *   seals, eagles, ravens, gulls, thrushes, wrens, chickadees, squirrels, owls, loons, harlequins, goldeneyes, herons, grouse, otters, minks, goats   the same
  * and listens with onChange() (players, status) and onWelcome({ seed, near }) when joining.
  */
 export class Net {
@@ -342,7 +342,7 @@ export class Net {
         const p = this.players.get(id);
         if (p && !p.me) push(p.track, { t: msg.time, x, y, z, yaw, mode, light: beam(light), rod: tackle(rod), glass: beam(glass), oar: paddle(oar) });
       }
-      if (this.welcomed) { this.game.bigfoot.hear(msg.time, msg.b); this.game.deer.hear(msg.time, msg.d); this.game.eagles.hear(msg.time, msg.e); this.game.ravens.hear(msg.time, msg.v); this.game.gulls.hear(msg.time, msg.g); this.game.thrushes.hear(msg.time, msg.h); this.game.wrens.hear(msg.time, msg.w); this.game.chickadees.hear(msg.time, msg.c); this.game.squirrels.hear(msg.time, msg.q); this.game.owls.hear(msg.time, msg.o); this.game.loons.hear(msg.time, msg.n); this.game.harlequins.hear(msg.time, msg.k); this.game.goldeneyes.hear(msg.time, msg.y); this.game.herons.hear(msg.time, msg.a); this.game.grouse.hear(msg.time, msg.r); this.game.otters.hear(msg.time, msg.m); this.game.goats.hear(msg.time, msg.x); this.game.seals.hear(msg.time, msg.l); }
+      if (this.welcomed) { this.game.bigfoot.hear(msg.time, msg.b); this.game.deer.hear(msg.time, msg.d); this.game.eagles.hear(msg.time, msg.e); this.game.ravens.hear(msg.time, msg.v); this.game.gulls.hear(msg.time, msg.g); this.game.thrushes.hear(msg.time, msg.h); this.game.wrens.hear(msg.time, msg.w); this.game.chickadees.hear(msg.time, msg.c); this.game.squirrels.hear(msg.time, msg.q); this.game.owls.hear(msg.time, msg.o); this.game.loons.hear(msg.time, msg.n); this.game.harlequins.hear(msg.time, msg.k); this.game.goldeneyes.hear(msg.time, msg.y); this.game.herons.hear(msg.time, msg.a); this.game.grouse.hear(msg.time, msg.r); this.game.otters.hear(msg.time, msg.m); this.game.goats.hear(msg.time, msg.x); this.game.minks.hear(msg.time, msg.i); this.game.seals.hear(msg.time, msg.l); }
     }
   }
 
@@ -389,7 +389,7 @@ export class Net {
         const last = pl.track[pl.track.length - 1];
         if (!pl.me && last) p.push([pl.id, last.x, last.y, last.z, last.yaw, last.mode, last.light, last.rod?.sent, last.glass, last.oar || undefined]);
       }
-      this.broadcast({ t: 's', time: this.now(), p, b: this.game.bigfoot.tell(), d: this.game.deer.tell(), e: this.game.eagles.tell(), v: this.game.ravens.tell(), g: this.game.gulls.tell(), h: this.game.thrushes.tell(), w: this.game.wrens.tell(), c: this.game.chickadees.tell(), q: this.game.squirrels.tell(), o: this.game.owls.tell(), n: this.game.loons.tell(), k: this.game.harlequins.tell(), y: this.game.goldeneyes.tell(), a: this.game.herons.tell(), r: this.game.grouse.tell(), m: this.game.otters.tell(), x: this.game.goats.tell(), l: this.game.seals.tell() }, null, 'pos');
+      this.broadcast({ t: 's', time: this.now(), p, b: this.game.bigfoot.tell(), d: this.game.deer.tell(), e: this.game.eagles.tell(), v: this.game.ravens.tell(), g: this.game.gulls.tell(), h: this.game.thrushes.tell(), w: this.game.wrens.tell(), c: this.game.chickadees.tell(), q: this.game.squirrels.tell(), o: this.game.owls.tell(), n: this.game.loons.tell(), k: this.game.harlequins.tell(), y: this.game.goldeneyes.tell(), a: this.game.herons.tell(), r: this.game.grouse.tell(), m: this.game.otters.tell(), x: this.game.goats.tell(), i: this.game.minks.tell(), l: this.game.seals.tell() }, null, 'pos');
       if (this.worldTimer > 3) { this.worldTimer = 0; this.worldChanged(); }
     }
   }

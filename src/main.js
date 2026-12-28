@@ -51,6 +51,7 @@ import { WaterbirdView } from './render/waterbirdView.js';
 import { HeronView } from './render/heronView.js';
 import { GrouseView } from './render/grouseView.js';
 import { OtterView } from './render/otterView.js';
+import { MinkView } from './render/minkView.js';
 import { GoatView } from './render/goatView.js';
 import { EyeShine } from './render/eyeShine.js';
 import { UfoView } from './render/ufoView.js';
@@ -87,6 +88,7 @@ import { Goldeneyes, Harlequins, Loons } from './game/waterbirds.js';
 import { Herons } from './game/herons.js';
 import { Grouse } from './game/grouse.js';
 import { Otters } from './game/otters.js';
+import { Minks } from './game/minks.js';
 import { Goats } from './game/goats.js';
 import { TREE_CELL, treeAt } from './world/trees.js';
 import { Ufo } from './game/ufo.js';
@@ -414,16 +416,17 @@ const [loons, harlequins, goldeneyes] = [['loons', Loons], ['harlequins', Harleq
 const herons = new Herons({ ...birdlife, net: lineFor('herons'), day: () => state.day });
 const grouse = new Grouse({ ...birdlife, net: lineFor('grouse') });
 const otters = new Otters({ ...birdlife, net: lineFor('otters'), day: () => state.day, blocks: inTheWay, others: () => (bigfoot.at ? [bigfoot.at] : []), rough: () => weather.now.rain > 0.75 || weather.now.wind > 2.6 });
+const minks = new Minks({ ...birdlife, net: lineFor('minks'), day: () => state.day, blocks: inTheWay, others: () => (bigfoot.at ? [bigfoot.at] : []), rough: () => weather.now.rain > 0.75 || weather.now.wind > 2.6 });
 const goats = new Goats({
   ...birdlife, net: lineFor('goats'), ground, blocks: inTheWay, others: () => (bigfoot.at ? [bigfoot.at] : []), rough: () => weather.now.rain > 0.75 || weather.now.wind > 2.6,
   kit: () => (started ? flora?.ledges?.kit ?? null : null), map: (i, j, now) => pool.run({ type: 'crags', i, j, kit: flora.ledges.kit }, now ? -20 : 6).then((r) => r?.made ?? null),       // (a second's work for one of the workers)
 });
-const songbirds = [thrushes, wrens, chickadees], waterbirds = [loons, harlequins, goldeneyes], birds = [eagles, ravens, gulls, ...songbirds, squirrels, owls, ...waterbirds, herons, grouse, otters, goats];          // (the squirrels, otters and goats go by the same rules)
+const songbirds = [thrushes, wrens, chickadees], waterbirds = [loons, harlequins, goldeneyes], birds = [eagles, ravens, gulls, ...songbirds, squirrels, owls, ...waterbirds, herons, grouse, otters, minks, goats];          // (the squirrels, otters, minks and goats go by the same rules)
 const sleep = new Sleep({
   net: lineFor('sleep'), me: () => net.myId ?? 'host', here: () => (net.role === 'solo' ? ['host'] : [...net.players.keys()]),
   bed: (id) => [...tents.all.values()].some((t) => t.owner === id && isUp(t)), pass: (hours) => letPass(hours),
 });
-const parts = { ground: loose, fires, cooking, trees: felling, tents, sleep, vehicles, bigfoot, deer, seals, eagles, ravens, gulls, thrushes, wrens, chickadees, squirrels, owls, loons, harlequins, goldeneyes, herons, grouse, otters, goats, ufo };     // everything the host decides about: answer, apply, snapshot, restore, save, load
+const parts = { ground: loose, fires, cooking, trees: felling, tents, sleep, vehicles, bigfoot, deer, seals, eagles, ravens, gulls, thrushes, wrens, chickadees, squirrels, owls, loons, harlequins, goldeneyes, herons, grouse, otters, minks, goats, ufo };     // everything the host decides about: answer, apply, snapshot, restore, save, load
 const looseView = new LooseView(scene, pool, loose);
 const fireView = new CampfireView(scene, fires, island);
 const tentView = new TentView(scene, tents, island, shadowed);
@@ -474,8 +477,9 @@ const [loonView, harlequinView, goldeneyeView] = ['loon', 'harlequin', 'goldeney
 const heronView = new HeronView(island, scene, (x, z) => ground.height(x, z), shadowed, birdsight);
 const grouseView = new GrouseView(island, scene, (x, z) => ground.height(x, z), shadowed, birdsight);
 const otterView = new OtterView(otters, scene, (x, z) => ground.height(x, z), shadowed, { ...birdsight, lamps: () => [...atvView.lamps, ...(flashlights?.lamps ?? [])] });
+const minkView = new MinkView(minks, scene, (x, z) => ground.height(x, z), shadowed, { ...birdsight, lamps: () => [...atvView.lamps, ...(flashlights?.lamps ?? [])] });
 const goatView = new GoatView(scene, (x, z, y) => Math.max(ground.height(x, z), flora?.ledges?.top(x, z, y) ?? -Infinity), shadowed, { ...birdsight, lamps: () => [...atvView.lamps, ...(flashlights?.lamps ?? [])] });
-const birdViews = [[eagleView, eagles], [ravenView, ravens], [gullView, gulls], [thrushView, thrushes], [wrenView, wrens], [chickadeeView, chickadees], [squirrelView, squirrels], [owlView, owls], [loonView, loons], [harlequinView, harlequins], [goldeneyeView, goldeneyes], [heronView, herons], [grouseView, grouse], [otterView, otters], [goatView, goats]];
+const birdViews = [[eagleView, eagles], [ravenView, ravens], [gullView, gulls], [thrushView, thrushes], [wrenView, wrens], [chickadeeView, chickadees], [squirrelView, squirrels], [owlView, owls], [loonView, loons], [harlequinView, harlequins], [goldeneyeView, goldeneyes], [heronView, herons], [grouseView, grouse], [otterView, otters], [minkView, minks], [goatView, goats]];
 const ufoView = new UfoView(scene, ufo, shadowed, compile);
 const ufoPass = new UfoPass(camera, ufo, ufoView, () => scenePass.depth, () => (taa.jittered ? taa.cleanProj : camera.projectionMatrix));
 composer.insertPass(ufoPass, composer.passes.indexOf(firePass) + 1);
@@ -527,7 +531,7 @@ async function start() {
   await snagView.load();
   snagView.materials.forEach(shadowed);
   const topple = felling.onFelled;
-  felling.onFelled = (t, e) => { topple(t, e); if (net.role !== 'client') { bigfoot.felled(t); deer.startle(t.x, t.z, 160); seals.startle(t.x, t.z, 130); eagles.startle(t.x, t.z, 55); ravens.startle(t.x, t.z, 70); gulls.startle(t.x, t.z, 90); for (const b of songbirds) b.startle(t.x, t.z, 35); squirrels.startle(t.x, t.z, 40); owls.startle(t.x, t.z, 60); for (const b of waterbirds) b.startle(t.x, t.z, 80); herons.startle(t.x, t.z, 110); grouse.startle(t.x, t.z, 45); otters.startle(t.x, t.z, 110); goats.startle(t.x, t.z, 170); } };
+  felling.onFelled = (t, e) => { topple(t, e); if (net.role !== 'client') { bigfoot.felled(t); deer.startle(t.x, t.z, 160); seals.startle(t.x, t.z, 130); eagles.startle(t.x, t.z, 55); ravens.startle(t.x, t.z, 70); gulls.startle(t.x, t.z, 90); for (const b of songbirds) b.startle(t.x, t.z, 35); squirrels.startle(t.x, t.z, 40); owls.startle(t.x, t.z, 60); for (const b of waterbirds) b.startle(t.x, t.z, 80); herons.startle(t.x, t.z, 110); grouse.startle(t.x, t.z, 45); otters.startle(t.x, t.z, 110); minks.startle(t.x, t.z, 70); goats.startle(t.x, t.z, 170); } };
   shadowed(flora.tallMaterial);
 
   say('Loading the hikers made in Blender…');
@@ -543,7 +547,7 @@ async function start() {
   axe.give(tool);
   flashlights = new Flashlights({ camera, avatars, shadowed, ui, dark: () => atmos.uNight.value > 0.5 || caveView?.dark > 0.6, buried: () => started && caveView?.dark > 0.9 && !(fireView.lit[0]?.cave && fireView.lit[0].d < 25) });
   await flashlights.load();
-  snagView.onStroke = (t, e) => { if (net.role !== 'client') { deer.startle(t.x, t.z, 45); seals.startle(t.x, t.z, 40); eagles.startle(t.x, t.z, 12); ravens.startle(t.x, t.z, 14); gulls.startle(t.x, t.z, 25); for (const b of songbirds) b.startle(t.x, t.z, 9); squirrels.startle(t.x, t.z, 9); owls.startle(t.x, t.z, 13); for (const b of waterbirds) b.startle(t.x, t.z, 22); herons.startle(t.x, t.z, 32); grouse.startle(t.x, t.z, 12); otters.startle(t.x, t.z, 34); goats.startle(t.x, t.z, 48); } if (net.players.get(e.by) && !net.players.get(e.by).me) avatars.chop(e.by); };
+  snagView.onStroke = (t, e) => { if (net.role !== 'client') { deer.startle(t.x, t.z, 45); seals.startle(t.x, t.z, 40); eagles.startle(t.x, t.z, 12); ravens.startle(t.x, t.z, 14); gulls.startle(t.x, t.z, 25); for (const b of songbirds) b.startle(t.x, t.z, 9); squirrels.startle(t.x, t.z, 9); owls.startle(t.x, t.z, 13); for (const b of waterbirds) b.startle(t.x, t.z, 22); herons.startle(t.x, t.z, 32); grouse.startle(t.x, t.z, 12); otters.startle(t.x, t.z, 34); minks.startle(t.x, t.z, 20); goats.startle(t.x, t.z, 48); } if (net.players.get(e.by) && !net.players.get(e.by).me) avatars.chop(e.by); };
 
   await looseView.load();
   shadowed(looseView.material);
@@ -613,7 +617,7 @@ async function start() {
   await comeBack();
   buildPanel();
   listenToNet();
-  doings = new Doings({ engine: sound, scape: soundscape, island, ground: groundAt, weather, controls, avatars, net, ui, pack, loose, fires, cooking, cookView, felling, snags: snagView, tents: tentView, sleep, swimView, steps: STEPS, vehicles, rides: rideHands, atvView, boatView, canoeView, bigfoot, bigfootView, deer, deerView, seals, sealView, eagles, eagleView, ravenView, gullView, thrushView, wrenView, chickadeeView, squirrelView, owlView, loonView, harlequinView, goldeneyeView, heronView, grouseView, otterView, goatView, ufo, ufoView, fishing, fishingView, glass });
+  doings = new Doings({ engine: sound, scape: soundscape, island, ground: groundAt, weather, controls, avatars, net, ui, pack, loose, fires, cooking, cookView, felling, snags: snagView, tents: tentView, sleep, swimView, steps: STEPS, vehicles, rides: rideHands, atvView, boatView, canoeView, bigfoot, bigfootView, deer, deerView, seals, sealView, eagles, eagleView, ravenView, gullView, thrushView, wrenView, chickadeeView, squirrelView, owlView, loonView, harlequinView, goldeneyeView, heronView, grouseView, otterView, minkView, goatView, ufo, ufoView, fishing, fishingView, glass });
   also(fishingView, 'onEvent', (who, what, x, y, z) => { if (what === 'landed' && net.role !== 'client' && island.height(x, z) < 0.6) gulls.lure(x, z); });       // a fish: gulls come to see
   deerView.load().catch((e) => console.error('deer:', e));
   sealView.load().catch((e) => console.error('seals:', e));
@@ -718,7 +722,7 @@ const minimap = new Minimap({ ui, pool, me: () => ({ x: camera.position.x, z: ca
 // ---------------------------------------------------------------- playing together
 let avatars;
 const net = new Net({
-  seed: SEED, key: playerKey, bigfoot, deer, seals, eagles, ravens, gulls, thrushes, wrens, chickadees, squirrels, owls, loons, harlequins, goldeneyes, herons, grouse, otters, goats,
+  seed: SEED, key: playerKey, bigfoot, deer, seals, eagles, ravens, gulls, thrushes, wrens, chickadees, squirrels, owls, loons, harlequins, goldeneyes, herons, grouse, otters, minks, goats,
   self: () => { const p = controls.base; return { ...(rideHands?.self() ?? { x: p.x, y: p.y, z: p.z, yaw: controls.yaw, mode: controls.held ? (tentHands?.lying ? 'bed' : 'tent') : onFoot() }), light: flashlights?.aim() ?? null, rod: fishing?.tell() ?? null, glass: glass?.aim() ?? null }; },      // where your feet are
   world: worldNow,
   setWorld: (w) => { if (!away) { if (started) saves.write(); away = { world: worldNow(), me: whereYouAre() }; } setWorld(w); },      // the first of these is on the way in: your own island is put by
@@ -897,19 +901,21 @@ const BIRDS = {
   herons: { all: herons, one: 'heron', far: 40, sits: ['perch', 'watch', 'rest', 'preen', 'call', 'walk', 'wade', 'aim', 'strike', 'swallow'], there: ['A heron ahead, at the water’s edge. Keep still, and it will go on fishing.', 'A heron fishes along here. Look in the shallows, or up in the trees.'] },
   grouse: { all: grouse, one: 'grouse', far: 12, sits: ['perch', 'watch', 'rest', 'hoot', 'strut', 'browse', 'peck', 'preen', 'walk'], there: ['A grouse ahead. It trusts to its colors: go slowly, and it will let you quite near.', 'Grouse live in these woods. Listen for six low hoots, and watch the open ground.'] },
   otters: { all: otters, one: 'otter', far: 26, sits: ['stand', 'alert', 'sit', 'rest', 'groom', 'roll', 'eat', 'walk', 'lope', 'float', 'paddle'], there: ['Otters ahead, by the water. Keep still and low, and they may come for a look at you.', 'A family of otters is along this shore today. Watch the water for a line of small dark heads.'] },
+  minks: { all: minks, one: 'mink', far: 11, sits: ['stand', 'alert', 'sit', 'forage', 'groom', 'eat', 'walk', 'bound', 'carry', 'slip', 'float', 'paddle'], there: ['A mink ahead, by the water. Keep still: it’s bold for its size, and may come to look you over.', 'A mink has its beat along here. Watch the stones by the water’s edge; it lies up under the boulders.'] },
   goldeneyes: { all: goldeneyes, one: 'goldeneye', far: 40, sits: AFLOAT, there: ['Goldeneyes ahead, on the water.', 'Goldeneyes live here. Watch the open water.'] },
 };
 function findBird(kind, go) {
+  if (kind === 'minks' && go && net.role !== 'client') minks.show(camera.position);
   const { all, one, far: off, sits, there } = BIRDS[kind], { ACTS } = all.K;
   const c = camera.position, live = all.where(net.role === 'client', net.renderTime()).map((d) => ({ at: d, act: ACTS[d.act], d: Math.hypot(d.x - c.x, d.z - c.z) })).sort((a, b) => a.d - b.d);
-  const now = { perch: 'sitting', call: 'calling', preen: 'sitting, seeing to its feathers', eat: 'eating a fish', walk: 'walking about', hop: 'hopping about', sing: 'singing', toss: 'tossing the leaves about', poke: 'poking in the moss', hammer: 'hammering at a seed', hang: 'hanging upside down', stand: 'looking about', sit: 'sitting up', groom: 'washing', forage: 'digging in the moss', scold: 'scolding', scoldDown: 'scolding, head down on a trunk', rattle: 'calling', cling: 'on a trunk', strut: 'strutting', browse: 'eating needles', climb: 'on a trunk', bound: 'running', leap: 'leaping', peck: 'pecking at the ground', rest: 'asleep', tok: 'knocking to its mate', float: 'afloat', dip: 'feeding on the water', settle: 'coming down on the water', rise: 'taking off', tumble: 'playing in the air', strike: 'taking a fish', land: 'coming in to land', takeoff: 'taking off', hoot: 'hooting', stare: 'staring at something', roost: 'asleep on a bough', swim: 'swimming', peer: 'looking under the water', stretch: 'stretching its wings', wail: 'calling', laugh: 'laughing: something worries it', nod: 'showing off', throw: 'showing off', dive: 'diving', under: 'under water', surface: 'coming up from a dive', patter: 'running over the water', watch: 'on its guard, neck up', wade: 'wading', aim: 'about to strike', swallow: 'swallowing a fish' };
+  const now = { perch: 'sitting', call: 'calling', preen: 'sitting, seeing to its feathers', eat: 'eating a fish', walk: 'walking about', hop: 'hopping about', sing: 'singing', toss: 'tossing the leaves about', poke: 'poking in the moss', hammer: 'hammering at a seed', hang: 'hanging upside down', stand: 'looking about', sit: 'sitting up', groom: 'washing', forage: 'digging in the moss', scold: 'scolding', scoldDown: 'scolding, head down on a trunk', rattle: 'calling', cling: 'on a trunk', strut: 'strutting', browse: 'eating needles', climb: 'on a trunk', bound: 'running', leap: 'leaping', peck: 'pecking at the ground', rest: 'asleep', tok: 'knocking to its mate', float: 'afloat', dip: 'feeding on the water', settle: 'coming down on the water', rise: 'taking off', tumble: 'playing in the air', strike: 'taking a fish', land: 'coming in to land', takeoff: 'taking off', hoot: 'hooting', stare: 'staring at something', roost: 'asleep on a bough', swim: 'swimming', peer: 'looking under the water', stretch: 'stretching its wings', wail: 'calling', laugh: 'laughing: something worries it', nod: 'showing off', throw: 'showing off', dive: 'diving', under: 'under water', surface: 'coming up from a dive', patter: 'running over the water', watch: 'on its guard, neck up', wade: 'wading', aim: 'about to strike', swallow: 'swallowing a fish', alert: 'on its guard', run: 'running', shake: 'shaking itself dry', paddle: 'swimming', out: 'climbing out', enter: 'going in', carry: 'bringing a fish home', slip: 'slipping along between the stones', hid: 'lying up under a boulder', ...(kind === 'minks' ? { forage: 'nosing under the stones' } : {}) };
   const far = live[0] ? null : all.homesNear(c.x, c.z, 2500)[0];
   if (!live[0] && !far) { ui.toast(`There are no ${kind} within 2.5 km of here.`); return; }
   if (!go) {
     const to = live[0] ?? far;
     ui.toast(`The nearest ${one}${live[0] ? '' : 's live'}: about ${Math.round(to.d / 10) * 10} m to the ${wayTo(to.at)}${live[0] ? `, ${now[to.act] ?? (to.at.y > 45 ? 'flying high up' : 'flying')}` : ''}.`, { time: 6000 }); return;
   }
-  const sat = live.find((q) => sits.includes(q.act) && q.d < 700), at = sat?.at ?? far?.at ?? all.homesNear(c.x, c.z, 2500)[0]?.at ?? live[0].at, high = at.y ?? island.height(at.x, at.z) + (kind === 'gulls' || kind === 'otters' ? 0.3 : far?.at && (songbirds.includes(all) || kind === 'squirrels') ? 2 : 20);
+  const sat = live.find((q) => sits.includes(q.act) && q.d < 700), at = sat?.at ?? far?.at ?? all.homesNear(c.x, c.z, 2500)[0]?.at ?? live[0].at, high = at.y ?? island.height(at.x, at.z) + (kind === 'gulls' || kind === 'otters' || kind === 'minks' ? 0.3 : far?.at && (songbirds.includes(all) || kind === 'squirrels') ? 2 : 20);
   const woods = songbirds.includes(all) || kind === 'squirrels' ? all.woods : null, him = woods && sat ? [...all.flocks.values()].flatMap((q) => q.birds).find((q) => q.id === sat.at.id) : null, limb = him && (kind === 'squirrels' ? all.spot(him) : him.perch);      // (a guest's are only shown: no limb)
   let best = null;
   for (let k = 0; k < 90; k++) {                    // dry and open, with nothing in between
@@ -1112,7 +1118,7 @@ function buildPanel() {
   const sea = gui.addFolder('Seals (to find them)');
   sea.add({ go: () => findSeals(false) }, 'go').name('Where is the nearest?');
   sea.add({ go: () => findSeals(true) }, 'go').name('Take me near them');
-  for (const [name, kind] of [['Eagles', 'eagles'], ['Ravens', 'ravens'], ['Gulls', 'gulls'], ['Thrushes', 'thrushes'], ['Wrens', 'wrens'], ['Chickadees', 'chickadees'], ['Squirrels', 'squirrels'], ['Owls', 'owls'], ['Loons', 'loons'], ['Harlequin ducks', 'harlequins'], ['Goldeneyes', 'goldeneyes'], ['Herons', 'herons'], ['Grouse', 'grouse'], ['Otters', 'otters']]) {
+  for (const [name, kind] of [['Eagles', 'eagles'], ['Ravens', 'ravens'], ['Gulls', 'gulls'], ['Thrushes', 'thrushes'], ['Wrens', 'wrens'], ['Chickadees', 'chickadees'], ['Squirrels', 'squirrels'], ['Owls', 'owls'], ['Loons', 'loons'], ['Harlequin ducks', 'harlequins'], ['Goldeneyes', 'goldeneyes'], ['Herons', 'herons'], ['Grouse', 'grouse'], ['Otters', 'otters'], ['Minks', 'minks']]) {
     const e = gui.addFolder(`${name} (to find them)`);
     e.add({ go: () => findBird(kind, false) }, 'go').name('Where is the nearest?');
     e.add({ go: () => findBird(kind, true) }, 'go').name('Take me near one');
@@ -1230,7 +1236,7 @@ function frame(dt) {
   deerView.update(camera, dt, deer.where(net.role === 'client', net.renderTime()));
   sealView.update(camera, dt, seals.where(net.role === 'client', net.renderTime()));
   for (const [view, kind] of birdViews) view.update(camera, dt, kind.where(net.role === 'client', net.renderTime()));
-  eyeShine.update(sealView.sparks.length || owlView.sparks.length || otterView.sparks.length || goatView.sparks.length ? [...deerView.sparks, ...sealView.sparks, ...owlView.sparks, ...otterView.sparks, ...goatView.sparks] : deerView.sparks);
+  eyeShine.update(sealView.sparks.length || owlView.sparks.length || otterView.sparks.length || minkView.sparks.length || goatView.sparks.length ? [...deerView.sparks, ...sealView.sparks, ...owlView.sparks, ...otterView.sparks, ...minkView.sparks, ...goatView.sparks] : deerView.sparks);
   weather.bigfoot = him ? Math.hypot(him.x - camera.position.x, him.z - camera.position.z) : Infinity;   // fog near him is not like other fog
 
   const changing = weather.update(dt, camera, time, weatherClock());
@@ -1357,4 +1363,4 @@ function bench(n = 40) {
 function play(s) { for (let i = 0; i < s * 30; i++) { tick(1 / 30); frame(1 / 30); } }
 
 // for checking from the console
-Object.assign(window, { app: { waterViews: { loon: loonView, harlequin: harlequinView, goldeneye: goldeneyeView }, waterbirds, herons, heronView, grouse, grouseView, otters, otterView, goats, goatView, findBird, findGoats, bench, play, pace, shadowTurns, csm, lighting, renderer, scene, camera, composer, atmosPass, taa, controls, state, weather, rainfall, island, ground, caving, get caves() { return caves; }, get caveView() { return caveView; }, net, ui, saves, minimap, pack, loose, fires, cooking, get cook() { return cook; }, get cookView() { return cookView; }, felling, tents, sleep, tentView, get tentHands() { return tentHands; }, vehicles, atvView, boatView, canoeView, bigfoot, bigfootView, deer, deerView, seals, sealView, eagles, eagleView, ravens, ravenView, gulls, gullView, thrushes, thrushView, wrens, wrenView, chickadees, chickadeeView, squirrels, squirrelView, owls, owlView, eyeShine, ufo, ufoView, ufoPass, get rideHands() { return rideHands; }, Net, looseView, get snagView() { return snagView; }, get axe() { return axe; }, get swimView() { return swimView; }, get fishing() { return fishing; }, get fishingView() { return fishingView; }, get flashlights() { return flashlights; }, get glass() { return glass; }, fireView, firePass, get fireShadows() { return fireShadows; }, get hands() { return hands; }, get avatars() { return avatars; }, get terrain() { return terrain; }, get flora() { return flora; }, get waterfalls() { return waterfalls; }, paint, sound, theme, soundscape, get doings() { return doings; }, setLook, goTo, bring, weatherClock, HALF } });
+Object.assign(window, { app: { waterViews: { loon: loonView, harlequin: harlequinView, goldeneye: goldeneyeView }, waterbirds, herons, heronView, grouse, grouseView, otters, otterView, minks, minkView, goats, goatView, findBird, findGoats, bench, play, pace, shadowTurns, csm, lighting, renderer, scene, camera, composer, atmosPass, taa, controls, state, weather, rainfall, island, ground, caving, get caves() { return caves; }, get caveView() { return caveView; }, net, ui, saves, minimap, pack, loose, fires, cooking, get cook() { return cook; }, get cookView() { return cookView; }, felling, tents, sleep, tentView, get tentHands() { return tentHands; }, vehicles, atvView, boatView, canoeView, bigfoot, bigfootView, deer, deerView, seals, sealView, eagles, eagleView, ravens, ravenView, gulls, gullView, thrushes, thrushView, wrens, wrenView, chickadees, chickadeeView, squirrels, squirrelView, owls, owlView, eyeShine, ufo, ufoView, ufoPass, get rideHands() { return rideHands; }, Net, looseView, get snagView() { return snagView; }, get axe() { return axe; }, get swimView() { return swimView; }, get fishing() { return fishing; }, get fishingView() { return fishingView; }, get flashlights() { return flashlights; }, get glass() { return glass; }, fireView, firePass, get fireShadows() { return fireShadows; }, get hands() { return hands; }, get avatars() { return avatars; }, get terrain() { return terrain; }, get flora() { return flora; }, get waterfalls() { return waterfalls; }, paint, sound, theme, soundscape, get doings() { return doings; }, setLook, goTo, bring, weatherClock, HALF } });
