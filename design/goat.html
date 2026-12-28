@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brushwood - mountain goat</title>
+<link rel="icon" href="../assets/brand/favicon.svg">
+<link rel="stylesheet" href="../src/ui/ui.css">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #8fa7ae; }
+  canvas { display: block; width: 100%; height: 100%; }
+  #bar { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); display: grid; gap: 8px; box-sizing: border-box;
+         width: max-content; max-width: calc(100% - 24px); padding: 12px 16px; border-radius: 10px; background: rgba(14, 20, 26, .82); color: #f1ead9; font: 14px system-ui, sans-serif; }
+  #bar div { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  #bar b { width: 74px; font-weight: 500; opacity: .75; }
+  #bar button[aria-pressed="true"] { background: #c4622d; border-color: #e08a55; color: #fff; }
+  @media (max-width: 700px) { #bar b { width: 100%; } #bar { gap: 4px; padding: 8px 10px; } }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
+</script>
+</head>
+<body>
+<div id="bar">
+  <div role="group" aria-label="Animal" id="kinds"><b>Animal</b></div>
+  <div role="group" aria-label="At ease" id="ease"><b>At ease</b></div>
+  <div role="group" aria-label="On level ground" id="level"><b>On the level</b></div>
+  <div role="group" aria-label="On steep rock" id="steep"><b>Steep rock</b></div>
+  <div role="group" aria-label="Camera" id="views"><b>Camera</b></div>
+  <div role="group" aria-label="Light" id="lights"><b>Light</b></div>
+</div>
+<script type="module">
+// The mountain goats on their own, for looking them over: drag to turn, scroll to zoom.
+// For checks: ?kind=billy&clip=climb&view=face&light=dusk&at=0.25 (at: a moment to hold, 0..1; for the shows, leap, about and trip, seconds).
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { HikerKit } from '../src/render/hikers.js';
+import { JACKETS } from '../src/look.js';
+import { Ledges } from '../src/world/ledges.js';
+
+const ask = new URLSearchParams(location.search);
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.5;          // near the island's strong sun
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(35, 1, 0.05, 300);
+const orbit = new OrbitControls(camera, renderer.domElement);
+orbit.enableDamping = true;
+
+const sun = new THREE.DirectionalLight();
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 1, far: 40 });
+sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.012;
+const sky = new THREE.HemisphereLight();
+scene.add(sun, sun.target, sky);
+
+// the ground slides back at the animal's own speed, so any slipping of the hooves shows; for the clips made for a slope it's tilted to match
+function surface(base, flecks, seam) {
+  const c = Object.assign(document.createElement('canvas'), { width: 256, height: 256 }), g = c.getContext('2d');
+  g.fillStyle = base; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 900; i++) { g.fillStyle = flecks[i % 3]; g.fillRect((i * 97) % 256, (i * 57 + (i >> 3) * 31) % 256, 5, 3); }
+  g.fillStyle = seam; g.fillRect(0, 0, 256, 3); g.fillRect(0, 0, 3, 256);
+  const map = new THREE.CanvasTexture(c);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(60, 60); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+  return map;
+}
+const turf = surface('#7b8060', ['#6d7354', '#878b69', '#747a5a'], 'rgba(40,40,25,.28)'), stone = surface('#77787a', ['#6b6c70', '#838484', '#717275'], 'rgba(30,30,36,.30)');
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: turf, roughness: 1 }));
+ground.receiveShadow = true;
+scene.add(ground);
+const rock = new THREE.MeshStandardMaterial({ color: 0x77787a, roughness: 0.95 });
+// a shelf with a rock face beside it, to turn about on
+const shelf = new THREE.Group(), slab = new THREE.Mesh(new THREE.BoxGeometry(1.12, 2.4, 7).translate(0, -1.2, 0), rock), face = new THREE.Mesh(new THREE.PlaneGeometry(7, 5).rotateY(Math.PI / 2).translate(0, 2.1, 0), rock);
+shelf.add(slab, face); scene.add(shelf);
+for (const m of [slab, face]) m.castShadow = m.receiveShadow = true;
+
+const LIGHTS = {
+  Day: { sun: [0xfff0d8, 3.4, [-4, 7, -6]], sky: [0xbcd6ea, 0x6f6a4c, 2.3], bg: 0xa9c0c6 },
+  Overcast: { sun: [0xe8eef2, 0.9, [-3, 9, -3]], sky: [0xcfd9de, 0x7d7a66, 2.9], bg: 0xb4bfc2 },
+  Dusk: { sun: [0xff9a5a, 3.6, [-8, 2.4, -3]], sky: [0x8d86b8, 0x4b3a3a, 1.2], bg: 0xb98a80 },
+  Night: { sun: [0xa9c0ff, 2.6, [-5, 6, -5]], sky: [0x5a70b0, 0x20242e, 2.4], bg: 0x1d2745 },
+};
+const VIEWS = {
+  Whole: [[-2.7, 1.25, -3.6], [0, 0.52, 0]], Side: [[-4.6, 0.9, 0.05], [0, 0.55, 0.05]], Front: [[0, 0.95, -4.6], [0, 0.55, 0]], Back: [[1.7, 1.25, 4.0], [0, 0.52, 0]],
+  Face: [[-0.75, 0.10, -1.35], [0, -0.03, -0.05]], Hooves: [[-1.2, 0.45, -1.2], [0, 0.14, 0]], Beside: [[-3.8, 1.6, -4.8], [0.45, 0.80, 0]], Afar: [[-14, 1.7, -20], [0, 0.6, 0]],
+};
+const VIEW_NAMES = { Beside: 'Beside a hiker', Afar: '25 m away' };
+const EASE = { stand: 'Standing', alert: 'Alert', graze: 'Grazing', browse: 'Nibbling', paw: 'Digging a bed', lie: 'Lying down', rest: 'Chewing the cud', sitdown: 'Sitting down', sit: 'Sitting' };
+const LEVEL = { walk: 'Walk', trot: 'Trot', run: 'Run', leap: 'Leap' };
+const STEEP = { climb: 'Up, 40°', uphill: 'Resting, facing up', descend: 'Down, 40°', downhill: 'Resting, facing down', scale: 'Up, 60°', cling: 'Resting, 60°', acrossL: 'Across, 50°', haltL: 'Resting, across', ledge: 'Along a ledge', perch: 'On a point', about: 'Turning about', trip: 'From ledge to ledge' };
+const MOVES = { ...EASE, ...LEVEL, ...STEEP };
+const KINDS = { nanny: 'Nanny', billy: 'Billy', young: 'Last year’s kid', band: 'A few together' };
+
+/** A row of buttons, one of them pressed; returns what presses one by its key. */
+function buttons(id, names, pick) {
+  const box = document.getElementById(id), all = {};
+  const press = (k) => { for (const n in all) all[n].setAttribute('aria-pressed', String(n === k)); pick(k); };
+  for (const k in names) {
+    all[k] = Object.assign(document.createElement('button'), { className: 'ui-button', type: 'button', textContent: names[k] });
+    all[k].onclick = () => press(k);
+    box.append(all[k]);
+  }
+  return press;
+}
+const plain = (o) => Object.fromEntries(Object.keys(o).map((k) => [k, k]));
+const cased = (n, names) => Object.keys(names).find((x) => x.toLowerCase() === (n || '').toLowerCase()) || Object.keys(names)[0];
+
+const loader = new GLTFLoader();
+const [goat, info, shapes, shelves] = await Promise.all([loader.loadAsync('../assets/models/goat.glb'), fetch('../assets/models/goat.json').then((r) => r.json()),
+  fetch('../assets/models/ledges.json').then((r) => r.json()), loader.loadAsync('../assets/models/ledges.glb')]);
+const LOOK = { hide: { roughness: 0.95 }, coat: { roughness: 0.95, side: THREE.DoubleSide }, horn: { roughness: 0.42 }, eyes: { roughness: 0.08 } };
+const mats = Object.fromEntries(Object.entries(LOOK).map(([n, l]) => [n, new THREE.MeshStandardMaterial({ vertexColors: true, ...l })]));
+// a lock of hair is lit alike on both its sides: without this the ones seen from behind, along the crest above all, turn dark
+mats.coat.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0')); };
+goat.scene.traverse((o) => {
+  if (!o.isMesh) return;
+  o.material = mats[o.material.name];
+  o.castShadow = o.receiveShadow = true; o.frustumCulled = false;
+});
+const PARTS = ['nanny', 'billy', 'young'].flatMap((k) => [k, k + 'Coat', k + 'Far']);
+
+class Goat {
+  constructor(kind, at = [0, 0], yaw = 0, late = 0, far = false) {
+    this.root = clone(goat.scene); this.kind = kind; this.size = info.sizes[kind];
+    for (const n of PARTS) this.root.getObjectByName(n).visible = far ? n === kind + 'Far' : n === kind || n === kind + 'Coat';
+    this.root.scale.setScalar(this.size); this.root.rotation.order = 'YXZ';
+    this.root.position.set(at[0], 0, at[1]); this.root.rotation.y = yaw;
+    this.late = late; this.head = this.root.getObjectByName('head');
+    this.mixer = new THREE.AnimationMixer(this.root);
+    this.clips = Object.fromEntries(goat.animations.map((a) => [a.name, this.mixer.clipAction(a)]));
+    for (const c in this.clips) if (info.clips[c].once) { this.clips[c].setLoop(THREE.LoopOnce); this.clips[c].clampWhenFinished = true; }
+    scene.add(this.root);
+  }
+  play(name, fade = 0.35) {
+    const next = this.clips[name];
+    if (next === this.now && next.isRunning()) return;
+    next.reset().setEffectiveWeight(1).play(); next.time = info.clips[name].once ? 0 : (this.late * next.getClip().duration) % next.getClip().duration;
+    if (this.now && this.now !== next && fade) next.crossFadeFrom(this.now, fade); else if (this.now && this.now !== next) this.now.stop();
+    this.now = next;
+  }
+  /** Hold these clips at these moments: [name, 0..1 or seconds for a loop, weight]. */
+  hold(list) {
+    this.mixer.stopAllAction(); this.now = null;
+    for (const [n, t, w] of list) { const a = this.clips[n].reset().play(), long = a.getClip().duration; a.setEffectiveWeight(w); a.time = info.clips[n].once ? Math.min(t, 1) * (long - 1e-4) : t % long; }
+    this.mixer.update(0);
+  }
+  gone() { this.mixer.stopAllAction(); scene.remove(this.root); }
+}
+
+/** The game's own hikers, from this folder; one stands by for scale. */
+class Kit extends HikerKit {
+  async ready() { return (this.info ??= await fetch('../assets/models/hikers.json').then((r) => r.json())); }
+  model(body) {
+    if (!this.models.has(body)) this.models.set(body, loader.loadAsync(`../assets/models/hiker_${body}.glb`));
+    return this.models.get(body);
+  }
+}
+const figure = await new Kit().figure({ body: 'b', skin: 3, hair: 0, hat: 'none', pack: 1, color: JACKETS.find((o) => o.name === 'Mustard').id });
+const person = figure.root;
+person.position.set(1.35, 0, 0.1); figure.update(1 / 60, 0, 'walk', null, null);
+scene.add(person);
+
+// ---------------------------------------------------------------- the shows: clips joined up, and the animal moved on as goat.json says, the way the game will have to
+
+const ease = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
+const J = info.jump;
+/** Steps out a show for an animal of that size: { out: [[clips held, x, y, z, yaw, tip]], long }. ground(x, z, yaw): { y, tip } under one standing there. */
+function show(size, at, ground, script) {
+  const dt = 1 / 60, out = [];
+  let [x, z, yaw] = at, was = null;
+  const put = (clips, y, tip) => out.push([clips, x, y, z, yaw, tip]);
+  const mixed = (name, s, blend) => { const w = was && blend ? ease(0, blend, s) : 1; return w < 1 ? [[name, s, w], [was[0], was[1] + s, 1 - w]] : [[name, s, 1]]; };
+  const DO = {
+    stay(name, long, blend = 0.3) { for (let s = 0; s < long; s += dt) { const g = ground(x, z, yaw); put(mixed(name, s, blend), g.y, g.tip); } was = [name, long]; },
+    go(name, far, blend = 0.3) {                          // `far` m ahead, in whole strides at about its own speed
+      const c = info.clips[name], n = Math.max(Math.round(far / size / c.speed / c.seconds), 1), long = n * c.seconds, x0 = x, z0 = z;
+      for (let s = 0; s < long; s += dt) { const k = s / long; x = x0 - Math.sin(yaw) * far * k; z = z0 - Math.cos(yaw) * far * k; const g = ground(x, z, yaw); put(mixed(name, (s * far) / size / c.speed / long, blend), g.y, g.tip); }
+      x = x0 - Math.sin(yaw) * far; z = z0 - Math.cos(yaw) * far; was = [name, 0];
+    },
+    once(name, step = () => {}, from = 0) {                // (its last frame is the next clip's first: shown once only, or a leap would hang for a moment as it leaves)
+      const long = info.clips[name].seconds; for (let s = from; s < long - dt / 2; s += dt) { const g = ground(x, z, yaw); put([[name, s / long, 1]], g.y, g.tip); } step(); was = null;
+    },
+    leap(far, dz = 0) {
+      DO.once('gather');
+      const a = ground(x, z, yaw), x0 = x, z0 = z, x1 = x - Math.sin(yaw) * far, z1 = z - Math.cos(yaw) * far + dz, b = ground(x1, z1, yaw);
+      const rise = b.y - a.y, top = Math.max(rise, 0) + Math.max(J.apex * size - J.ease * Math.abs(rise), J.low * size), up = Math.sqrt(2 * J.gravity * top), T = up / J.gravity + Math.sqrt((2 * (top - rise)) / J.gravity);
+      let s = 0;
+      for (; s < T; s += dt) { const k = s / T; x = x0 + (x1 - x0) * k; z = z0 + (z1 - z0) * k; put([['fly', k, 1]], a.y + up * s - (J.gravity * s * s) / 2, a.tip + (b.tip - a.tip) * k); }
+      x = x1; z = z1; DO.once('land', undefined, s - T);
+    },
+    turn(side) { DO.once(side, () => { x -= Math.sin(yaw) * info.turn.on * size; z -= Math.cos(yaw) * info.turn.on * size; yaw += side === 'turnL' ? Math.PI : -Math.PI; }); },
+  };
+  script(DO);
+  return { out, long: out.length * dt };
+}
+const flat = () => ({ y: 0, tip: 0 });
+
+// two ledges of the game's own, on a face as steep as theirs
+const cliff = new THREE.Group(), SPOTS = [[0, 0, 0, 1.0, 0, 2], [0, 0, 0, 1.0, 0, 0]], LANE = 0.50, RISE = 0.45, LEAN = Math.PI / 2 - (info.turn.slope * Math.PI) / 180, BACK = RISE * Math.tan(LEAN);      // (the face leans, so the higher ledge is that much farther back)
+const wall = new THREE.Mesh(new THREE.PlaneGeometry(30, 18), rock);
+wall.rotation.x = -LEAN; wall.receiveShadow = true; cliff.add(wall); scene.add(cliff);
+const lane = (k) => { const L = new Ledges(shapes), out = []; L.add('one', SPOTS[k].slice()); for (let x = -4; x <= 4; x += 0.05) if ([-0.16, 0, 0.16].every((d) => L.top(x, LANE + d, 2) > -1)) out.push(x); return [Math.min(...out), Math.max(...out)]; };
+const lanes = [lane(0), lane(1)];
+SPOTS[0][0] = -lanes[0][1] - 0.55; SPOTS[1][0] = -lanes[1][0] + 0.55; SPOTS[1][1] = RISE; SPOTS[1][2] = -BACK;
+const ledges = new Ledges(shapes); SPOTS.forEach((s, k) => ledges.add(k, s));
+for (const s of SPOTS) {
+  const m = shelves.scene.getObjectByName(`ledge_${s[5]}`).clone();
+  m.position.set(s[0], s[1], s[2]); m.scale.setScalar(s[3]); m.traverse((o) => { if (o.isMesh) { o.material = rock; o.castShadow = o.receiveShadow = true; } });
+  cliff.add(m);
+}
+const onLedge = (size) => (x, z, yaw) => {
+  const e = 0.32 * size, sx = -Math.sin(yaw) * e, sz = -Math.cos(yaw) * e, h = (a, b) => { let s = 0; for (const d of [-0.08, 0, 0.08]) { const t = ledges.top(a, b + d, 3); s += t > -5 ? t : x < 0 ? 0 : RISE; } return s / 3; };
+  const a = (h(x + sx, z + sz) + h(x + sx * 0.7, z + sz * 0.7) + h(x + sx * 1.2, z + sz * 1.2)) / 3, b = (h(x - sx, z - sz) + h(x - sx * 0.7, z - sz * 0.7) + h(x - sx * 1.2, z - sz * 1.2)) / 3;
+  return { y: (a + b) / 2, tip: Math.atan2(a - b, 2 * e) };
+};
+const SHOWS = {
+  leap: (z) => show(z, [0, 1.35, 0], flat, (d) => { d.stay('stand', 0.7, 0); d.leap(J.on * z); d.stay('stand', 1.2, 0); }),
+  about: (z) => show(z, [0, 0.2, 0], flat, (d) => { d.stay('stand', 1.0, 0); d.turn('turnL'); d.stay('stand', 1.4, 0); d.turn('turnR'); d.stay('stand', 0.6, 0); }),
+  trip: (z) => {
+    const a = -0.55 - 0.42 * z, b = 0.55 + 0.42 * z, E = Math.PI / 2;               // where it takes off and lands, on either side of the gap
+    return show(z, [a - 2.2, LANE, -E], onLedge(z), (d) => {
+      const back = 2 * info.turn.on * z;                                           // (each turn leaves it a little further back)
+      d.stay('stand', 0.6, 0); d.go('ledge', 2.2); d.stay('stand', 0.8); d.leap(b - a, -BACK); d.stay('alert', 2.0); d.go('ledge', 1.7); d.stay('stand', 0.8);
+      d.turn('turnL'); d.stay('stand', 0.5, 0); d.go('ledge', 1.7 + info.turn.on * z); d.stay('stand', 0.6); d.leap(b - a, BACK); d.stay('stand', 0.4, 0); d.go('ledge', 2.2 - info.turn.on * z); d.stay('stand', 0.8);
+      d.turn('turnR');
+    });
+  },
+};
+
+// ---------------------------------------------------------------- what's shown
+
+let herd = [], move = cased(ask.get('clip'), MOVES), kind = '', view = '', speed = 0, time = 0, wait = 0, now = null;
+const slope = new THREE.Vector3(), mid = new THREE.Vector3();
+function go(name) {
+  move = name; time = wait = 0;
+  const c = info.clips[name], lead = herd[0], size = lead?.size ?? 1;
+  now = SHOWS[name] && lead ? SHOWS[name](size) : null;
+  speed = c ? c.speed * size : 0;
+  const steep = !!(c?.grade || c?.side);
+  ground.rotation.set(((c?.grade ?? 0) * Math.PI) / 180, 0, (-(c?.side ?? 0) * Math.PI) / 180);
+  ground.material.map = steep || name === 'perch' ? stone : turf;
+  cliff.visible = name === 'trip'; shelf.visible = name === 'about' || name === 'ledge'; ground.visible = !cliff.visible && !shelf.visible;
+  const t = info.turn.wall * size;
+  wall.position.set(0, 0, LANE - t);
+  shelf.position.set(-t + 0.56, 0, 0.2); face.position.set(-0.56, 0, 0); face.rotation.z = ((90 - info.turn.slope) * Math.PI) / 180;
+  // a few together: at rest they don't all do the same thing, and only the first of them goes about on the rocks
+  const mixed = { stand: ['stand', 'graze', 'rest', 'alert'], graze: ['graze', 'stand', 'graze', 'graze'], rest: ['rest', 'rest', 'stand', 'rest'], alert: ['alert', 'alert', 'alert', 'stand'], sit: ['stand', 'graze', 'rest', 'sit'] };
+  herd.forEach((d, i) => {
+    d.root.visible = i === 0 || !(now || steep || shelf.visible);
+    if (now) { d.root.rotation.set(0, 0, 0); return; }
+    d.root.position.set(d.at?.[0] ?? 0, 0, d.at?.[1] ?? 0); d.root.rotation.set(0, d.yaw ?? 0, 0);
+    d.play(kind === 'band' ? mixed[name]?.[i] ?? name : name, held === null ? 0.35 : 0);
+  });
+  if (now) frame(0);
+  if (view) look(view);
+}
+function frame(t) {
+  const d = herd[0], f = now.out[Math.min(Math.floor((t % now.long) * 60), now.out.length - 1)];
+  d.hold(f[0]); d.root.position.set(f[1], f[2], f[3]); d.root.rotation.set(f[5], f[4], 0);
+}
+function look(n) {
+  view = n; person.visible = n === 'Beside' && ground.visible && !ground.rotation.x && !ground.rotation.z;
+  const [from, to] = VIEWS[n];
+  if (n === 'Face') { herd[0].root.updateMatrixWorld(true); herd[0].head.getWorldPosition(mid); camera.position.set(...from).add(mid); orbit.target.set(...to).add(mid); }
+  else if (move === 'trip') { camera.position.set(-3.2, 2.3, 9.6); orbit.target.set(0, 0.70, 0.2); }
+  else if ((move === 'about' || move === 'ledge') && n === 'Whole') { camera.position.set(4.4, 1.7, -2.6); orbit.target.set(0, 0.6, 0.1); }
+  else if (move === 'leap' && n !== 'Hooves') { camera.position.set(...from).multiplyScalar(1.45); orbit.target.set(...to).setZ(0.2); }
+  else if (info.clips[move]?.side && n === 'Whole') { camera.position.set(2.9, 0.75, -3.3); orbit.target.set(0, 0.45, 0); }
+  else { camera.position.set(...from); orbit.target.set(...to); }
+  orbit.update();
+}
+const held = ask.has('at') ? Number(ask.get('at')) : null;
+const lit = buttons('lights', plain(LIGHTS), (n) => {
+  const l = LIGHTS[n];
+  sun.color.set(l.sun[0]); sun.intensity = l.sun[1]; sun.userData.from = new THREE.Vector3(...l.sun[2]).multiplyScalar(1.6);
+  sky.color.set(l.sky[0]); sky.groundColor.set(l.sky[1]); sky.intensity = l.sky[2];
+  scene.background = new THREE.Color(l.bg); scene.fog = new THREE.Fog(l.bg, 26, 44);
+});
+const seen = buttons('views', { ...plain(VIEWS), ...VIEW_NAMES }, look);
+const presses = Object.entries({ ease: EASE, level: LEVEL, steep: STEEP }).map(([id, names]) => buttons(id, names, (k) => moved(k, id)));
+function moved(k, id) { for (const b of document.querySelectorAll('#ease button, #level button, #steep button')) b.setAttribute('aria-pressed', String(b.textContent === MOVES[k])); go(k); }
+const chosen = buttons('kinds', KINDS, (k) => {
+  for (const d of herd) d.gone();
+  kind = k;
+  herd = k === 'band' ? [['nanny', [0, 0], 0, 0], ['young', [1.05, 0.65], 0.25, 0.37], ['nanny', [-1.25, 1.1], -0.35, 0.61], ['billy', [0.35, 2.5], 0.45, 0.83]].map((a) => Object.assign(new Goat(...a), { at: a[1], yaw: a[2] })) : [new Goat(k)];
+  if (view) go(move);
+});
+lit(cased(ask.get('light'), LIGHTS)); chosen(cased(ask.get('kind'), KINDS)); moved(move); seen(cased(ask.get('view'), VIEWS));
+if (held !== null) { if (now) frame(held); else for (const d of herd) { d.now.time = held * (d.now.getClip().duration - 1e-4); d.mixer.update(0); } }
+
+const clock = new THREE.Clock(), bar = document.getElementById('bar'), was = new THREE.Vector3(), here = new THREE.Vector3();
+function shade() { sun.target.position.set(herd[0].root.position.x, herd[0].root.position.y, herd[0].root.position.z); sun.position.copy(sun.userData.from); if (move === 'trip') sun.position.z = Math.abs(sun.position.z); sun.position.add(sun.target.position); }
+function draw() {
+  const dt = Math.min(clock.getDelta(), 0.1), w = innerWidth, h = innerHeight, size = renderer.getSize(new THREE.Vector2());
+  if (size.x !== w || size.y !== h) renderer.setSize(w, h, false);
+  camera.setViewOffset(w, h, 0, Math.min(bar.offsetHeight, h * 0.4) / 2, w, h);             // centered in what the buttons leave free
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+  if (held === null) {
+    if (now) frame((time += dt));
+    else {
+      for (const d of herd) d.mixer.update(dt);
+      if (info.clips[move].once && !herd[0].now.isRunning() && (wait += dt) > 0.9) { wait = 0; for (const d of herd) d.play(move, 0); }
+    }
+    if (person.visible) figure.update(dt, 0, 'walk', null, null);
+    ground.material.map.offset.y = (ground.material.map.offset.y + speed * dt) % 1;
+  }
+  orbit.update(); shade();
+  renderer.render(scene, camera);
+}
+renderer.setAnimationLoop(draw);
+
+// for checks: a sheet of moments, as one picture: look.sheet([{ kind, clip, at, view, light, far | from, to }], w, h, columns)
+window.look = { THREE, scene, camera, renderer, goat, info, Goat, SHOWS, show, ledges, onLedge, SPOTS, LANE, get herd() { return herd; }, get now() { return now; }, go, frame, lit,
+  sheet(shots, w = 420, h = 420, cols = 4) {
+    renderer.setAnimationLoop(null);
+    const out = Object.assign(document.createElement('canvas'), { width: w * cols, height: h * Math.ceil(shots.length / cols) }), x = out.getContext('2d');
+    renderer.setPixelRatio(1); renderer.setSize(w, h, false); camera.clearViewOffset(); camera.aspect = w / h; camera.updateProjectionMatrix();
+    shots.forEach((s, i) => {
+      for (const d of herd) d.gone();
+      kind = s.kind || 'nanny'; herd = [new Goat(kind, [0, 0], 0, 0, s.far)]; view = s.view || 'Whole'; if (s.light) lit(s.light);
+      go(s.clip || 'stand');
+      if (now) frame(s.at || 0); else herd[0].hold([[move, (s.at || 0) * (info.clips[move].once ? 1 : info.clips[move].seconds), 1]]);
+      look(view); if (s.from) { camera.position.set(...s.from); camera.lookAt(...s.to); }
+      shade(); renderer.render(scene, camera);
+      x.drawImage(renderer.domElement, (i % cols) * w, Math.floor(i / cols) * h);
+    });
+    document.getElementById('bar').style.display = 'none'; renderer.domElement.style.display = 'none';
+    document.querySelector('#sheet')?.remove(); out.id = 'sheet'; out.style.cssText = 'width:100%;height:auto'; document.body.prepend(out);
+  } };
+document.body.dataset.ready = 'yes';
+</script>
+</body>
+</html>

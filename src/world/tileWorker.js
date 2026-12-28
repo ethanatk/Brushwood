@@ -6,6 +6,7 @@ import { ROCK } from './rapids.js';
 import { FALL } from './rivers.js';
 import { Ground } from './ground.js';
 import { caveWorld, inMouth, planCaves } from './caveSites.js';
+import { cragsOf } from './crags.js';
 import { ledgesIn } from './ledges.js';
 import { WOOD_CELL, woodAt } from './wood.js';
 import { NO_SNOW, WOODED } from './chart.js';
@@ -25,7 +26,7 @@ onmessage = ({ data }) => {
   }
   if (data.type === 'mouths') { isl.mouths = data.mouths; return; }         // where caves open: nothing grows there
   if (data.type === 'caves') { postMessage({ type: 'caves', id: data.id, plan: planCaves(caveWorld(isl, new Ground(isl, FALL)), data.kit) }); return; }
-  const fn = { tile, scatter, ledges, grass, brush, tallgrass, wood, map, chart }[data.type];
+  const fn = { tile, scatter, ledges, crags, grass, brush, tallgrass, wood, map, chart }[data.type];
   if (fn) fn(data);
 };
 
@@ -208,6 +209,9 @@ function ledges({ id, x0, z0, size }) {
   const a = new Float32Array(ledgesIn(isl, (drawn ??= new Ground(isl, FALL)), x0, z0, size));
   postMessage({ type: 'ledges', id, ledges: a }, [a.buffer]);
 }
+
+/** Where the mountain goats of a square live, and all the ways over it (crags.js). kit: the ledges' shapes. */
+function crags({ id, i, j, kit }) { postMessage({ type: 'crags', id, made: cragsOf(isl, (drawn ??= new Ground(isl, FALL)), kit, i, j) }); }
 
 /** Boulders a waterfall has brought down: round its pool (leaving the outlet open), beside where it
  *  lands, and a few holding the stream in at the lip. */

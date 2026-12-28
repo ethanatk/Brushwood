@@ -941,6 +941,13 @@ function chuckle(r) {
   return [fade(filt(o, 'hp', 140), 0.06)];
 }
 
+/** A mountain goat to her young, or the other way about: a short low bleat, through the nose, trembling a little. They're quiet animals. */
+function bleat(r) {
+  const T = between(r, 0.42, 0.62), o = new Float32Array(len(T + 0.1)), f = between(r, 205, 245), shake = between(r, 10, 13), at = between(r, 0, TAU);
+  voiced(o, 0.005, T, r, { hz: (s) => f * (0.93 + 0.12 * Math.sin(Math.PI * Math.min((s / T) * 1.3, 1)) + 0.025 * Math.sin(TAU * shake * s + at)), buzz: 0.4, buzzAt: shake, breath: 0.22, tone: (h) => 0.5 * hump(h, 420, 200) + 0.7 * hump(h, 980, 330) + 0.32 * hump(h, 2350, 520) + 0.1 * hump(h, 3300, 600), loud: (u) => smooth(0, 0.14, u) * (1 - smooth(0.6, 1, u)) });
+  return [fade(filt(o, 'hp', 170), 0.06)];
+}
+
 // ---------------------------------------------------------------- the thing in the sky
 /** A low hum that is never quite one note, with something higher wavering in it. Every pitch comes round whole. */
 function hum(secs, r) {
@@ -1099,6 +1106,8 @@ export const SOUNDS = {
   huff: H('AMB-22', 'An otter huffs at you', 5, huff, 0.65),
   chirp: H('AMB-22', 'An otter chirps to the others', 6, chirp, 0.55),
   chuckle: H('AMB-22', 'Otters chuckling together', 5, chuckle, 0.55),
+
+  bleat: H('AMB-23', 'A mountain goat bleats', 6, bleat, 0.5),
 
   hum: L('UFO-01', 'The saucer', (r) => hum(16, r)),
   beam: L('UFO-02', 'Its beam', (r) => beam(8, r)),

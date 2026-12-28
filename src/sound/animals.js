@@ -18,20 +18,21 @@ import { ACT as OWL } from '../game/owls.js';
 import { ACT as HERON } from '../game/herons.js';
 import { ACT as GROUSE, LEAP } from '../game/grouse.js';
 import { ACT as OTTER } from '../game/otters.js';
+import { ACT as GOAT } from '../game/goats.js';
 import { BOW, GROUSE_FROM, HERON_FROM, LOON_FROM, OWL_FROM } from './synth.js';
 import { underfoot } from './underfoot.js';
 import { also, GROUND } from './doings.js';
 
 const any = (a, b) => a + (b - a) * Math.random(), clamp = (x, a = 0, b = 1) => Math.min(Math.max(x, a), b);
-const FAR = { puff: 48, grunt: 85, slap: 34, dip: 60, snort: 170, stamp: 45, step: 16, run: 75, chatter: 480, wings: 45, strike: 150, croak: 420, tok: 130, gull: 330, kek: 90, settle: 40, thrush: 215, wren: 125, dee: 75, tsip: 42, scold: 45, flutter: 11, bark: 85, rattle: 150, squeak: 40, claws: 15, hoot: 640, wail: 760, laugh: 420, hoo: 60, squeal: 75, peent: 95, growl: 60, whistler: 130, dive: 38, fraank: 420, booms: 520, boom: 90, burst: 85, huff: 75, chirp: 130, chuckle: 32, plop: 42, paws: 17, crunch: 20 };               // m
+const FAR = { puff: 48, grunt: 85, slap: 34, dip: 60, snort: 170, stamp: 45, step: 16, run: 75, chatter: 480, wings: 45, strike: 150, croak: 420, tok: 130, gull: 330, kek: 90, settle: 40, thrush: 215, wren: 125, dee: 75, tsip: 42, scold: 45, flutter: 11, bark: 85, rattle: 150, squeak: 40, claws: 15, hoot: 640, wail: 760, laugh: 420, hoo: 60, squeal: 75, peent: 95, growl: 60, whistler: 130, dive: 38, fraank: 420, booms: 520, boom: 90, burst: 85, huff: 75, chirp: 130, chuckle: 32, plop: 42, paws: 17, crunch: 20, bleat: 95, hoof: 26, leap: 85 };               // m
 const STAMP = 1.65;                     // s into the clip that the foot comes down (blender/deer_moves.py)
 /** When hooves land in each gait, as shares of a stride: those that come down as good as together are one sound. */
 const LANDS = { walk: [0, 0.25, 0.5, 0.75], trot: [0, 0.5], bound: [0.02], gallop: [0, 0.14, 0.42, 0.55] };
 
 export class AnimalSounds {
   /** deer: Deer; view: DeerView; the rest: the birds' views. */
-  constructor({ doings, scape, island, ground, weather, deer, view, sealView, eagleView, ravenView, gullView, squirrelView, owlView, heronView, grouseView, otterView, waterfowl, singers }) {
-    Object.assign(this, { doings, scape, island, ground, weather, view, sealView, eagleView, ravenView, gullView, squirrelView, owlView, heronView, grouseView, otterView, waterfowl, singers });
+  constructor({ doings, scape, island, ground, weather, deer, view, sealView, eagleView, ravenView, gullView, squirrelView, owlView, heronView, grouseView, otterView, goatView, waterfowl, singers }) {
+    Object.assign(this, { doings, scape, island, ground, weather, view, sealView, eagleView, ravenView, gullView, squirrelView, owlView, heronView, grouseView, otterView, goatView, waterfowl, singers });
     also(otterView, 'onSplash', (x, y, z, hard) => this.doings.at('otter', 'slosh', x, y, z, { size: 1.8, far: FAR.plop * (0.5 + hard), gain: 0.2 + 0.9 * hard, rate: 1.75 - 0.35 * hard, vary: 0.08 }));
     also(otterView, 'onShake', (x, y, z) => { for (const [wait, gain] of [[0, 0.35], [0.22, 0.5], [0.45, 0.4]]) this.doings.at('otter', 'cloth', x, y, z, { size: 1.4, far: FAR.paws, gain, rate: 2.1, vary: 0.1, wait }); });
     also(heronView, 'onSplash', (x, y, z, hard) => this.doings.at('heron', 'slosh', x, y, z, { size: 2.2, far: FAR.dive * (0.5 + hard), gain: 0.15 + 0.7 * hard, rate: 1.6 - 0.2 * hard, vary: 0.08 }));
@@ -43,7 +44,7 @@ export class AnimalSounds {
     also(eagleView, 'onSplash', (x, y, z) => { const D = this.doings, how = { size: 4, far: FAR.strike }; D.at('eagle', 'plunge', x, y, z, { ...how, gain: 1.1, rate: 1.75 }); D.at('eagle', 'slosh', x, y, z, { ...how, gain: 0.9, rate: 1.3, wait: 0.12 }); });
     this.forget();
   }
-  forget() { this.was = new Map(); this.birds = new Map(); this.others = new Map(); this.small = new Map(); this.seals = new Map(); this.squirrels = new Map(); this.owls = new Map(); this.fowl = new Map(); this.tall = new Map(); this.grouse = new Map(); this.otters = new Map(); this.cried = {}; }
+  forget() { this.was = new Map(); this.birds = new Map(); this.others = new Map(); this.small = new Map(); this.seals = new Map(); this.squirrels = new Map(); this.owls = new Map(); this.fowl = new Map(); this.tall = new Map(); this.grouse = new Map(); this.otters = new Map(); this.goats = new Map(); this.cried = {}; }
 
   /** One blows, and now and then again as it goes. */
   snort({ x, z }) {
@@ -70,6 +71,7 @@ export class AnimalSounds {
     if (this.heronView.ready) this.herons();
     if (this.grouseView.ready) this.hens();
     if (this.otterView.ready) this.family();
+    if (this.goatView.ready) this.climbers();
     const fowl = new Map();
     for (const kind in this.waterfowl) if (this.waterfowl[kind].ready) this.afloat(kind, this.waterfowl[kind], fowl);
     this.fowl = fowl;
@@ -106,6 +108,36 @@ export class AnimalSounds {
     }
     this.seals = now;
   }
+
+  /** The mountain goats: hooves on rock, which carry when they go up in a hurry, with a pebble or two let loose; and a quiet bleat between a nanny and her young. */
+  climbers() {
+    const D = this.doings, S = this.scape, now = new Map(), time = performance.now() / 1000, C = (this.cried.goat ??= { at: 0 });
+    for (const [id, r] of this.goatView.rigs) {
+      const p = r.root.position, d = Math.hypot(p.x - S.x, p.y - S.y, p.z - S.z), n = { act: r.act, since: r.since, phase: r.phase, t: time }, was = this.goats.get(id);
+      now.set(id, n);
+      if (!was || d > FAR.bleat) continue;
+      const dt = Math.min(time - was.t, 0.5), late = d / 343, passed = (act, t) => n.act === act && n.since >= t && !(was.act === act && was.since >= t);
+      const under = p.y > this.ground(p.x, p.z) + 0.3 ? 'rock' : null;                 // (up on a ledge)
+      if (passed(GOAT.land, 0)) { this.clack(p, 0.95, FAR.leap, under, late); this.clack(p, 0.7, FAR.leap, under, late + 0.09); this.pebbles(p, 0.7, late); }
+      if (passed(GOAT.gather, 0.3)) this.clack(p, 0.5, FAR.hoof * 1.6, under, late);
+      for (const turn of [GOAT.turnL, GOAT.turnR]) for (const t of [0.5, 0.75, 1.9, 2.1]) if (passed(turn, t)) this.clack(p, 0.35, FAR.hoof, under, late);
+      if (passed(GOAT.paw, 0.6) || passed(GOAT.paw, 1.3)) this.clack(p, 0.3, FAR.hoof, under, late);
+      const kin = [...this.goatView.rigs.values()].some((o) => o !== r && o.root.position.distanceTo(p) < 40 && (o.kind === 'young') !== (r.kind === 'young'));
+      if (kin && r.kind !== 'billy' && time - C.at > 7 && Math.random() < dt * (r.v > 2 ? 0.06 : n.act === GOAT.alert ? 0.02 : 0.008)) { C.at = time; D.at('goat', 'bleat', p.x, p.y + 0.7 * r.tall, p.z, { size: 4, far: FAR.bleat, vary: 0.04, gain: any(0.6, 1), rate: r.kind === 'young' ? 1.32 : 1, wait: late }); }
+      if (!(n.act === GOAT.go || n.act === GOAT.edge) || r.v < 0.15 || was.phase === n.phase) continue;
+      const hard = clamp((r.v - 0.6) / 4), far = FAR.hoof + (FAR.run - FAR.hoof) * hard;
+      if (d > far) continue;
+      for (const at of LANDS[r.gait === 'run' ? 'gallop' : r.gait === 'trot' ? 'trot' : 'walk']) if ((at - was.phase + 1) % 1 <= (n.phase - was.phase + 1) % 1 && at !== was.phase) this.clack(p, 0.22 + 0.6 * hard, far, under, late);
+      if (r.v > 0.8 && Math.abs(r.grade) > 0.6 && Math.random() < dt * 0.5) this.pebbles(p, 0.4, late);
+    }
+    this.goats = now;
+  }
+  /** One hoof on the rock, or on whatever it is. */
+  clack(p, hard, far, under, wait) {
+    const [name, loud, rate, cut] = GROUND[under ?? underfoot(this.island, p.x, p.z, this.weather.now, this.ground).on];
+    this.doings.at('goat', name, p.x, p.y, p.z, { size: 2.5, far, gain: loud * hard * 0.8, rate: rate * 1.4, cut, vary: 0.1, wait });
+  }
+  pebbles(p, gain, wait) { for (let k = 0, t = wait + any(0.1, 0.3); k < 3; k++, t += any(0.12, 0.35)) this.doings.at('goat', 'stone', p.x + any(-1, 1), p.y - 0.5 * k, p.z + any(-1, 1), { size: 2, far: FAR.leap * 0.7, gain: gain * any(0.15, 0.45), rate: any(1.8, 2.6), vary: 0.15, wait: t }); }
 
   /** The river otters: from where the game has them, as a chirp carries a good way over the water. */
   family() {

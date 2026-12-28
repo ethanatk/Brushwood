@@ -35,7 +35,7 @@ THREE.TextureLoader.prototype.load = (url, done) => { const t = new THREE.Textur
 globalThis.fetch = async (url) => new Response(file(url));
 
 const { createIsland } = await import('../src/world/island.js');
-const V = Object.fromEntries(await Promise.all(['deer', 'seal', 'eagle', 'raven', 'gull', 'songbird', 'squirrel', 'owl', 'waterbird', 'heron', 'grouse', 'otter'].map(async (n) => [n, (await import(`../src/render/${n}View.js`))[`${n[0].toUpperCase()}${n.slice(1)}View`]])));
+const V = Object.fromEntries(await Promise.all(['deer', 'seal', 'eagle', 'raven', 'gull', 'songbird', 'squirrel', 'owl', 'waterbird', 'heron', 'grouse', 'otter', 'goat'].map(async (n) => [n, (await import(`../src/render/${n}View.js`))[`${n[0].toUpperCase()}${n.slice(1)}View`]])));
 const { ACT: DEER } = await import('../src/game/deer.js'), { ACT: SEAL } = await import('../src/game/seals.js');
 
 let seed = 7, people = [];
@@ -48,9 +48,11 @@ const ALL = {
   eagle: [() => new V.eagle(...own), 'perch'], raven: [() => new V.raven(...own), 'perch'], gull: [() => new V.gull(...own), 'perch'], owl: [() => new V.owl(isl, ...own), 'perch'],
   heron: [() => new V.heron(isl, ...own), 'perch'], grouse: [() => new V.grouse(isl, ...own), 'perch'],
   thrush: [() => new V.songbird('thrush', isl, ...own), 'perch'], wren: [() => new V.songbird('wren', isl, ...own), 'perch'], chickadee: [() => new V.songbird('chickadee', isl, ...own), 'perch'],
+  goat: [() => new V.goat(...own), 'alert', undefined, 'nanny'],
   otter: [() => new V.otter({ wet: () => null }, ...own), 'stand'],
   squirrel: [() => new V.squirrel({ boughs: () => [] }, ...own), 'stand'], seal: [() => new V.seal(...own), 'watch', SEAL, 'pup'], deer: [() => new V.deer(...own), 'watch', DEER, 'doe'],
 };
+const ROUND = { turnL: Math.PI, turnR: -Math.PI }, UP = new THREE.Vector3(0, 1, 0);      // a mountain goat's, on a ledge
 const QUICK = 2600;                     // °/s: more than the quickest look round (some 1300, on top of what the head is doing), far less than one that spins (8000 and up)
 const HEAD = ['chest', 'neck', 'neck1', 'neck2', 'neck3', 'neck4', 'neck5', 'neck6', 'neck7', 'neck8', 'head'], D = 1 / 60, DEG = 180 / Math.PI;
 const only = process.argv.slice(2).filter((a) => a !== 'tell'), tell = process.argv.includes('tell'), wrong = [];
@@ -62,7 +64,7 @@ for (const [name, [make, home, acts, kind]] of Object.entries(ALL)) {
   camera.position.set(0, 1.6, 6); camera.updateMatrixWorld();
   for (let k = 0; k < 500 && !view.ready; k++) view.update(camera, D, []);
   assert(view.ready, name);
-  if (view.anims && view.B?.K?.STANDS && name !== 'squirrel' && name !== 'otter') {
+  if (view.anims && view.B?.K?.STANDS && !['squirrel', 'otter', 'goat'].includes(name)) {
     const { K, OVER, CALLED } = view.B, raw = (await new GLTFLoader().loadAsync(`assets/models/${view.B.file}.glb`)).animations, high = (c) => c.tracks.find((t) => t.name === 'pelvis.position').values[2];
     for (const c of raw) {
       const n = CALLED?.[c.name] ?? c.name, less = high(c) - high(view.anims.find((o) => o.name === n)), afloat = n === 'float' || n === 'dip' || K.WET?.has(K.ACT[n]);
@@ -76,13 +78,14 @@ for (const [name, [make, home, acts, kind]] of Object.entries(ALL)) {
   const live = (from) => {
     people = from === null ? [] : [{ x: 5 * Math.sin(from), y: 1.6, z: 5 * Math.cos(from) }];
     const d = { id: `${name}${from}`, kind: kind && SIZE ? Object.keys(SIZE)[0] : kind ?? view.B.K.KINDS[0], coat: COATS?.[0], size: 1, x: 0, y: 0.2, z: 0, yaw: 0, pitch: 0, bank: 0, act: 0, since: 0, fish: 0 }, out = {};
-    const was = new THREE.Quaternion(), stood = {}, now = new THREE.Quaternion(), whole = new THREE.Quaternion();
+    const was = new THREE.Quaternion(), stood = {}, now = new THREE.Quaternion(), whole = new THREE.Quaternion(), facing = new THREE.Quaternion();
     let r = null, first = true;
-    const at = () => { r.root.getWorldQuaternion(whole).invert(); return r.bones.head.getWorldQuaternion(now).premultiply(whole); };
+    const at = () => { r.root.getWorldQuaternion(whole).invert(); return r.bones.head.getWorldQuaternion(now).premultiply(whole).premultiply(facing.setFromAxisAngle(UP, d.yaw)); };
     for (const a of Object.keys(ACT)) for (const [n, long] of [[home, 16], [a, 12]]) {
       if (d.act !== ACT[n]) { d.act = ACT[n]; d.since = 0; }
       for (let t = 0; t < long; t += D) {
         d.since += D;
+        if (ROUND[n] && d.act === ACT[n] && d.since >= 2.7) { d.yaw += ROUND[n]; d.act = ACT.stand; d.since = 0; }             // (turned about: the host then has it face the other way)
         view.update(camera, D, [d]); r = view.rigs.get(d.id);
         const o = (out[n] ??= { quick: 0, again: 0 });
         if (!first) o.quick = Math.max(o.quick, (was.angleTo(at()) * DEG) / D);

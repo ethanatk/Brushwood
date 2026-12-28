@@ -1,0 +1,161 @@
+{
+ "sizes": {
+  "nanny": 1.0,
+  "billy": 1.13,
+  "young": 0.74
+ },
+ "jump": {
+  "on": 2.0,
+  "apex": 0.16,
+  "ease": 0.25,
+  "low": 0.06,
+  "gravity": 9.81,
+  "seconds": 0.3612
+ },
+ "turn": {
+  "on": -0.34,
+  "degrees": 180,
+  "wall": 0.42,
+  "slope": 70
+ },
+ "feet": {
+  "fore": 0.318,
+  "hind": 0.322,
+  "side": 0.091
+ },
+ "clips": {
+  "stand": {
+   "seconds": 10.0,
+   "speed": 0
+  },
+  "alert": {
+   "seconds": 6.0,
+   "speed": 0
+  },
+  "graze": {
+   "seconds": 12.0,
+   "speed": 0
+  },
+  "browse": {
+   "seconds": 8.0,
+   "speed": 0
+  },
+  "perch": {
+   "seconds": 9.0,
+   "speed": 0
+  },
+  "uphill": {
+   "seconds": 8.0,
+   "speed": 0,
+   "grade": 40
+  },
+  "downhill": {
+   "seconds": 8.0,
+   "speed": 0,
+   "grade": -40
+  },
+  "cling": {
+   "seconds": 8.0,
+   "speed": 0,
+   "grade": 60
+  },
+  "haltL": {
+   "seconds": 8.0,
+   "speed": 0,
+   "side": 50
+  },
+  "haltR": {
+   "seconds": 8.0,
+   "speed": 0,
+   "side": -50
+  },
+  "paw": {
+   "seconds": 2.6,
+   "speed": 0
+  },
+  "lie": {
+   "seconds": 2.7,
+   "speed": 0,
+   "once": true
+  },
+  "rest": {
+   "seconds": 10.0,
+   "speed": 0
+  },
+  "sitdown": {
+   "seconds": 1.9,
+   "speed": 0,
+   "once": true
+  },
+  "sit": {
+   "seconds": 9.0,
+   "speed": 0
+  },
+  "walk": {
+   "seconds": 1.1,
+   "speed": 0.95
+  },
+  "ledge": {
+   "seconds": 1.6,
+   "speed": 0.42
+  },
+  "trot": {
+   "seconds": 0.5833,
+   "speed": 2.4
+  },
+  "run": {
+   "seconds": 0.4833,
+   "speed": 6.0
+  },
+  "climb": {
+   "seconds": 1.15,
+   "speed": 0.5,
+   "grade": 40
+  },
+  "descend": {
+   "seconds": 1.25,
+   "speed": 0.45,
+   "grade": -40
+  },
+  "scale": {
+   "seconds": 1.2,
+   "speed": 0.45,
+   "grade": 60
+  },
+  "acrossL": {
+   "seconds": 1.35,
+   "speed": 0.5,
+   "side": 50
+  },
+  "acrossR": {
+   "seconds": 1.35,
+   "speed": 0.5,
+   "side": -50
+  },
+  "gather": {
+   "seconds": 0.4167,
+   "speed": 0,
+   "once": true
+  },
+  "fly": {
+   "seconds": 0.3667,
+   "speed": 0,
+   "once": true
+  },
+  "land": {
+   "seconds": 0.5833,
+   "speed": 0,
+   "once": true
+  },
+  "turnL": {
+   "seconds": 2.7,
+   "speed": 0,
+   "once": true
+  },
+  "turnR": {
+   "seconds": 2.7,
+   "speed": 0,
+   "once": true
+  }
+ }
+}
