@@ -133,7 +133,7 @@ const arriving = !params.has('join') && sessionStorage.getItem(ARRIVE) === Strin
 sessionStorage.removeItem(ARRIVE);
 const opt = options.values;
 // Loading screen: each say() is one stage of start(); the brushstroke under the logo fills a step at a time,
-// and reaches the end once the island is drawn (see the end of loop()). The stroke itself is src/ui/loading.js.
+// and reaches the end once the island is drawn (see settle()). The stroke itself is src/ui/loading.js.
 const LOAD_STAGES = 9;
 let loadStage = 0;
 const say = (t) => {
@@ -743,7 +743,7 @@ const net = new Net({
     if (!s && away) {
       const { world, me } = away;
       away = null;
-      setWorld(world); standAt(me);
+      setWorld(world); standAt(me); resettle();
     }
   },
 });
@@ -785,8 +785,9 @@ setInterval(() => {
 /** The world's own time, apart from drawing: the sky's clock, and what burns, grows back or falls. A host in the
  *  background must keep its clock going, or every 3 s it would set everyone else's back to where it stopped. */
 function tick(dt) {
-  if (state.timeRuns && started) turnClock((dt * 24) / (state.dayMinutes * 60));
-  if (started) for (const p of Object.values(parts)) p.update(dt, state.dayMinutes, net.role !== 'client');
+  const runs = started || (net.role === 'client' && net.welcomed);       // (in a friend's game already, but the trees there still coming in: it goes on without us)
+  if (state.timeRuns && runs) turnClock((dt * 24) / (state.dayMinutes * 60));
+  if (runs) for (const p of Object.values(parts)) p.update(dt, state.dayMinutes, net.role !== 'client');
 }
 
 function turnClock(hours) {
@@ -824,6 +825,7 @@ net.onWelcome = ({ seed, near }) => {
   caving.at(x, within ? near.y : groundAt(x, z), z);
   controls.place(new THREE.Vector3(x, controls.footing(x, z) + controls.eye, z), new THREE.Vector3(near.x, near.y + 1.6, near.z), 'walk');
   rideHands?.start();
+  resettle();
   title.welcomed();
 };
 net.onEnded = (why) => title.ended(why);
@@ -1243,14 +1245,39 @@ ui.onEsc = () => { if (started && !sleep.asleep) pause.show({ mouse: true }); };
 
 // ---------------------------------------------------------------- the loop
 let eyes = null;                  // shutting them to sleep, and opening them again (ui/sleepView.js)
-let drawn = null, opened = 0;     // ms: when the last frame was for, and the first
+let drawn = null;                 // ms: when the last frame was for
 let time = 0;
 let outside = 1.05;               // the exposure out in the open
 const DEEP = 3.2;                 // …and deep in a cave
 let lightDirty = true, lastHour = -1, envTimer = 0, frames = 0, fpsTime = 0;
 let started = false;                    // stepped in from the title screen: the world's time runs, and it's saved
-let drawnOnce = false, markReady;       // the island is drawn and can be played
-const ready = new Promise((r) => { markReady = r; });
+// The title screen stays up until the island stands complete round the camera, trees and all, and has been drawn like that:
+// else they'd grow up around you in your first seconds there.
+const CALM = 3;                         // frames drawn of it complete before it counts, so the graphics card has got through one as well
+const PATIENCE = 60000;                 // ms: something must be wrong if it takes longer than this, and it's opened as it is
+let calm = 0, waited = 0, looked = 0;   // such frames in a row; ms we've been waiting for them; and when we last looked
+const waiting = [];                     // who wants to know
+/** Is it ready to step onto? If not, a promise that it will be. */
+const ready = () => calm >= CALM || new Promise((r) => waiting.push(r));
+/** You've been put down somewhere else on it: what's there has to come in first. */
+function resettle() { calm = waited = 0; }
+/** After each frame behind the title screen. */
+function settle() {
+  const since = drawn - looked;
+  looked = drawn;
+  if (calm >= CALM) return;
+  waited += Math.min(since, 2000);       // (no frames come while the page is in the background: that isn't waiting)
+  if (terrain.whole && flora.settled && !terrain.loading) calm++; else calm = 0;
+  if (waited > PATIENCE) calm = CALM;
+  if (calm < CALM) {
+    if (terrain.whole) document.getElementById('loading-text').textContent = 'Growing the forest…';
+    showLoad((loadStage + flora.share * 0.95) / (LOAD_STAGES + 1));
+  }
+  if (calm < CALM) return;
+  showLoad(1);
+  document.getElementById('loading-text').textContent = 'The island is ready.';
+  for (const r of waiting.splice(0)) r();
+}
 const hud = { fps: document.getElementById('fps'), where: document.getElementById('where') };
 
 /** at: the moment the display means this frame for. Go by that, not by when the code gets round to running: that
@@ -1258,9 +1285,8 @@ const hud = { fps: document.getElementById('fps'), where: document.getElementByI
 function loop(at) {
   requestAnimationFrame(loop);
   if (pace.behind()) return;
-  if (title.up && drawnOnce && at - drawn < 100) return;      // behind the title screen: only enough to go on loading
+  if (title.up && calm >= CALM && at - drawn < 100) return;      // behind the title screen: only enough to go on loading
   const dt = drawn === null ? 0 : Math.min(Math.max(at - drawn, 0) / 1000, 0.1);
-  if (drawn === null) opened = at;
   drawn = at;
   frame(dt);
   pace.sent(dt);
@@ -1365,12 +1391,7 @@ function frame(dt) {
   rainfall.draw(renderer);
   taa.end();
 
-  if (!drawnOnce && terrain.drawn > 0 && (terrain.loading < 4 || drawn - opened > 12000)) {
-    drawnOnce = true;
-    showLoad(1);
-    document.getElementById('loading-text').textContent = 'The island is ready.';
-    markReady();
-  }
+  if (title.up) settle();
   frames++; fpsTime += dt;
   if (fpsTime > 0.5) {
     const p = camera.position;

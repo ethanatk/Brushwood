@@ -4,7 +4,7 @@
 // Nothing in the world moves until you step in: main.js holds the clock, Bigfoot and saving until enter().
 //
 // main.js hands over:
-//   ready          a promise: the island is drawn and can be played
+//   ready()        true if the island is there all round, trees and all, and can be played; else a promise that it will be
 //   enter()        step into the game
 //   net            for hosting and joining (net.js)
 //   islands        the ones you've been to (islands.js)
@@ -27,8 +27,6 @@ export class Title {
     Object.assign(this, { ready, net, islands, seed, sailTo, home, options, hiker, enterGame: enter });
     this.up = true;
     this.visiting = !!join && seed !== islands.home;        // a friend's island is behind the menu, not yours
-    this.isReady = false;
-    ready.then(() => { this.isReady = true; });
     this.root = document.getElementById('loading');
     this.root.tabIndex = -1;                               // a click on the empty screen keeps the keys here, not with the game
 
@@ -153,9 +151,10 @@ export class Title {
 
   /** Wait for the island, saying so if it isn't there yet. */
   async whenReady() {
-    if (this.isReady) return;
+    const wait = this.ready();
+    if (wait === true) return;
     this.say('Getting the island ready…');
-    await this.ready;
+    await wait;
   }
 
   async play() {
@@ -220,7 +219,13 @@ export class Title {
 
   // ---------------------------------------------------------------- from main.js
   netChanged() { if (this.up && this.at === 'joining' && this.net.status) this.say(this.net.status); }
-  welcomed() { if (this.up) this.enter(); }
+  /** We're in, and stand by the host: once the trees there have come in too, unless it was called off or ended meanwhile. */
+  async welcomed() {
+    if (!this.up) return;
+    const code = this.joinCode;
+    await this.whenReady();
+    if (this.at === 'joining' && this.joinCode === code) this.enter();
+  }
   ended(why) {
     if (!this.up || this.at !== 'joining') return;
     this.joinCode = null;

@@ -67,6 +67,7 @@ export class Terrain {
     this.frame = 0;
     this.cam = new THREE.Vector3();
     this.shown = [];
+    this.whole = false;             // every tile this camera calls for is there
   }
 
   /** The waterfalls (rivers.js, `plan.falls`), and the skerries: the ground round them is drawn finer. */
@@ -157,6 +158,7 @@ export class Terrain {
     this.frame++;
     for (const m of this.shown) m.visible = false;
     this.shown.length = 0;
+    this.whole = true;
     const visit = (t) => {
       t.used = this.frame;
       this.ask(t, cam);
@@ -166,8 +168,9 @@ export class Terrain {
         const kids = [0, 1, 2, 3].map((q) => this.tile(t.level + 1, t.i * 2 + (q & 1), t.j * 2 + (q >> 1)));
         kids.forEach((k) => { k.used = this.frame; this.ask(k, cam); });
         if (kids.every((k) => k.mesh)) { kids.forEach(visit); return; }
+        this.whole = false;
       }
-      if (t.mesh) { t.mesh.visible = true; this.shown.push(t.mesh); }
+      if (t.mesh) { t.mesh.visible = true; this.shown.push(t.mesh); } else this.whole = false;
     };
     visit(this.tile(0, 0, 0));
     if (this.frame % 30 === 0) this.tidy(cam);

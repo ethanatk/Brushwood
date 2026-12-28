@@ -49,7 +49,7 @@ export class WorkerPool {
   }
 
   pump() {
-    if (!this.queue.length) return;
+    if (!this.queue.length || !this.workers.some((w) => w.busy < 2)) return;       // (nobody free: no need to sort it yet)
     if (this.dirty) { this.queue.sort((a, b) => b.priority - a.priority); this.dirty = false; }
     for (const w of this.workers) {
       while (w.busy < 2 && this.queue.length) {

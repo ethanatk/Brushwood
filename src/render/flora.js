@@ -25,6 +25,7 @@ const LEDGE_NEAR = 80, LEDGE_FAR = 500;    // m: ledges on the cliffs, in full; 
 const GRASS_FAR = 48, GRASS_SPACING = 0.72;
 const STEP = 3;                    // m moved before the small plants are laid again: no more, or those coming into range would pop up part grown
 const FAR_STEP = 40;               // and the far trees
+const ASK = 400;                   // squares of trees asked for in one frame, at most
 const BRUSH_TILE = 32, BRUSH_FAR = 70;   // ferns, shrubs and young firs: near the camera only
 const BRUSH = ['fern', 'shrub', 'sapling'];
 const TALL_TILE = 24, TALL_FAR = 55, TALL_CAP = 16000;   // tall meadow grass, per variant
@@ -334,6 +335,7 @@ export class Flora {
     this.last = new THREE.Vector3(1e9, 0, 0); this.lastFar = new THREE.Vector3(1e9, 0, 0); this.lastFarAt = -1e9;
     this.at = []; this.more = true; this.waiting = 0;       // the square we're in; squares still to ask for; asked for
     this.since = {};                // frames each kind has been due to be laid again
+    this.settled = false;           // the trees all round are here and laid out, out to the furthest, and so are the plants that have come
     this.lastGrass = new THREE.Vector3(1e9, 0, 0);
     this.ready = false;
     this.counts = { near: 0, far: 0, rocks: 0, grass: 0, brush: 0, tall: 0 };
@@ -488,13 +490,13 @@ export class Flora {
     if (ci !== this.at[0] || cj !== this.at[1] || R !== this.at[2] || this.more) {
       this.at = [ci, cj, R]; this.more = false;
       let asked = 0;
-      for (let j = cj - n; j <= cj + n; j++) for (let i = ci - n; i <= ci + n; i++) {
-        const k = this.key(i, j);
+      for (const [di, dj] of this.outward(n)) {          // the nearest first: they're the ones that are missed
+        const i = ci + di, j = cj + dj, k = this.key(i, j);
         if (this.scatter.has(k)) continue;
         const dx = (i + 0.5) * SCATTER_TILE - c.x, dz = (j + 0.5) * SCATTER_TILE - c.z;
         const d = Math.sqrt(dx * dx + dz * dz);
         if (d > R + SCATTER_TILE) continue;
-        if (asked++ > 40) { this.more = true; break; }
+        if (asked++ >= ASK) { this.more = true; break; }
         this.scatter.set(k, 'asked'); this.waiting++;
         this.pool.run({ type: 'scatter', x0: i * SCATTER_TILE, z0: j * SCATTER_TILE, size: SCATTER_TILE }, 5 + d / 400).then((r) => {
           this.waiting--;
@@ -532,7 +534,22 @@ export class Flora {
       if (is && (!first || this.since[k] > this.since[first[0]])) first = job;
     }
     if (first) { this.since[first[0]] = 0; first[2].call(this, c); }
+    this.settled = !first && !this.more && !this.waiting && !this.farDirty;
   }
+
+  /** The squares up to n away in either direction, [di, dj], from the middle one outward. */
+  outward(n) {
+    if (this.rings?.n !== n) {
+      this.rings = [];
+      for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) this.rings.push([i, j]);
+      this.rings.sort((a, b) => a[0] ** 2 + a[1] ** 2 - b[0] ** 2 - b[1] ** 2);
+      this.rings.n = n;
+    }
+    return this.rings;
+  }
+
+  /** How much of the forest round about is here, 0..1. */
+  get share() { return this.scatter.size && !this.more ? 1 - this.waiting / this.scatter.size : 0; }
 
   /** Ask for the ledges of the squares within LEDGE_FAR. */
   askLedges(c) {
