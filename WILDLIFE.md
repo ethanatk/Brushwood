@@ -469,3 +469,24 @@ Its neck has eight bones, posed as one slope each (`SHAPES`), so it can stand in
 - Check: `node tools/checkOtters.mjs`; `checkHeads.mjs` covers them too. Looked over in the game 27DEC2026, on a lake and a beach. Not yet tried with a second player really joined, nor watched on a river.
 
 **Not built:** pups, slides worn into banks, tracks and leavings.
+
+## The mink (design approved by Ethan 27DEC2026; not in the game yet)
+
+**The animal.** `blender/mink.py` (shape and coats) and `blender/mink_moves.py` (skeleton and movements) write `mink.glb` and `mink.json`; `design/mink.html` shows it. Life-size: 0.62 m long with the tail, 0.11 m at the shoulder.
+
+- What sets it apart from the otter: half the length, a much thinner body that arches when it stands, a small flat pointed face, round ears just clear of the fur, short legs with only partly webbed toes, and a bushy tail that is a third of its length instead of a thick tapering one. From a marten: short ears, a dark face, and no pale bib.
+- Dark chocolate brown, nearly black on the feet and tail, with a white chin and a small white fleck on throat and breast.
+- One body in two sizes (`sizes` in `mink.json`: male 1, female 0.87). The sexes differ in size and hardly in shape; the female's larger white patches are on the belly, where nobody sees them.
+- Two coats on one skeleton, as for the otter: `minkCoat` (dry) and `minkWet` (dark, in points). When wet, the skin's color (`mink`, and `minkFar`) is multiplied by `wet` from `mink.json`, and its roughness goes from 0.7 to 0.4.
+- Near, about 22,600 triangles dry or wet; `minkFar` 1,512. The file is 2.7 MB. `gunnel` (a small shore fish) is to be shown only in `eat`, and `carried` (the same fish in its jaws) only in `carry`; `shows` in `mink.json` says so.
+
+**Movements** (speeds at the male's size; times 0.87 for the female). On land: stand (sniffing about), alert, sit (upright on its haunches), forage (poking under stones), eat (a gunnel under the forepaws), groom (washing its face), shake (wet to dry), walk (0.38 m/s), bound (1.5, how it usually travels), carry (1.2, bounding with a fish), run (2.6), slip (0.5, low and stretched, for going between rocks). In water: enter, paddle (0.5 m/s, head and a strip of back out), float (looking about), dive, swim (0.6 m/s, under water), out.
+
+- `paddle`, `float` and `dive` have the water's surface at height 0; `swim` has its own middle there. `mink.json` marks these `afloat`, and the ones that play a single time `once`.
+- `enter`, `dive` and `out` end somewhere else than they begin: `ends` says how far on and up to move the figure, and how far its nose is tipped down, when `swim` or `stand` takes over. `out` climbs a bank 0.07 m above the water (`bank`). All of these are for the male; multiply by the size. "The whole trip" on the design page plays them joined.
+- It turns in little room but swims slowly: after `enter` it needs about 1.8 m of open water to come round, surface and climb out where it went in.
+- Checked by measuring: loops close exactly, joins are within 0.1 mm, feet slip under 0.04 m/s while down (running, up to 0.16; single frames of landing and lifting read more), and nothing goes more than 3.1 mm into the ground.
+
+**Painted style.** Tried on seed 1701 on a beach (sun, dry and wet), a stream bank in the shade, in a lake, and at dusk. No new inks: the deer's (`coat: true`) suit it, dry and wet. The owl's turned it nearly black in shade, the squirrel's fox red, the seal's gray. In the lake, `sea` at the water's height hides what's under. At dusk it's close to a silhouette, as the otter is. From 6 m with the game's own lens it's small but clearly a mink. Not tried there: night, the flashlight, among rocks, and going in and out of the water.
+
+**Facts used:** size, color, white patches, tail, food and quick, darting ways (Alaska Department of Fish and Game); pointed flat face, partly webbed toes, living alone (Animal Diversity Web); mink of Southeast Alaska keeping to a narrow strip of beach in winter, feeding in tide pools (U.S. Forest Service, FEIS); bounding up to 6.5 km/h (Wikipedia); dives of about ten seconds, under half a meter deep (Bagniewska 2015, Animal Biotelemetry); a mink with a gunnel (Bob Armstrong's photograph, Juneau Empire). The run's 2.6 m/s is an estimate for a short dash.

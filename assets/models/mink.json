@@ -1,0 +1,115 @@
+{
+ "wet": 0.55,
+ "bank": 0.07,
+ "sizes": {
+  "male": 1,
+  "female": 0.87
+ },
+ "shows": {
+  "gunnel": [
+   "eat"
+  ],
+  "carried": [
+   "carry"
+  ]
+ },
+ "ends": {
+  "enter": {
+   "on": 0.5986,
+   "up": -0.3334,
+   "down": 50.0
+  },
+  "dive": {
+   "on": 0.5392,
+   "up": -0.4042,
+   "down": 62.0
+  },
+  "out": {
+   "on": 0.37,
+   "up": 0.07,
+   "down": 0.0
+  }
+ },
+ "clips": {
+  "stand": {
+   "seconds": 6.0,
+   "speed": 0.0
+  },
+  "alert": {
+   "seconds": 5.0,
+   "speed": 0.0
+  },
+  "sit": {
+   "seconds": 6.0,
+   "speed": 0.0
+  },
+  "forage": {
+   "seconds": 7.0,
+   "speed": 0.0
+  },
+  "groom": {
+   "seconds": 5.0,
+   "speed": 0.0
+  },
+  "eat": {
+   "seconds": 5.0,
+   "speed": 0.0
+  },
+  "shake": {
+   "seconds": 1.1,
+   "speed": 0.0,
+   "once": true
+  },
+  "walk": {
+   "seconds": 0.5,
+   "speed": 0.38
+  },
+  "bound": {
+   "seconds": 0.35,
+   "speed": 1.5
+  },
+  "carry": {
+   "seconds": 0.35,
+   "speed": 1.2
+  },
+  "run": {
+   "seconds": 0.3,
+   "speed": 2.6
+  },
+  "slip": {
+   "seconds": 0.5,
+   "speed": 0.5
+  },
+  "enter": {
+   "seconds": 0.8,
+   "speed": 0.0,
+   "once": true
+  },
+  "paddle": {
+   "seconds": 0.45,
+   "speed": 0.5,
+   "afloat": true
+  },
+  "float": {
+   "seconds": 6.0,
+   "speed": 0.0,
+   "afloat": true
+  },
+  "dive": {
+   "seconds": 0.9,
+   "speed": 0.0,
+   "once": true,
+   "afloat": true
+  },
+  "swim": {
+   "seconds": 0.45,
+   "speed": 0.6,
+   "afloat": true
+  },
+  "out": {
+   "seconds": 1.1,
+   "speed": 0.0,
+   "once": true
+  }
+ }
+}
