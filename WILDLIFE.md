@@ -22,7 +22,7 @@ nesting puffins and no salmon runs.
 |---|---|---|---|
 | | **On land** | | |
 | [x] | Sitka black-tailed deer | Meadow edges, open woods and beaches, mostly dawn and dusk, in twos to fours | Most days |
-| [ ] | Mountain goat | Ledges and summits, small bands | Most trips up high |
+| [x] | Mountain goat | Ledges and summits, small bands | Most trips up high |
 | [ ] | Brown bear | One early male, far off on a beach or open slope; leaves when he notices you | Rare |
 | [x] | River otter | Lake and river banks, sheltered shores | Some days |
 | [ ] | Mink | Tide line and stream banks | Now and then |
@@ -469,3 +469,63 @@ Its neck has eight bones, posed as one slope each (`SHAPES`), so it can stand in
 - Check: `node tools/checkOtters.mjs`; `checkHeads.mjs` covers them too. Looked over in the game 27DEC2026, on a lake and a beach. Not yet tried with a second player really joined, nor watched on a river.
 
 **Not built:** pups, slides worn into banks, tracks and leavings.
+
+## The mountain goat (design approved by Ethan 27DEC2026; in the game the same day)
+
+**The animal.** `blender/goat.py` (shape and coats) and `blender/goat_moves.py` (skeleton and movements) write `goat.glb` and `goat.json`; `design/goat.html` shows it. Three bodies on one skeleton, life-size, all in the full winter coat of late March: cream rather than white, with a mane over the shoulder hump, a beard, a skirt under the belly and long "pantaloons", and short clean hair only on the face and shanks. No newborn kids: they come in mid to late May.
+
+| | Nanny | Billy | Last year's kid (ten months) |
+|---|---|---|---|
+| Height over the hump, wool and all | 0.93 m | 1.09 m | 0.67 m |
+| Nose to rump, as it stands | 1.27 m | 1.45 m | 0.94 m |
+| Horns | Thin, wide apart, nearly straight, hooked at the tip | Thick, close together, one even curve | Short spikes |
+| Otherwise | | High hump, deep chest, bulging nose, longer beard and pantaloons, black glands behind the horns, stained rump | Short face, small beard, cleaner coat |
+
+- Near: about 26,450 triangles, and 30,000 to 32,000 more of hair (`nannyCoat`, `billyCoat`, `youngCoat`). `nannyFar` and so on: about 4,100, shaggy too. In the Painted look they can't be told from the near ones at 28 m.
+- `goat.glb` is 15.2 MB, twice the next largest animal: three coats, and 29 movements at 60 frames a second. Keying the slow ones less often would make it smaller; not done.
+
+**Movements.** At ease: stand, alert, graze, browse (nibbling at what grows on the rock), paw (digging a bed), lie, rest (chewing the cud), sitdown and sit (on its haunches, like a dog). On the level: walk (0.95 m/s), trot (2.4), run (6.0). On steep ground: climb (up 40°, 0.50 m/s), descend (down 40°, 0.45), scale (up 60°, in lunges, 0.45), acrossL and acrossR (across 50°, 0.50), a rest to go with each (uphill, downhill, cling, haltL, haltR), ledge (one hoof at a time, close to one line, 0.42), perch (all four hooves on a point). Between places: gather, fly and land (a leap), turnL and turnR (about on a narrow ledge: up on its hind legs, forehooves walking along the rock beside it). "From ledge to ledge" on the design page joins them on two of the game's own ledges.
+
+- Checked by measuring, on all three bodies: loops close within 0.2 mm; joins are within 0.5 mm; a planted hoof strays at most 5.5 mm (at a run; under 1 mm at a walk) and never goes into the ground. Bedded, the body lies 1 to 3 cm deep, about as deep as the beds they dig. The skin dips up to 6 cm for a moment while lying down, and up to 1.6 cm at 60°. `paw` doesn't begin from `stand`: fade into it.
+
+**Painted style.** Tried on seed 1701 at 520 to 570 m: a cliff ledge, a snowfield, and slopes of 42°, 49° and 58°; noon, shade, sunset and after it; still, climbing and running. Seen well against rock, snow and grass; a goat lying in full sun on snow is the hardest to see, and its horns, face and shading still show it.
+
+- **It needs inks of its own.** The deer's (`coat: true`) turned it blue-violet in the shade; the birds' and the ducks' orange at sunset; the owl's tan. The seal's were the best of those there are, though khaki in the shade. These did it, and are `GOAT_INKS` in `paint.js` (mark 8, `coat: 'goat'`): `#121213 #25262a #3d3f45 #595c64 #787b84 #979aa2 #b3b6bb #ccced0 #e4e2da #f7f3e8 #7d6b53 #a8957a #cbbb9f #e9dfc8`.
+- **The coat has to be seen from both sides and lit alike on both** (`DoubleSide`, and `faceDirection` held at 1, as `flora.js` does for leaves). Otherwise the mane turns dark.
+
+**What the movements ask for** (numbers in `goat.json`; lengths are for a nanny, so times `sizes`):
+
+- **The root** is on the ground under the middle of the body. The forehooves stand 0.318 m ahead of it, the hind ones 0.322 m behind, 0.091 m to each side (`feet`).
+- **Slopes are in the clips.** Unlike the deer, don't tip the whole animal with the ground. Clips with a `grade` (degrees, up ahead) or a `side` (degrees; positive: the rock rises on its left) are played with the root upright; on another slope, tip the root by the difference only. Walk, climb, descend and across begin with the same hoof, so they can be mixed by the slope. Past about 50° up, change to `scale`; that one keeps its own time.
+- **A leap** goes from stand to stand: `gather` where it stands (the hind hooves stay put), `fly` stretched over the time in the air, and `land` where it will stand (the forehooves are down from its first frame). Only during `fly` does the root move, on an arc rising above the higher end by `apex` (0.16 m) less `ease` (0.25) times the rise or drop, but by no less than `low` (0.06 m). Kept that flat on purpose: under real gravity a high arc is a slow one, and Ethan found the first version (0.28 m, 0.63 s from ledge to ledge) a little slow (27DEC2026). One clip's last frame is the next one's first: skip one of them, or the goat hangs in the air for a moment. Made for 2.0 m on the level; the design page plays it for 1.9 m and 0.45 m up or down, the game for up to 4.6 m. Leave about 0.4 m of rock beyond the root at either edge.
+- **A turn** needs rock on that side, its foot `wall` (0.42 m) from the root and about 70° steep (`slope`). Afterwards the animal faces the other way, `on` (-0.34 m: that is, behind where it stood) along its old heading.
+- The game's ledges are 1.4 to 1.8 m deep, with tops uneven by about 0.2 m. The design page tips the root with the rock underfoot, taking the height at the fore and hind hooves; single hooves aren't fitted to it.
+
+**Facts used:** weights (about 180 lb and 280 lb), the crest, pantaloons, hooves with a hard rim and soft pad, winter food, births in mid to late May ([Alaska Department of Fish and Game](https://www.adfg.alaska.gov/index.cfm?adfg=goat.main)); telling nannies, billies and yearlings apart by horns, glands, nose, build and stains (its [Mountain Goat Identification Quiz](https://www.adfg.alaska.gov/static/hunting/goathunting/pdfs/goat_long_quiz_for_web.pdf), 3rd edition); body, shoulder and horn sizes (Handbook of the Mammals of the World, [Zenodo 6636909](https://zenodo.org/records/6636909)); tail, beard and beds 25 to 50 mm deep, slopes over 60° (Animal Diversity Web; Wikipedia); hind legs pushing, then the forelegs and shoulders hauling (Lewinson and Stefanyshyn 2016, Zoology 119:541). **Not found, so judged by Claude:** speeds, how far they leap, the size of a kid's horns at ten months, and just how they turn on a ledge.
+
+### How it lives (src/game/goats.js, drawn by src/render/goatView.js; not reviewed by Ethan yet)
+
+**Where** (`src/world/crags.js`). In each 560 m square, seven times in ten, the likeliest high and broken place is looked for. Of the three best, the one with the most ledges and leaps to use, and the highest feeding, becomes a band's home: a map of 200 by 200 m, a point every 1.5 m. A worker makes it (about 2 s, 6 s at most), the same for everyone from the seed.
+
+- On seed 1701: 37 bands, 106 goats (55 nannies, 11 billies, 40 young). 76% of the ground above 280 m has some within 400 m.
+- Bands: a nanny and her young; two or three nannies with one or two young; or one to three billies by themselves.
+- They walk slopes to 68° (going straight across to 70°), and go from the face onto a ledge where the two meet. 270 of the game's ledges can be reached, by foot or in a leap.
+- **Leaps** go from ledge to ledge, between ledge and ground, and over steps in the ground: 1.4 to 4.6 m, up to 1.5 m higher or 2.6 m lower. Each was tried for room to stand at both ends and nothing in the way. Long ones are given a higher arc, never above 5.6 m/s along the ground. Most ledges are too far apart to leap between (they were spread out for climbers), so leaps over the ground are far the commonest.
+- They don't walk where there's water, a tree, a boulder or a cave mouth.
+
+**What they do.** They feed about 5 to 10 and 3 to 8 (each band shifted by up to 48 minutes), near the rock, clear of trees and rather high up than low. Otherwise, and in storms, they lie up on ledges and lookouts, about a third of the time on ledges: chewing the cud, sometimes sitting, pawing a bed or standing on a point of rock. The young keep within 6 m of a nanny.
+
+**What they make of you.** One number for the band, as with the deer. On open ground they notice someone walking at 66 m and leave at 20, running 95 and 32, an engine 150 and 62. On a cliff they let you nearer, down to half; someone above them they fear more than someone below. In the check: walking straight at them, heads up at 50 m and off at 29; running, off at 35 to 45; stopping whenever they look, to about 10 m; sitting still 22 m off, they nearly always stay.
+
+- Off means up: into the steepest rock near by, higher if there is any, and not past you. It takes 20 to 30 s, with two to four leaps each, more where the ground is broken. There they stand and look back, and go again if you follow. Most are feeding again within 7 minutes.
+- Uneasy but not frightened, they go up at a walk.
+- Felling a tree startles them to 170 m, chopping at a snag to 48. Bigfoot frightens them as somebody running does.
+- They never charge or threaten anyone, though real billies may.
+
+**Drawing.** Seen to 560 m, in full with its coat to 32 m (farther through binoculars). Checked in the game on seed 1701: the lowest hoof is usually 2 to 3 cm off the rock as measured (the joint sits a little above the sole); on the steepest slopes 2% of the time it's 13 cm or more in it, for a moment. Drawing nine takes about 0.9 ms, moving three bands 0.1 ms; finding a way 0.3 ms, now and then 20.
+
+**Sounds** (AMB-23): hooves on rock, pebbles let loose, and a quiet bleat between nannies and young. Not judged by ear.
+
+**Finding them.** Testing tools (`;`), "Mountain goats": where the nearest are, or take me near them. (If the band is lying up, that puts it out to graze, where it can be seen; from there it climbs back up by itself.) `node tools/checkGoats.mjs` checks all of this without the game (over a minute, as it maps every home first).
+
+**Not done:** goats of two bands never meet; no salt licks, snow slides or shed wool on the bushes; single hooves aren't fitted to the rock; not tried with a second player in the game, only in the check.
