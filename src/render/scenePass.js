@@ -31,6 +31,10 @@ export class ScenePass extends Pass {
 
   render(renderer) {
     const t = this.target, r = Math.ceil(this.field * t.height) + 4, part = this.field > 0;
+    // Both images are cleared to the one color, and in the motion image an alpha of 1 is a mark (motion.js). The sea is see-through and leaves
+    // what's behind it alone, and past the edge of the map there's no bed behind it: left at 1, the far sea was painted as a skerry's rock, and the sky in the inks for animals' coats.
+    const alpha = renderer.getClearAlpha();
+    renderer.setClearAlpha(0);
     t.scissorTest = false;
     renderer.setRenderTarget(t);
     renderer.clear();
@@ -41,6 +45,7 @@ export class ScenePass extends Pass {
     }
     this.part = part;
     renderer.render(this.scene, this.camera);
+    renderer.setClearAlpha(alpha);
   }
 
   dispose() { this.target.dispose(); }
