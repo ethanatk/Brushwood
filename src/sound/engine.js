@@ -18,6 +18,8 @@ export class Engine {
     this.on = on; this.volume = volume;
     this.ctx = null;
     this.takes = new Map();     // name → [AudioBuffer]
+    this.recordings = 0;        // how many there are of them, once known
+    this.loaded = false;        // all there that will be
     this.loops = new Set();
     this.hits = 0;
     this.lastTake = {};
@@ -28,10 +30,14 @@ export class Engine {
   }
 
   /** Have the sounds made, and the recordings fetched; they can be played as each arrives. */
-  async load() { await Promise.all([this.make(), this.fetch()]); }
+  async load() {
+    try { for (const r of await Promise.allSettled([this.make(), this.fetch()])) if (r.status === 'rejected') throw r.reason; } finally { this.loaded = true; }
+  }
+  /** How many of them are here, 0..1. */
+  get share() { return this.loaded ? 1 : Math.min(this.takes.size / (Object.keys(SOUNDS).length + this.recordings), 0.99); }
 
   /** The recordings (recordings.js). Any that can't be had are simply not heard. */
-  fetch() { return fetchTakes((name, takes) => this.takes.set(name, takes)); }
+  fetch() { return fetchTakes((name, takes) => this.takes.set(name, takes), (n) => { this.recordings = n; }); }
 
   make(names = Object.keys(SOUNDS)) {
     return new Promise((resolve, reject) => {

@@ -8,9 +8,10 @@ async function get(file) { const r = await fetch(new URL(file, AT)); if (!r.ok) 
 /** The samples of a 16-bit WAV file as cutSounds.mjs writes it: one channel, after a 44-byte heading. */
 export const samples = (buffer) => Float32Array.from(new Int16Array(buffer, 44), (v) => v / 32768);
 
-/** Fetch them all; each(name, [AudioBuffer]) as it arrives. */
-export async function fetchTakes(each) {
+/** Fetch them all; each(name, [AudioBuffer]) as it arrives, and first of all told(how many there are). */
+export async function fetchTakes(each, told = () => {}) {
   const all = await recorded();
+  told(Object.keys(all).length);
   const got = await Promise.allSettled(Object.entries(all).map(async ([name, { rate, takes }]) => {
     const x = samples(await (await get(`${name}.wav`)).arrayBuffer());
     let at = 0;

@@ -168,6 +168,19 @@ export class Goats extends Flyers {
     return null;
   }
 
+  /** Before anyone sets foot on the island: have the squares round them all looked over, as gather() would. How much of that is done, 0..1. */
+  scout(all) {
+    if (!this.kit()) return 0;
+    const { CELL: C, WAKE } = this.K;
+    let n = 0, known = 0;
+    for (const p of all) for (let i = Math.floor((p.x - WAKE) / C); i <= Math.floor((p.x + WAKE) / C); i++) for (let j = Math.floor((p.z - WAKE) / C); j <= Math.floor((p.z + WAKE) / C); j++) {
+      const key = `${i},${j}`;
+      n++;
+      if (!this.homes.has(key)) { if (this.asked < 3) this.ask(i, j); } else if (this.homes.get(key) !== undefined) known++;
+    }
+    return n ? known / n : 1;
+  }
+
   gather(all, dt) {
     if ((this.lookIn -= dt) > 0 || !this.kit()) return;
     this.lookIn = 0.5;

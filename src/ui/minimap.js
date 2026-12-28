@@ -152,6 +152,7 @@ export class Minimap {
     this.zoom = 0;
     this.tiles = new Map();             // 'zoom:i:j' → { image, used, chart: { bare, high, lit }, top, from (the snow on it is as for this height) }
     this.asking = false;
+    this.coming = new Set();            // the keys of those being made
     this.draws = 0; this.drawn = '';    // how often the ground was drawn, and what of it stands drawn now
     this.canvas = h('canvas', { role: 'img', 'aria-label': 'Compass and map of the island round you, showing other players, tents, ATVs and campfires' });
     this.land = h('canvas');            // the ground, north up, before it's turned
@@ -212,12 +213,33 @@ export class Minimap {
     t.from = this.from;
   }
 
+  /** Behind the title screen, where nothing else is waiting: have all the tiles made that show where you'll be standing, at every zoom.
+   *  How many of them are here, 0..1. */
+  stock() {
+    const { x, z } = this.me();
+    let n = 0, here = 0;
+    ZOOMS.forEach(({ scale, dot }, level) => {
+      const size = dot * TILE, r = (R + 4) * scale, at = (v) => Math.floor(v / size);
+      for (let j = at(z - r); j <= at(z + r); j++) for (let i = at(x - r); i <= at(x + r); i++) {
+        const key = `${level}:${i}:${j}`;
+        n++;
+        if (this.tiles.has(key)) here++; else if (this.coming.size < 3 && !this.coming.has(key)) this.make(key, level, i, j);
+      }
+    });
+    return here / n;
+  }
+
   /** Have one tile made. One at a time, so the land itself never waits long for the map. */
   ask({ key, level, i, j }) {
-    const { dot, contour } = ZOOMS[level], size = dot * TILE;
     this.asking = true; this.next = null;
-    this.pool.run({ type: 'chart', x0: i * size, z0: j * size, size, n: TILE, contour }, 1).then((r) => {
-      this.asking = false; this.drawn = '';
+    this.make(key, level, i, j).then(() => { this.asking = false; });
+  }
+
+  make(key, level, i, j) {
+    const { dot, contour } = ZOOMS[level], size = dot * TILE;
+    this.coming.add(key);
+    return this.pool.run({ type: 'chart', x0: i * size, z0: j * size, size, n: TILE, contour }, 1).then((r) => {
+      this.coming.delete(key); this.drawn = '';
       if (!r) return;
       this.tiles.set(key, { image: h('canvas', { width: TILE, height: TILE }), used: this.draws, chart: { bare: r.px, high: r.high, lit: r.lit }, top: r.high.reduce((p, q) => Math.max(p, q)) });      // painted when it's laid
       if (this.tiles.size > KEEP) for (const [k] of [...this.tiles].sort((a, b) => a[1].used - b[1].used).slice(0, KEEP / 4)) this.tiles.delete(k);

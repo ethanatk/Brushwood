@@ -134,12 +134,12 @@ sessionStorage.removeItem(ARRIVE);
 const opt = options.values;
 // Loading screen: each say() is one stage of start(); the brushstroke under the logo fills a step at a time,
 // and reaches the end once the island is drawn (see settle()). The stroke itself is src/ui/loading.js.
-const LOAD_STAGES = 9;
+const LOAD_STAGES = 10, LOAD_FIRST = 0.4;        // how many there are, and how much of the brushstroke is theirs: the rest is settle()'s
 let loadStage = 0;
 const say = (t) => {
   document.getElementById('loading-text').textContent = t;
   loadStage = Math.min(loadStage + 1, LOAD_STAGES);
-  showLoad(loadStage / (LOAD_STAGES + 1));
+  showLoad((loadStage / LOAD_STAGES) * LOAD_FIRST);
 };
 
 // ---------------------------------------------------------------- renderer and scene
@@ -425,7 +425,7 @@ const seaOtters = new SeaOtters({ ...birdlife, net: lineFor('seaOtters'), day: (
 const seaLions = new SeaLions({ island, net: lineFor('seaLions'), people: () => bigfoot.people(), hour: () => state.hour, blocks: inTheWay, others: () => (bigfoot.at ? [bigfoot.at] : []), rough: () => weather.now.rain > 0.85 || weather.now.wind > 2.8 });
 const goats = new Goats({
   ...birdlife, net: lineFor('goats'), ground, blocks: inTheWay, others: () => (bigfoot.at ? [bigfoot.at] : []), rough: () => weather.now.rain > 0.75 || weather.now.wind > 2.6,
-  kit: () => (started ? flora?.ledges?.kit ?? null : null), map: (i, j, now) => pool.run({ type: 'crags', i, j, kit: flora.ledges.kit }, now ? -20 : 6).then((r) => r?.made ?? null),       // (a second's work for one of the workers)
+  kit: () => flora?.ledges?.kit ?? null, map: (i, j, now) => pool.run({ type: 'crags', i, j, kit: flora.ledges.kit }, now ? -20 : 6).then((r) => r?.made ?? null),       // (a second's work for one of the workers)
 });
 const songbirds = [thrushes, wrens, chickadees], waterbirds = [loons, harlequins, goldeneyes], birds = [eagles, ravens, gulls, ...songbirds, squirrels, owls, ...waterbirds, herons, grouse, otters, minks, seaOtters, goats];          // (the squirrels, both kinds of otter, minks and goats go by the same rules)
 const sleep = new Sleep({
@@ -627,11 +627,11 @@ async function start() {
   listenToNet();
   doings = new Doings({ engine: sound, scape: soundscape, island, ground: groundAt, weather, controls, avatars, net, ui, pack, loose, fires, cooking, cookView, felling, snags: snagView, tents: tentView, sleep, swimView, steps: STEPS, vehicles, rides: rideHands, atvView, boatView, canoeView, bigfoot, bigfootView, deer, deerView, seals, sealView, eagles, eagleView, ravenView, gullView, thrushView, wrenView, chickadeeView, squirrelView, owlView, loonView, harlequinView, goldeneyeView, heronView, grouseView, otterView, minkView, seaOtterView, seaLionView, goatView, ufo, ufoView, fishing, fishingView, glass });
   also(fishingView, 'onEvent', (who, what, x, y, z) => { if (what === 'landed' && net.role !== 'client' && island.height(x, z) < 0.6) gulls.lure(x, z); });       // a fish: gulls come to see
-  deerView.load().catch((e) => console.error('deer:', e));
-  sealView.load().catch((e) => console.error('seals:', e));
-  seaLionView.load().catch((e) => console.error('sea lions:', e));
-  birdViews.reduce((p, [v]) => p.then(() => v.load()), Promise.resolve()).catch((e) => console.error('birds:', e));
-  sound.load().catch(() => {});             // off to the side, while the rest of the island comes in
+  // off to the side, while the rest of the island comes in; the title screen waits for them (settle())
+  const fetched = (v) => v.load().catch((e) => { console.error(`${v.constructor.name}:`, e); lost.add(v); });
+  for (const v of [deerView, sealView, seaLionView]) fetched(v);
+  birdViews.reduce((p, [v]) => p.then(() => fetched(v)), Promise.resolve()).then(() => { for (const v of [bigfootView, ufoView]) if (v.state === 'away') fetched(v); });       // (those two rarely come, but when they do there's no time to lose)
+  sound.load().catch(() => {});
   say('Raising the island…');
   requestAnimationFrame(loop);
 }
@@ -1252,28 +1252,47 @@ const DEEP = 3.2;                 // …and deep in a cave
 let lightDirty = true, lastHour = -1, envTimer = 0, frames = 0, fpsTime = 0;
 let started = false;                    // stepped in from the title screen: the world's time runs, and it's saved
 // The title screen stays up until the island stands complete round the camera, trees and all, and has been drawn like that:
-// else they'd grow up around you in your first seconds there.
+// else they'd grow up around you in your first seconds there. Then it waits for all the rest there is to load as well (`rest`),
+// so that nothing is left for when you're playing: better to wait here, with the theme song.
 const CALM = 3;                         // frames drawn of it complete before it counts, so the graphics card has got through one as well
-const PATIENCE = 60000;                 // ms: something must be wrong if it takes longer than this, and it's opened as it is
-let calm = 0, waited = 0, looked = 0;   // such frames in a row; ms we've been waiting for them; and when we last looked
+const PATIENCE = 30000;                 // ms: something must be wrong if it gets no further for this long, and it's opened as it is
+let calm = 0, here = false;             // such frames in a row; and is everything here?
+let waited = 0, looked = 0, got = '';   // ms it has got no further; when we last looked, and how far it was
+let built = 0;                          // the shaders of what isn't out yet: 0 not begun, 0.5 being made, 1 done
+const lost = new Set();                 // the animals that couldn't be loaded
+const creatures = () => [deerView, sealView, seaLionView, ...birdViews.map(([v]) => v), bigfootView, ufoView];
+/** What there is besides, and how much of it is done, 0..1. Each is looked at every frame, and sees to its own next step. */
+const rest = [
+  ['Waking the animals…', () => { const all = creatures(); return all.filter((v) => v.ready || lost.has(v)).length / all.length; }],
+  // (tools, food, fish, the animals' other coats…: they'd be made the first time each was seen, and hold up that frame)
+  ['Packing your gear…', (before) => { if (before === 1 && !built) { built = 0.5; compile(scene).catch((e) => console.error('shaders:', e)).then(() => { built = 1; }); } return built; }],
+  ['Drawing the map…', () => minimap.stock()],
+  ['Scouting the cliffs…', () => (net.role === 'client' ? 1 : goats.scout(bigfoot.people()))],      // (the host's goats, in a friend's game)
+  ['Tuning in the sounds…', () => (sound.on ? sound.share : 1)],
+];
 const waiting = [];                     // who wants to know
 /** Is it ready to step onto? If not, a promise that it will be. */
-const ready = () => calm >= CALM || new Promise((r) => waiting.push(r));
+const ready = () => here || new Promise((r) => waiting.push(r));
 /** You've been put down somewhere else on it: what's there has to come in first. */
-function resettle() { calm = waited = 0; }
+function resettle() { calm = waited = 0; here = false; }
 /** After each frame behind the title screen. */
 function settle() {
   const since = drawn - looked;
   looked = drawn;
-  if (calm >= CALM) return;
-  waited += Math.min(since, 2000);       // (no frames come while the page is in the background: that isn't waiting)
-  if (terrain.whole && flora.settled && !terrain.loading) calm++; else calm = 0;
-  if (waited > PATIENCE) calm = CALM;
-  if (calm < CALM) {
-    if (terrain.whole) document.getElementById('loading-text').textContent = 'Growing the forest…';
-    showLoad((loadStage + flora.share * 0.95) / (LOAD_STAGES + 1));
+  if (here) return;
+  if (calm < CALM) calm = terrain.whole && flora.settled && (calm || !terrain.loading) ? calm + 1 : 0;
+  const land = calm >= CALM, done = [];
+  if (land) for (const [, how] of rest) done.push(how(done.at(-1)));       // the forest has the workers to itself until it's there
+  const far = land ? done.reduce((a, b) => a + b, 0) / rest.length : 0, now = `${terrain.drawn} ${flora.waiting} ${calm} ${far}`;
+  waited = now === got ? waited + Math.min(since, 2000) : 0;                // (no frames come while the page is in the background: that isn't waiting)
+  got = now;
+  here = (land && done.every((k) => k === 1)) || waited > PATIENCE;
+  if (!here) {
+    const next = land ? rest[done.findIndex((k) => k < 1)][0] : terrain.whole ? 'Growing the forest…' : null;
+    if (next) document.getElementById('loading-text').textContent = next;
+    showLoad(LOAD_FIRST + (1 - LOAD_FIRST) * (land ? 0.4 + 0.59 * far : 0.4 * flora.share));
+    return;
   }
-  if (calm < CALM) return;
   showLoad(1);
   document.getElementById('loading-text').textContent = 'The island is ready.';
   for (const r of waiting.splice(0)) r();
@@ -1285,7 +1304,7 @@ const hud = { fps: document.getElementById('fps'), where: document.getElementByI
 function loop(at) {
   requestAnimationFrame(loop);
   if (pace.behind()) return;
-  if (title.up && calm >= CALM && at - drawn < 100) return;      // behind the title screen: only enough to go on loading
+  if (title.up && calm >= CALM && at - drawn < (here ? 100 : 30)) return;      // behind the title screen: only enough to go on loading
   const dt = drawn === null ? 0 : Math.min(Math.max(at - drawn, 0) / 1000, 0.1);
   drawn = at;
   frame(dt);
