@@ -1030,6 +1030,27 @@ function findDeer(go) {
   ui.toast('Deer ahead. Hold Shift to walk, and stop when they look up.', { time: 6000 });
 }
 
+/** Where on the shore one can stand with a view of one of these skerries, [{ at }] nearest first: { score, x, y, z, r, at }, or null; under -10 there's no view.
+ *  low: they lie low on it, on one side: rather from where the rock itself doesn't hide them (seen: the share of them in view). */
+function inSightOf(rocks, low = false) {
+  let best = null;
+  for (const { at, home } of rocks) for (let k = 0; k < 900 && !(best && best.at !== at && best.r < 200); k++) {          // dry, open and in sight of them: by the nearest rock with such a place within 200 m, or else the best there is
+    const a = k * 2.399, r = 60 + k * 0.28, x = at.x + Math.cos(a) * r, z = at.z + Math.sin(a) * r, s = island.sample(x, z), y = s.h;
+    if (y < 0.8 || y > 70 || island.inland(x, z) < 1 || s.water.depth > -0.3) continue;
+    let shut = false;                               // (behind a sea stack, or a point)
+    for (let m = 4; m < r - 16 && !shut; m += 4) shut = island.height(x + ((at.x - x) * m) / r, z + ((at.z - z) * m) / r) > y + 1.5 + ((1.2 - y) * m) / r;
+    let seen = 0;
+    if (low && !shut) for (const q of home.seals) {
+      const d = Math.hypot(q.x - x, q.z - z), top = island.height(q.x, q.z) + 0.35; let hid = false;
+      for (let m = d - 1; m > d - 40 && m > 4 && !hid; m -= 1) hid = island.height(x + ((q.x - x) * m) / d, z + ((q.z - z) * m) / d) > y + 1.7 + ((top - y - 1.7) * m) / d;
+      if (!hid) seen += 1 / home.seals.length;
+    }
+    const score = -s.forest * 2 - r / 40 - (shut ? 8 : 0) + 8 * seen;
+    if (!best || score > best.score) best = { score, x, y, z, r, at, seen };
+  }
+  return best;
+}
+
 /** From the panel: where the nearest sea lions are, or to a place on the shore with a view of their rock. */
 function findSeaLions(go) {
   const c = camera.position, live = seaLions.where(net.role === 'client', net.renderTime()).map((d) => ({ at: d, d: Math.hypot(d.x - c.x, d.z - c.z) })).sort((a, b) => a.d - b.d), near = seaLions.homesNear(c.x, c.z, 9000)[0];
@@ -1038,30 +1059,33 @@ function findSeaLions(go) {
     const to = live[0] ?? near, d = live[0]?.at;
     ui.toast(`The nearest sea lion${d ? '' : 's live'}: about ${to.d < 1000 ? `${Math.round(to.d / 10) * 10} m` : `${(to.d / 1000).toFixed(1)} km`} to the ${wayTo(to.at)}${!d ? ', on a low rock off the shore' : seaLions.lying(d) || LION_LOW.has(d.act) || d.y > 0.4 ? ', on the rock' : ', in the water'}.`, { time: 6000 }); return;
   }
-  let best = null;
-  for (const { at } of seaLions.homesNear(c.x, c.z, 9000)) for (let k = 0; k < 900 && !(best && best.at !== at && best.r < 200); k++) {          // dry, open and in sight of them: by the nearest rock with such a place within 200 m, or else the best there is
-    const a = k * 2.399, r = 60 + k * 0.28, x = at.x + Math.cos(a) * r, z = at.z + Math.sin(a) * r, s = island.sample(x, z), y = s.h;
-    if (y < 0.8 || y > 70 || island.inland(x, z) < 1 || s.water.depth > -0.3) continue;
-    let shut = false;                               // (behind a sea stack, or a point)
-    for (let m = 4; m < r - 16 && !shut; m += 4) shut = island.height(x + ((at.x - x) * m) / r, z + ((at.z - z) * m) / r) > y + 1.5 + ((1.2 - y) * m) / r;
-    const score = -s.forest * 2 - r / 40 - (shut ? 8 : 0);
-    if (!best || score > best.score) best = { score, x, y, z, r, at };
-  }
+  const best = inSightOf(seaLions.homesNear(c.x, c.z, 9000));
   if (!best || best.score < -10) { ui.toast('There’s nowhere to stand in sight of them: take the motorboat out.'); return; }
   const at = best.at;
   controls.place(new THREE.Vector3(best.x, best.y + 1.7, best.z), new THREE.Vector3(at.x, 1.5, at.z), 'walk');
   ui.toast(`Sea lions live on the rock out there, ${Math.round(Math.hypot(best.x - at.x, best.z - at.z) / 10) * 10} m off. Look through the binoculars, or go out in a boat; slowly, and not too near.`, { time: 8000 });
 }
 
+/** From the panel: to a place on the shore with a view of the nearest harbor seals on a skerry, or where that is. */
+function findRockSeals(go) {
+  const c = camera.position, rocks = seals.rocksNear(c.x, c.z, 9000), to = rocks[0];
+  if (!to) { ui.toast('There are no seals on the rocks off this island.'); return; }
+  if (!go) { ui.toast(`The nearest seals on a rock: about ${to.d < 1000 ? `${Math.round(to.d / 10) * 10} m` : `${(to.d / 1000).toFixed(1)} km`} to the ${wayTo(to.at)}, off the shore.`, { time: 6000 }); return; }
+  const best = inSightOf(rocks, true);
+  if (!best || best.score < -10) { ui.toast('There’s nowhere to stand in sight of them: take a boat out.'); return; }
+  controls.place(new THREE.Vector3(best.x, best.y + 1.7, best.z), new THREE.Vector3(best.at.x, 1, best.at.z), 'walk');
+  ui.toast(`Harbor seals live on the rock out there, ${Math.round(Math.hypot(best.x - best.at.x, best.z - best.at.z) / 10) * 10} m off. Look through the binoculars, or go out in the canoe, gently.`, { time: 8000 });
+}
+
 /** From the panel: where the nearest seals are, or to a place on the shore from which they can be seen. */
 function findSeals(go) {
-  const c = camera.position, live = seals.where(net.role === 'client', net.renderTime()).map((d) => ({ at: d, d: Math.hypot(d.x - c.x, d.z - c.z) })).sort((a, b) => a.d - b.d), near = seals.homesNear(c.x, c.z, 2500)[0];
-  if (!live[0] && !near) { ui.toast('There are no seals within 2.5 km of here.'); return; }
+  const c = camera.position, live = seals.where(net.role === 'client', net.renderTime()).map((d) => ({ at: d, d: Math.hypot(d.x - c.x, d.z - c.z) })).sort((a, b) => a.d - b.d), near = seals.homesNear(c.x, c.z, 2500).find((h) => !go || !h.home.rock);
+  if (go ? !near : !live[0] && !near) { ui.toast('There are no seals within 2.5 km of here.'); return; }
   if (!go) {
     const to = live[0] ?? near, act = live[0] ? SEAL_ACTS[to.at.act] : '';
-    ui.toast(`The nearest seal${live[0] ? '' : 's live'}: about ${Math.round(to.d / 10) * 10} m to the ${wayTo(to.at)}${!act ? '' : ['bob', 'dive', 'swim'].includes(act) ? ', in the water' : ', on the beach'}.`, { time: 6000 }); return;
+    ui.toast(`The nearest seal${live[0] ? '' : 's live'}: about ${Math.round(to.d / 10) * 10} m to the ${wayTo(to.at)}${!act ? '' : ['bob', 'dive', 'swim'].includes(act) ? ', in the water' : to.at.id.startsWith('r') ? ', on a rock off the shore' : ', on the beach'}.`, { time: 6000 }); return;
   }
-  const { at, home } = near ?? { at: live[0].at };
+  const { at } = near;
   let best = null;
   for (let k = 0; k < 60; k++) {                    // dry, and along the beach from them
     const a = k * 2.399, r = 34 + (k % 5) * 3, x = at.x + Math.cos(a) * r, z = at.z + Math.sin(a) * r, s = island.sample(x, z), y = s.h;
@@ -1071,7 +1095,7 @@ function findSeals(go) {
   }
   if (!best) { ui.toast('There’s nowhere dry to stand near them.'); return; }
   controls.place(new THREE.Vector3(best.x, best.y + 1.7, best.z), new THREE.Vector3(at.x, 0.8, at.z), 'walk');
-  ui.toast(home ? 'Seals live here. Go slowly, and stop when their heads come up; if they’re in the water, sit still and let them come to look.' : 'Seals ahead.', { time: 7000 });
+  ui.toast('Seals live here. Go slowly, and stop when their heads come up; if they’re in the water, sit still and let them come to look.', { time: 7000 });
 }
 
 /** From the panel: the light in the sky, or the saucer coming for Bigfoot, now. In play they come when they like, and nothing is said. */
@@ -1151,6 +1175,8 @@ function buildPanel() {
   const sea = gui.addFolder('Seals (to find them)');
   sea.add({ go: () => findSeals(false) }, 'go').name('Where is the nearest?');
   sea.add({ go: () => findSeals(true) }, 'go').name('Take me near them');
+  sea.add({ go: () => findRockSeals(false) }, 'go').name('Where are the nearest on a rock?');
+  sea.add({ go: () => findRockSeals(true) }, 'go').name('Take me in sight of those');
   const lions = gui.addFolder('Sea lions (to find them)');
   lions.add({ go: () => findSeaLions(false) }, 'go').name('Where are the nearest?');
   lions.add({ go: () => findSeaLions(true) }, 'go').name('Take me in sight of them');
@@ -1400,4 +1426,4 @@ function bench(n = 40) {
 function play(s) { for (let i = 0; i < s * 30; i++) { tick(1 / 30); frame(1 / 30); } }
 
 // for checking from the console
-Object.assign(window, { app: { waterViews: { loon: loonView, harlequin: harlequinView, goldeneye: goldeneyeView }, waterbirds, herons, heronView, grouse, grouseView, otters, otterView, minks, minkView, seaOtters, seaOtterView, goats, goatView, findBird, findGoats, bench, play, pace, shadowTurns, csm, lighting, renderer, scene, camera, composer, atmosPass, taa, controls, state, weather, rainfall, island, ground, caving, get caves() { return caves; }, get caveView() { return caveView; }, net, ui, saves, minimap, pack, loose, fires, cooking, get cook() { return cook; }, get cookView() { return cookView; }, felling, tents, sleep, tentView, get tentHands() { return tentHands; }, vehicles, atvView, boatView, canoeView, bigfoot, bigfootView, deer, deerView, seals, sealView, seaLions, seaLionView, findSeaLions, eagles, eagleView, ravens, ravenView, gulls, gullView, thrushes, thrushView, wrens, wrenView, chickadees, chickadeeView, squirrels, squirrelView, owls, owlView, eyeShine, ufo, ufoView, ufoPass, get rideHands() { return rideHands; }, Net, looseView, get snagView() { return snagView; }, get axe() { return axe; }, get swimView() { return swimView; }, get fishing() { return fishing; }, get fishingView() { return fishingView; }, get flashlights() { return flashlights; }, get glass() { return glass; }, fireView, firePass, get fireShadows() { return fireShadows; }, get hands() { return hands; }, get avatars() { return avatars; }, get terrain() { return terrain; }, get flora() { return flora; }, get waterfalls() { return waterfalls; }, paint, sound, theme, soundscape, get doings() { return doings; }, setLook, goTo, bring, weatherClock, HALF } });
+Object.assign(window, { app: { waterViews: { loon: loonView, harlequin: harlequinView, goldeneye: goldeneyeView }, waterbirds, herons, heronView, grouse, grouseView, otters, otterView, minks, minkView, seaOtters, seaOtterView, goats, goatView, findBird, findGoats, bench, play, pace, shadowTurns, csm, lighting, renderer, scene, camera, composer, atmosPass, taa, controls, state, weather, rainfall, island, ground, caving, get caves() { return caves; }, get caveView() { return caveView; }, net, ui, saves, minimap, pack, loose, fires, cooking, get cook() { return cook; }, get cookView() { return cookView; }, felling, tents, sleep, tentView, get tentHands() { return tentHands; }, vehicles, atvView, boatView, canoeView, bigfoot, bigfootView, deer, deerView, seals, sealView, seaLions, seaLionView, findSeaLions, findRockSeals, eagles, eagleView, ravens, ravenView, gulls, gullView, thrushes, thrushView, wrens, wrenView, chickadees, chickadeeView, squirrels, squirrelView, owls, owlView, eyeShine, ufo, ufoView, ufoPass, get rideHands() { return rideHands; }, Net, looseView, get snagView() { return snagView; }, get axe() { return axe; }, get swimView() { return swimView; }, get fishing() { return fishing; }, get fishingView() { return fishingView; }, get flashlights() { return flashlights; }, get glass() { return glass; }, fireView, firePass, get fireShadows() { return fireShadows; }, get hands() { return hands; }, get avatars() { return avatars; }, get terrain() { return terrain; }, get flora() { return flora; }, get waterfalls() { return waterfalls; }, paint, sound, theme, soundscape, get doings() { return doings; }, setLook, goTo, bring, weatherClock, HALF } });

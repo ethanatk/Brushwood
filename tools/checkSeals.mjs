@@ -1,11 +1,13 @@
 // Checks how the seals behave without the game, on the real island: that there are enough of them, each on a beach it can get off;
 // that they mind how you come near; that they get away into the sea, come up to look, nearer for someone who keeps still, and haul out
 // again; that they never swim through the land; and that friends see the same.
-//   node tools/checkSeals.mjs            (add a part's name to run only that: made, homes, near, away, nosy, day, friends; and a number for other luck)
+//   node tools/checkSeals.mjs            (add a part's name to run only that: made, homes, near, away, nosy, day, friends, rocks; and a number for other luck)
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createIsland } from '../src/world/island.js';
 import { ACT, ACTS, COATS, DIVE, KINDS, Seals, SIZE } from '../src/game/seals.js';
+import { SeaLions } from '../src/game/seaLions.js';
+import { ROCKS } from '../src/game/skerryHomes.js';
 
 const only = process.argv[2], part = (name, fn) => { if (!only || only === name) { const t = performance.now(); fn(); console.log(`  (${name}: ${((performance.now() - t) / 1000).toFixed(1)} s)`); } };
 const isl = createIsland(1701);
@@ -183,5 +185,83 @@ part('friends', () => {
   assert(off < 1.2 && friend.where(true, t).length === s.where(false).length);
   for (const junk of [null, 3, [1, [1, 2]], [1, ['a', 99, 0, 0, 0, 0, 0]], [0, ['a', 1, null, 0, 0, 0, 1]], [0, ['a', 1, 0, 0, 0, 0, 77]]]) friend.hear(t, junk);
   s.restore(); assert.equal(s.where(false).length, 0);
+});
+// those on the skerries
+const SPAN = 12, rocksOf = (g) => { const out = []; for (let i = -SPAN; i < SPAN; i++) for (let j = -SPAN; j < SPAN; j++) { const h = g.rock(i, j); if (h) out.push(h); } return out; };
+const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+part('rocks', () => {
+  const rocks = rocksOf(game([])), n = rocks.flatMap((h) => h.seals);
+  console.log(`rocks: ${rocks.length} skerries with ${rocks.map((h) => h.seals.length).join(', ')} seals, lying ${Math.min(...n.map((q) => isl.height(q.x, q.z))).toFixed(1)} to ${Math.max(...n.map((q) => isl.height(q.x, q.z))).toFixed(1)} m up`);
+  assert(rocks.length >= 3); assert.deepEqual(rocksOf(game([])), rocks);
+  // on this island and others: never with sea lions, on rock, in reach of the sea by ways they can go; and every skerry has one or the other
+  for (const seed of [1701, 7, 42]) {
+    const I = seed === 1701 ? isl : createIsland(seed), o = { island: I, people: () => [], net: { event() {} } }, g = new Seals(o), L = new SeaLions(o); let free = 0, used = 0;
+    for (let i = -SPAN; i < SPAN; i++) for (let j = -SPAN; j < SPAN; j++) {
+      if (!I.skerries.reefOf(i, j)) { assert(!g.rock(i, j)); continue; }
+      const lions = L.home(i, j), h = g.rock(i, j);
+      assert(!(lions && h), 'seals and sea lions on one rock'); if (!lions) { free++; if (h) used++; }
+      if (!h) continue;
+      assert(h.seals.length >= 3);
+      for (const q of h.seals) {
+        const y = I.height(q.x, q.z); assert(y > 0.35 && y < 2 && I.sample(q.x, q.z).skerry !== 0);
+        for (const W of [q.calm, q.quick]) {
+          assert(W.some((w) => I.height(...w) < -0.42), 'a way that ends dry');
+          for (let k = 1; k < W.length; k++) { const m = Math.hypot(W[k][0] - W[k - 1][0], W[k][1] - W[k - 1][1]); const a = I.height(...W[k - 1]), b = I.height(...W[k]); assert(m < 1.6 && (k === 1 || b < -0.4 || Math.abs(b - a) / m < 0.5), `too steep: ${a.toFixed(2)} to ${b.toFixed(2)} in ${m.toFixed(2)}`); }
+        }
+        for (const p of h.seals) assert(p === q || far(p, q) > 1);
+      }
+    }
+    console.log(`rocks: seed ${seed}: ${used} of the ${free} skerries without sea lions have seals`);
+    assert(used >= free * 0.7);
+  }
+  const at = (h, r, mode, a) => person(h.at.x + Math.cos(a) * r, h.at.z + Math.sin(a) * r, mode);
+  // come at them by water
+  for (const [name, mode, v] of [['motorboat', 'boat', 6], ['canoe, paddling hard', 'canoe', 2.6], ['canoe, easy strokes', 'canoe', 1.3], ['swimming', 'swim', 1.1]]) {
+    const look = [], bolt = [], least = [];
+    for (const h of rocks) for (let k = 0; k < 6; k++) {
+      const a = Math.atan2(h.out[1], h.out[0]) + (k - 2.5) * 0.5, p = at(h, 115, mode, a), g = game([p]); g.step(D); for (let i = 0; i < 60; i++) g.step(D);
+      const G = g.groups.get(h.key); if (!G || on(G).length < 2) continue;
+      let l = null, b = null, m = 0;
+      for (let t = 0; t < 130 && b === null; t += D) {
+        const land = on(G); if (!land.length) { b = m; break; }
+        const n = land.reduce((u, w) => (far(u, p) < far(w, p) ? u : w)); m = far(n, p); if (m < 4 || (isl.height(p.x, p.z) > -0.6 && m < 30)) break;
+        p.x += ((n.x - p.x) / m) * v * D; p.z += ((n.z - p.z) / m) * v * D; g.step(D);
+        if (l === null && G.worry > 0.2) l = m; if (G.worry >= 1) b = m;
+      }
+      if (l !== null) look.push(l); if (b !== null) bolt.push(b); least.push(m);
+    }
+    console.log(`rocks: ${name}: heads up at ${mid(look).toFixed(0)} m, all go at ${mid(bolt).toFixed(0)} m (${bolt.length} of ${least.length}); nearest ${mid(least).toFixed(0)} m`);
+    if (mode === 'boat') assert(bolt.length === least.length && mid(bolt) > 30);
+  }
+  // put to flight: into the sea, and back again; never through the rock, nor over it in the air, nor stuck
+  const gone = [], back = []; let off = 0, land = 0, bed = 0, deepest = 0, fast = 0, walks = 0, all = 0, late = 0;
+  for (const h of rocks) for (let k = 0; k < 4; k++) {
+    const a = Math.atan2(h.out[1], h.out[0]) + (k - 1.5) * 0.8, p = at(h, 60, 'boat', a), g = game([p]); g.step(D); const G = g.groups.get(h.key); for (let i = 0; i < 20; i++) g.step(D);
+    let out = null, first = null; const was = G.seals.map((d) => ({ ...d }));
+    for (let t = 0; t < 1500; t += D) {
+      if (t < 6) { p.x -= Math.cos(a) * 6 * D; p.z -= Math.sin(a) * 6 * D; } else if (t > 20 && t < 50) { p.x += Math.cos(a) * 6 * D; p.z += Math.sin(a) * 6 * D; }
+      g.step(D);
+      G.seals.forEach((d, n) => {
+        const w = was[n], y = isl.height(d.x, d.z), m = far(d, w), ashore = LAND.has(d.mood); all += D;
+        assert(m < 0.2 && Math.abs(d.y - w.y) < 0.25, `jumped, ${w.mood} to ${d.mood}: ${m.toFixed(2)}, from ${w.y.toFixed(2)} to ${d.y.toFixed(2)}, bed ${isl.height(w.x, w.z).toFixed(2)} to ${y.toFixed(2)}, speed ${d.speed.toFixed(2)}`); fast = Math.max(fast, m / D);
+        if (ashore) { if (y > 0) { off = Math.max(off, Math.abs(d.y - y)); } if (d.mood !== 'rest') { walks++; if (d.t > 60) late++; } } else { if (y > -0.25) land += D; if (d.y < y - 0.02) { bed += D; deepest = Math.max(deepest, y - d.y); } }
+        if (d.mood === 'rest') assert(far(d, d.spot) < 0.8, 'it lies somewhere else');
+        Object.assign(w, { x: d.x, y: d.y, z: d.z, mood: d.mood });
+      });
+      if (out === null && !G.seals.some((d) => LAND.has(d.mood))) out = t; if (out !== null && first === null && G.seals.some((d) => d.mood === 'rest')) first = t;
+    }
+    if (out !== null) gone.push(out); if (first !== null) back.push(first);
+  }
+  console.log(`rocks: put to flight ${gone.length} times of ${rocks.length * 4}; all in after ${mid(gone).toFixed(0)} s (at most ${Math.max(...gone).toFixed(0)}); the first back up after ${(mid(back) / 60).toFixed(1)} min (${back.length}); at most ${fast.toFixed(1)} m/s; off the ground by at most ${off.toFixed(2)} m on the rock; swimming through rock ${((100 * (land + bed)) / all).toFixed(2)}% of the time, ${deepest.toFixed(2)} m deep at most; ${((100 * late) / walks).toFixed(1)}% of the climbing takes over a minute`);
+  assert(gone.length === rocks.length * 4 && back.length > gone.length * 0.8 && off < 0.35 && late / walks < 0.03 && (land + bed) / all < 0.005);
+  // friends, the panel, a storm
+  const h = rocks[0], p = at(h, 80, 'boat', 1), g = game([p]); for (let i = 0; i < 9; i++) g.step(D);
+  const f = game([]); f.hear(0, JSON.parse(JSON.stringify(g.tell()))); assert.equal(f.where(true, 0).filter((d) => d.id.startsWith('r')).length, h.seals.length);
+  assert(g.homesNear(h.at.x, h.at.z, 300).some((q) => q.home.key === h.key));
+  const s = game([p], 13, { rough: () => true }); for (let i = 0; i < 9; i++) s.step(D); assert(!s.groups.get(h.key).seals.some((d) => LAND.has(d.mood)));
+  // looked over a little at a time
+  const q = { ...p }, sl = new Seals({ island: createIsland(1701), people: () => [q], rand, hour: () => 13, net: { event() {} } }), ts = [];
+  for (let i = 0; i < 400 && !sl.groups.has(h.key); i++) { const t = performance.now(); sl.gather(); ts.push(performance.now() - t); }
+  assert(sl.groups.has(h.key)); console.log(`rocks: a skerry is looked over in ${ts.length} goes, ${Math.max(...ts.slice(8)).toFixed(0)} ms at most`);
 });
 console.log('ok');

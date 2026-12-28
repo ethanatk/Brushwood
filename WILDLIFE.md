@@ -251,9 +251,18 @@ under water the deeper it is and the flatter one looks in. Eyes shine in a flash
 
 **Sounds** (AMB-17): a blown breath as one comes up, grunts on the beach, the slap of a body on sand or stones, and splashes (the recordings). Breath and grunt are made in code, not judged by ear.
 
-**For later (Ethan, 25DEC2026):** seals lying on rocks and sea stacks too. For now they only use low beaches.
+**On rocks too (28DEC2026; asked for by Ethan on 25DEC2026; not reviewed by him yet).** Besides the beaches, which are as they were, harbor seals live on the skerries (below, under the
+Steller sea lion) that the sea lions don't use; the two never share a rock. `src/game/skerryHomes.js` decides who lives on each, from the seed.
 
-**Checks:** `node tools/checkSeals.mjs`. **To find them:** the Seals folder in the testing tools (;). **Not reviewed by Ethan yet:** everything here but the design.
+- **Where:** all 3 free skerries of the default island suit them, with 7, 5 and 7 seals: around (1003,3121), (842,-3950) and (-2389,-2959). So do all 8 on seed 7 and all 7 on seed 42. A rock without a gentle enough landing would stay empty.
+- **How they lie:** 0.5 to 1.7 m up, close to the water, on slopes under about 17° along the body, a little apart. The sea doesn't wash over them, even in the swell just short of a storm; in a storm they're all at sea.
+- **Coming and going:** the approved model, coats and movements, nothing new. They hump and slide by ways that keep clear of the clefts, to landings with no shoal outside, and never leap off an edge as sea lions do.
+- **How near you can come:** as on the beach. Motorboat: heads up at 75 m, all gone by 54 m. Canoe, paddling hard: 32 and 17 m; easy strokes: 5 m, and they stay. Swimming: 26 and 18 m. All are in the sea within 13 s, and the first is back up after about 4 minutes.
+- **The sheer sea stacks stay empty:** their tops are 14 to 52 m up.
+- **To find them:** in the Seals folder of the testing tools, "Where are the nearest on a rock?" and "Take me in sight of those".
+- **Seen in the game** on seed 1701, Painted: on all three rocks, near, from the shore through binoculars, and from a real motorboat. Not looked at: night, fog, two real players.
+
+**Checks:** `node tools/checkSeals.mjs` (`rocks`: those on the skerries). **To find them:** the Seals folder in the testing tools (;). **Not reviewed by Ethan yet:** everything here but the design.
 
 ## Binoculars (in the game 25DEC2026; asked for by Ethan, details not reviewed by him yet)
 
@@ -674,7 +683,7 @@ Low, bare rocks 75 to 260 m off the open, rocky points: 8 on the default island 
 
 It goes by the harbor seals' rules (`seals.js`, `sealView.js`: both now take what sets a kind apart as a table, and the seals live as before).
 
-- **Where and who:** on 5 of the default island's 8 skerries, 9 to 15 on each: 62 in all, with one or two bulls, females, and last year's young.
+- **Where and who:** on 5 of the default island's 8 skerries, 9 to 15 on each: 62 in all, with one or two bulls, females, and last year's young. The other 3 have harbor seals.
 - **Their day:** most asleep, on belly or side or sitting up; others look about, scratch, or roar. Every 7 to 26 s two who lie close fall out: one turns on the other, and it answers or only grumbles. Now and then one goes for a swim or comes ashore up the ramp, round the others. About nine in ten are on the rock at midday, half at night, none in a storm.
 - **Getting away:** each has its own way over the rock, never steeper than it can climb: to an edge with deep water below, where it plunges, or else down the slab. All are in the water within 10 to 16 s. They porpoise off, stop, and rise to look back; one that finds you sitting still comes nearer. The first is on the rock again after 4 to 6 minutes.
 - They're harmless, and can't be approached to touch: they always leave first.

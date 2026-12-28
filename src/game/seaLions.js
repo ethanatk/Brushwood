@@ -1,8 +1,7 @@
 // The Steller sea lions. They live on the skerries (world/skerries.js), in crowds: a bull or two, females, and last year's young, asleep in the sun, shifting,
 // quarrelling over a hand's breadth of rock, and heard long before they're seen. Some are always in the water round about.
 //
-// Each skerry is looked over once: where a body can lie on it, how one gets from there down to the sea without falling into the
-// clefts, where the slab slopes in gently enough to come ashore, and from which edges one can plunge. They walk by those ways.
+// Where each of them lies, and its ways from there to the sea, over the edge or down the slab, are worked out in skerryHomes.js. They walk by those ways.
 //
 // What they make of you is as with the harbor seals (seals.js, whose worry, trust and way of coming to look they share): heads come up, the uneasiest
 // leave, and when it's too much all of them go at once, over the edge or down the slab. In the water they're bold: they porpoise off, stop in a bunch
@@ -10,12 +9,11 @@
 //
 // The host moves them. y: the ground under it on the rock; afloat, 0 at the surface; under water, the depth of its middle.
 import { Seals } from './seals.js';
-import { CELL } from '../world/skerries.js';
+import { LION_SIZE, LION_WEARS, lionsOf, ROCKS as CELL } from './skerryHomes.js';
 
 // as assets/models/sealion.json has them (tools/checkSeaLions.mjs compares)
 export const KINDS = ['cow', 'bull', 'young'], COATS = ['buff', 'blond', 'tawny', 'russet', 'young'];
-export const SIZE = { cow: 1, bull: 1.22, young: 0.66 };
-export const WEARS = { bull: ['tawny', 'buff', 'russet'], cow: ['buff', 'blond', 'tawny'], young: ['young'] };
+export const SIZE = LION_SIZE, WEARS = LION_WEARS;
 export const ACTS = ['sleep', 'side', 'doze', 'prop', 'preen', 'roar', 'threat', 'grumble', 'walk', 'hurry', 'climb', 'slide', 'rise', 'lie', 'plunge', 'haul', 'bob', 'cruise', 'swim', 'porpoise', 'dive', 'surface'];
 export const ACT = Object.fromEntries(ACTS.map((n, k) => [n, k]));
 /** Gone through once, in s; and how far on and up that carries it (m, one of size 1; the plunge from an edge `drop` high). */
@@ -33,13 +31,7 @@ const LION = {
   RISES: { still: 0, walk: 0.2, run: 0.38, engine: 0.32, swim: 0.16 }, FALLS: 0.05, SETTLES: 0.09, UNEASY: 18,
   DUCKS: { still: 4.5, walk: 9, run: 15, engine: 20, swim: 6 }, NOSY: 95,
 };
-const LIVES = 0.62;                     // the share of the skerries fit for them that they use
 const HEAD = 0.2;                       // worry at which heads come up
-const S = 0.75, N = 78;                 // m between the points a skerry is looked over at, and how many across
-const LOWEST = 0.8;                     // m above the sea that they lie, at the least: over the swash
-const CLIMBS = 0.62;                    // rise over run they can get up
-const APART = 0.98;                     // m between the middle lines of two lying side by side, for each of size 1
-const BODY = [-0.85, 0.95];             // m: from the hips to the neck, of its own middle
 // m/s, for size 1 (sealion.json)
 const WALK = 0.55, HURRY = 1.45, CLIMB = 0.36, CRUISE = 1.2, SWIM = 2.2, DASH = 3.6;
 const WARY = [80, 190];
@@ -50,155 +42,18 @@ const turnTo = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const toward = (a, b) => Math.atan2(a.x - b.x, a.z - b.z);
 
-/** How near the lines through two lying bodies come to each other, m. */
-function between(a, b) {
-  let m = 1e9;
-  for (let k = 0; k < 4; k++) for (let n = 0; n < 4; n++) {
-    const p = (BODY[0] + ((BODY[1] - BODY[0]) * k) / 3) * a.size, q = (BODY[0] + ((BODY[1] - BODY[0]) * n) / 3) * b.size;
-    m = Math.min(m, Math.hypot(a.x - Math.sin(a.yaw) * p - b.x + Math.sin(b.yaw) * q, a.z - Math.cos(a.yaw) * p - b.z + Math.cos(b.yaw) * q));
-  }
-  return m;
-}
-
 export class SeaLions extends Seals {
-  constructor(game) { super(game, LION); this.looking = null; }
+  constructor(game) { super(game, LION); }
 
   // ------------------------------------------------------------ where they live
   /** The crowd of the skerry in square (i, j), or null. */
-  home(i, j) {
-    const key = `${i},${j}`;
-    if (this.homes.has(key)) return this.homes.get(key);
-    const work = this.looking?.key === key ? this.looking.work : this.begun(i, j, key);
-    let s = work.next();
-    while (!s.done) s = work.next();
-    if (this.looking?.key === key) this.looking = null;
-    this.homes.set(key, s.value);
-    return s.value;
-  }
-  *begun(i, j, key) { const R = this.island.hash(i, j, 601) < LIVES ? this.island.skerries.reefOf(i, j) : null; return R ? yield* this.look(R, i, j, key) : null; }
+  home(i, j) { return this.lookOver(this.homes, i, j, lionsOf(this.island, i, j)); }
 
   /** Which of them are about. A skerry takes some 50 ms to look over: a little of it at a time, or it would be felt. */
   gather() {
-    const t = this.clock();
-    for (const p of this.people()) for (let i = Math.floor((p.x - WAKE) / CELL); i <= Math.floor((p.x + WAKE) / CELL); i++) for (let j = Math.floor((p.z - WAKE) / CELL); j <= Math.floor((p.z + WAKE) / CELL); j++) {
-      const key = `${i},${j}`;
-      if (this.homes.has(key)) continue;
-      if (this.looking?.key !== key) this.looking = { key, work: this.begun(i, j, key) };
-      for (;;) {
-        const s = this.looking.work.next();
-        if (s.done) { this.homes.set(key, s.value); this.looking = null; break; }
-        if (this.clock() - t > 2.5) return;
-      }
-    }
+    const until = this.clock() + 2.5;
+    for (const p of this.people()) for (let i = Math.floor((p.x - WAKE) / CELL); i <= Math.floor((p.x + WAKE) / CELL); i++) for (let j = Math.floor((p.z - WAKE) / CELL); j <= Math.floor((p.z + WAKE) / CELL); j++) if (this.lookOver(this.homes, i, j, lionsOf(this.island, i, j), until) === undefined) return;
     super.gather();
-  }
-
-  /** Looks a skerry over: { key, at, out, bay, seals: [{ kind, coat, x, z, yaw, keen, calm, quick }], }. calm, quick: the ways to the sea, [x, z] after [x, z];
-   *  the quick one may end at an edge to plunge from (`edge`: the yaw to do it at). */
-  *look(R, i, j, key) {
-    const isl = this.island, { hash } = isl, x0 = R.x - ((N - 1) * S) / 2, z0 = R.z - ((N - 1) * S) / 2, H = new Float32Array(N * N);
-    for (let b = 0; b < N; b++) { for (let a = 0; a < N; a++) H[b * N + a] = isl.height(x0 + a * S, z0 + b * S); if (b % 4 === 3) yield; }
-    const X = (c) => x0 + (c % N) * S, Z = (c) => z0 + Math.floor(c / N) * S;
-    const at = (x, z) => {
-      const u = clamp((x - x0) / S, 0, N - 1.001), v = clamp((z - z0) / S, 0, N - 1.001), a = Math.floor(u), b = Math.floor(v), p = u - a, q = v - b, c = b * N + a;
-      return (H[c] * (1 - p) + H[c + 1] * p) * (1 - q) + (H[c + N] * (1 - p) + H[c + N + 1] * p) * q;
-    };
-    // where it slopes in gently, with open water before it; and the edges
-    const lands = [], edges = [];
-    for (let b = 4; b < N - 4; b++) for (let a = 4; a < N - 4; a++) {
-      const c = b * N + a, h = H[c];
-      if (h > -0.62 && h < -0.32 && (a + b) % 2 === 0) {
-        const gx = (H[c + 2] - H[c - 2]) / (4 * S), gz = (H[c + 2 * N] - H[c - 2 * N]) / (4 * S), g = Math.hypot(gx, gz);
-        if (g < 0.05 || g > 0.42) continue;
-        const p = { x: X(c), z: Z(c) }, ox = -gx / g, oz = -gz / g, off = { x: p.x + ox * 13, z: p.z + oz * 13 };
-        if (this.deep(off.x, off.z) > 1.3 && this.open({ x: p.x + ox * 2, z: p.z + oz * 2 }, off, 0.45)) lands.push({ c, out: [ox, oz], off });
-      } else if (h > 0.5 && h < 1.4) {
-        for (let k = 0; k < 8; k++) {
-          const w = (k * TAU) / 8, dx = -Math.sin(w), dz = -Math.cos(w), x = X(c), z = Z(c), to = (m) => at(x + dx * m, z + dz * m);
-          if (Math.abs(to(0.3) - h) > 0.2 || Math.abs(to(-0.8) - h) > 0.4 || to(1.5) > -0.25 || to(2.4) > -0.8 || to(3.4) > -1.15) continue;
-          if (this.open({ x: x + dx * 4, z: z + dz * 4 }, { x: x + dx * 15, z: z + dz * 15 }, 1.1)) { edges.push({ c, edge: w }); break; }
-        }
-      }
-    }
-    if (!lands.length) return null;
-    yield;
-    /** The way from every point to the nearest of `from`, round what's too steep, and rather not over `busy` ground. */
-    const ways = (from, busy) => {
-      const cost = new Float64Array(N * N).fill(Infinity), next = new Int32Array(N * N).fill(-1), heap = [];
-      const push = (d, c) => { let k = heap.push([d, c]) - 1; while (k > 0) { const u = (k - 1) >> 1; if (heap[u][0] <= heap[k][0]) break; [heap[u], heap[k]] = [heap[k], heap[u]]; k = u; } };
-      const pop = () => { const t = heap[0], l = heap.pop(); if (heap.length) { heap[0] = l; let k = 0; for (;;) { let m = 2 * k + 1; if (m >= heap.length) break; if (m + 1 < heap.length && heap[m + 1][0] < heap[m][0]) m++; if (heap[k][0] <= heap[m][0]) break; [heap[k], heap[m]] = [heap[m], heap[k]]; k = m; } } return t; };
-      for (const c of from) { cost[c] = 0; push(0, c); }
-      while (heap.length) {
-        const [d, c] = pop();
-        if (d > cost[c]) continue;
-        const a = c % N, b = (c - a) / N;
-        for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) {
-          if ((!u && !v) || a + u < 1 || b + v < 1 || a + u > N - 2 || b + v > N - 2) continue;
-          const o = c + v * N + u, m = Math.hypot(u, v) * S, g = Math.abs(H[o] - H[c]) / m;
-          if (H[o] < -0.35 || g > CLIMBS) continue;
-          let rough = 0;
-          for (const q of [1, -1, N, -N]) rough = Math.max(rough, Math.abs(H[o + q] - H[o]) / S);
-          const e = d + m * (1 + 2 * g + 2 * Math.max(rough - 0.5, 0) + (busy?.[o] ?? 0));
-          if (e < cost[o]) { cost[o] = e; next[o] = c; push(e, o); }
-        }
-      }
-      return { cost, next };
-    };
-    const reach = ways(lands.map((l) => l.c)), many = 5 + Math.floor(11.99 * hash(i, j, 602) ** 1.3), all = [];
-    /** Would a body lie well there? How uneven it is, or null. */
-    const lies = (x, z, yaw, size) => {
-      const sx = -Math.sin(yaw), sz = -Math.cos(yaw), P = [];
-      let f = 0, s = 0, m = 0;
-      for (let k = -3; k <= 3; k++) for (let n = -1; n <= 1; n++) { const u = k * 0.36 * size, v = n * 0.4 * size, h = at(x + sx * u + sz * v, z + sz * u - sx * v); P.push([u, v, h]); f += u * h; s += v * h; m += h; }
-      m /= P.length; f /= P.reduce((q, p) => q + p[0] * p[0], 0); s /= P.reduce((q, p) => q + p[1] * p[1], 0);
-      if (Math.abs(f) > 0.32 || Math.abs(s) > 0.2) return null;
-      let bump = 0;
-      for (const [u, v, h] of P) bump = Math.max(bump, Math.abs(h - m - f * u - s * v));
-      return bump < 0.15 * size ? bump + 0.3 * Math.abs(f) + 0.3 * Math.abs(s) : null;
-    };
-    for (let c = 0; c < N * N; c++) if (H[c] > LOWEST && H[c] < 4.2 && reach.cost[c] < 60) all.push(c);
-    const seals = [];
-    for (let n = 0; n < many; n++) {
-      yield;
-      const kind = n === 0 || (n === 7 && many > 9) ? 'bull' : hash(i * 16 + n, j, 603) < 0.34 ? 'young' : 'cow', size = SIZE[kind], room = 1 + 0.35 * (kind === 'bull');
-      let best = null;
-      for (let k = 0; k < 150; k++) {                        // near the others, but not on top of them
-        const c = all[Math.floor(hash(i * 512 + n * 160 + k, j, 604) * all.length)];
-        if (c === undefined) break;
-        const p = { x: X(c) + (hash(k, n, 605) - 0.5) * S, z: Z(c) + (hash(k, n, 606) - 0.5) * S, yaw: hash(k + n * 160, i * 31 + j, 607) * TAU, size };
-        let near = 1e9, clash = false;
-        for (const o of seals) { const d = between(p, o); near = Math.min(near, d); if (d < APART * 0.5 * (size + o.size) * Math.max(room, o.kind === 'bull' ? 1.35 : 1)) { clash = true; break; } }
-        if (clash) continue;
-        const uneven = lies(p.x, p.z, p.yaw, size);
-        if (uneven === null) continue;
-        const good = 0.22 * Math.min(H[c], 2.6) - 2.5 * uneven - (seals.length ? 0.35 * Math.min(near, 9) : 0.05 * reach.cost[c]);
-        if (!best || good > best.good) best = { ...p, good };
-      }
-      if (!best) continue;
-      const q = seals.length, C = WEARS[kind];
-      seals.push({ kind, size, coat: C[Math.floor(hash(i * 16 + q, j, 608) * C.length)], x: best.x, z: best.z, yaw: turnTo(best.yaw), keen: hash(i, j * 16 + q, 609) });
-    }
-    if (seals.length < 4) return null;
-    // the ways, round the others where they lie
-    const busy = new Float32Array(N * N);
-    for (const o of seals) for (let c = 0; c < N * N; c++) if (Math.abs(X(c) - o.x) < 2 && Math.abs(Z(c) - o.z) < 2 && between({ x: X(c), z: Z(c), yaw: 0, size: 0.01 }, o) < 0.8 * o.size) busy[c] = 5;
-    yield;
-    const calm = ways(lands.map((l) => l.c), busy);
-    yield;
-    const quick = ways([...lands.map((l) => l.c), ...edges.map((e) => e.c)], busy);
-    const way = ({ next }, o) => { let c = Math.round((o.z - z0) / S) * N + Math.round((o.x - x0) / S); const W = [[o.x, o.z]]; for (let k = 0; k < 200 && next[c] >= 0; k++) { c = next[c]; W.push([X(c), Z(c)]); } return [W, c]; };
-    for (const o of seals) {
-      const [a, c] = way(calm, o), [b, e] = way(quick, o), land = lands.find((l) => l.c === c);
-      if (!land) return null;                              // (it lay where it could be got to)
-      const edge = edges.find((q) => q.c === e)?.edge ?? null, on = (W, l) => { for (const m of [1, 2, 3, 4]) W.push([X(l.c) + l.out[0] * m, Z(l.c) + l.out[1] * m]); };        // on out to where it floats
-      on(a, land); const exit = edge === null ? lands.find((l) => l.c === e) : null; if (exit) on(b, exit);
-      Object.assign(o, { calm: a, off: land.off, out: land.out, quick: b, edge, exit: exit?.off ?? land.off });
-    }
-    // the water before the place where most come ashore
-    const main = seals[0], mid = seals.reduce((s, o) => ({ x: s.x + o.x / seals.length, z: s.z + o.z / seals.length }), { x: 0, z: 0 });
-    let bay = main.off;
-    for (const m of [18, 26, 34]) { const p = { x: main.off.x + main.out[0] * (m - 13), z: main.off.z + main.out[1] * (m - 13) }; if (this.deep(p.x, p.z) > 1.8 && this.open(main.off, p, 1.2)) bay = p; }
-    return { key, reef: R, at: mid, out: main.out, bay, edges: edges.length, seals };
   }
 
   /** How many of them would be on the rock now, 0..1: most in the middle of the day, and never none, but in a storm. */
