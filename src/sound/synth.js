@@ -587,6 +587,29 @@ function grouch(r, k) {
   return [fade(filt(o, 'hp', 55), 0.08)];
 }
 
+/** A humpback breathes: some hundreds of liters of air out in under a second, a deep hollow rush with spray in it; then a longer, sighing breath in. */
+function spout(r) {
+  const n = len(3.4), out = between(r, 0.34, 0.46), f = between(r, 0.9, 1.1), at = out + between(r, 0.62, 0.8), T = between(r, 0.8, 1.05), wob = between(r, 5, 9);
+  const blow = (t) => smooth(0, 0.035, t) * Math.exp(-Math.max(t - 0.16, 0) / out), draw = (t) => smooth(at, at + 0.22, t) * (1 - smooth(at + T * 0.6, at + T, t));
+  const o = mul(sweep(white(n, r), 'bp', (i) => f * (340 + 520 * Math.exp(-(i / RATE) / 0.22)), 0.8), (i) => blow(i / RATE));            // the rush of it
+  add(o, mul(filt(pink(n, r), 'lp', 260), (i) => blow(i / RATE)), 1.1);                                                                  // so big a chest
+  add(o, mul(filt(filt(white(n, r), 'hp', 1500), 'lp', 5200), (i) => { const t = i / RATE; return blow(t) * (0.75 + 0.25 * Math.sin(TAU * 31 * t + 3 * Math.sin(wob * t))); }), 0.17);       // wet
+  add(o, mul(filt(filt(white(n, r), 'hp', 2600), 'lp', 8000), (i) => { const t = i / RATE; return smooth(0.3, 0.8, t) * Math.exp(-Math.max(t - 0.8, 0) / 0.55); }), 0.035);                 // the mist falling
+  add(o, mul(sweep(white(n, r), 'bp', (i) => f * (300 + 210 * smooth(at, at + T, i / RATE)), 2.6), (i) => draw(i / RATE)), 0.5);
+  return [fade(filt(o, 'hp', 45), 0.2)];
+}
+
+/** Tons of it coming down flat on the water: a crack, a boom under it, and the spray raining back. Played higher for a flipper, much lower for the whole whale. */
+function smack(r) {
+  const n = len(3.6), hz = between(r, 62, 76), tail = between(r, 0.5, 0.75);
+  const o = mul(filt(white(n, r), 'lp', 3400), (i) => { const t = i / RATE; return smooth(0, 0.003, t) * Math.exp(-t / 0.045); });
+  add(o, mul(filt(pink(n, r), 'lp', 420), (i) => { const t = i / RATE; return smooth(0, 0.01, t) * Math.exp(-t / 0.2); }), 1.5);
+  let ph = 0; for (let i = 0; i < n; i++) { const t = i / RATE; ph += (TAU * hz * (0.75 + 0.5 * Math.exp(-t / 0.08))) / RATE; o[i] += 0.75 * smooth(0, 0.008, t) * Math.exp(-t / 0.17) * Math.sin(ph); }
+  const patter = filt(filt(white(n, r), 'hp', 700), 'lp', 5200);
+  let g = 0; add(o, mul(patter, (i) => { const t = i / RATE; if (i % 900 === 0) g = between(r, 0.55, 1); return g * smooth(0.02, 0.4, t) * Math.exp(-Math.max(t - 0.4, 0) / tail); }), 0.26);
+  return [fade(filt(o, 'hp', 32), 0.25)];
+}
+
 /** A bald eagle: not the scream the films give it, but a thin, high chatter. A few notes apart, then a run of them, falling and hurrying, that gives out.
  *  They come when its bill opens (the call in blender/eagle_moves.py: 21 to its 4 s, from the third to the eighteenth). */
 function chatter(r) {
@@ -1130,6 +1153,8 @@ export const SOUNDS = {
   grunt: H('AMB-17', 'A seal grunts', 6, grunt, 0.7),
   bellow: H('AMB-26', 'A sea lion roars', 6, bellow, 0.85),
   grouch: H('AMB-26', 'A sea lion growls', 5, grouch, 0.7),
+  spout: H('AMB-27', 'A humpback blows', 5, spout, 0.8),
+  smack: H('AMB-27', 'A humpback’s flukes strike the water', 4, smack, 0.9),
   chatter: H('AMB-10', 'A bald eagle’s call', 4, chatter, 0.7),
   croaks: H('AMB-08', 'A raven croaks', 4, croaks, 0.75),
   croak: H('AMB-08', 'A raven, on the wing', 4, croak, 0.75),

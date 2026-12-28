@@ -1,6 +1,5 @@
 // What a whale does to the water: its blow, what it throws up when it breaches or slaps, the water running off its back
-// and flukes, the froth it leaves, and the smooth "footprint" of a stroke. A design, shown by humpback.html; made to be
-// moved to src/render/ as it is (WILDLIFE.md, "The humpback whale", says how).
+// and flukes, the froth it leaves, and the smooth "footprint" of a stroke. humpbackView.js drives it, and design/humpback.html shows it.
 //
 // Everything in the air is one set of soft billboards drawn in one call. A piece is written once, when it is thrown;
 // after that the graphics card works out where it is from its age, so it costs nothing to keep flying. What lies on the
@@ -14,6 +13,9 @@ const PATCHES = 28;             // places on the water at once
 const MIST = 0, CLOT = 1, DROP = 2;
 const FROTH_LASTS = 16, PRINT_LASTS = 70;                  // s (a real footprint lasts minutes)
 const rand = (a = 0, b = 1) => a + (b - a) * Math.random();
+
+/** What lies on the water, for its shader (ocean.js): x, z, when, radius (less than 0: froth); and round all of it. */
+export const patchUniforms = { uPatches: { value: Array.from({ length: PATCHES }, () => new THREE.Vector4(0, 0, -999, 0)) }, uPatchBox: { value: new THREE.Vector3(0, 0, 0) } };
 
 let NOISE = null;
 /** Soft blotches, the same at both edges: r broad, g finer, b finest. */
@@ -37,7 +39,7 @@ export class WhaleWater {
     NOISE ??= noiseTexture();
     this.air = air; this.next = 0; this.patch = 0; this.dirty = [Infinity, -1];
     this.windy = { value: windy };                          // m/s the air carries the mist
-    this.patches = { uPatches: { value: Array.from({ length: PATCHES }, () => new THREE.Vector4(0, 0, -999, 0)) }, uPatchBox: { value: new THREE.Vector3(0, 0, 0) } };      // x, z, when, radius (less than 0: froth)
+    this.patches = patchUniforms;
     const g = (this.geometry = new THREE.InstancedBufferGeometry()), quad = new THREE.PlaneGeometry(2, 2);
     g.index = quad.index; g.setAttribute('position', quad.getAttribute('position'));
     for (const [name, size] of [['aFrom', 4], ['aGo', 4], ['aLook', 4]]) { const a = new THREE.InstancedBufferAttribute(new Float32Array(MOST * size), size); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); }
@@ -224,14 +226,15 @@ export class WhaleWash {
   /** It has been put somewhere else, or into another clip that doesn't follow on. */
   jumped() { for (const p of this.points) { p.was = null; p.wet = 0; } this.was = null; }
 
-  /** After the model has moved. clip, t: what it is doing and how far in (s); turn(v): a place in the clip (as humpback.json gives it) to where it is in the world. level: the water's height there. */
-  update(dt, clip, t, turn, big = 1, level = 0) {
+  /** After the model has moved. clip, t: what it is doing and how far in (s); turn(v): a place in the clip (as humpback.json gives it) to where it is in the world. level: the water's height there. fine: near enough for the water running off it to be seen? */
+  update(dt, clip, t, turn, big = 1, level = 0, fine = true) {
     const W = this.water, c = this.info.clips[clip]; if (dt <= 0) return;
     this.root.updateMatrixWorld(true);
     let stirred = null;
-    for (const o of this.points) {
+    if (!fine) for (const o of this.points) o.was = null;
+    else for (const o of this.points) {
       const p = this.p.copy(o.at).applyMatrix4(o.bone.matrixWorld), y = p.y - level;
-      if (o.was) {
+      if (o.was && p.distanceTo(o.was) < 16 * dt) {            // (faster than any whale: a frame was missed)
         const v = this.q.copy(p).sub(o.was).divideScalar(dt), before = o.was.y - level;
         if (y > 0) {
           if (before <= 0) { o.wet = 1; if (v.y > 1.2) for (let i = Math.min(Math.round(v.y * 1.6 * o.wide), 9); i--;) W.drip(p.x, level + 0.05, p.z, v.x * 0.6 + rand(-1, 1), v.y * rand(0.5, 1.0), v.z * 0.6 + rand(-1, 1), o.wide * big * 1.6, level, 2); }

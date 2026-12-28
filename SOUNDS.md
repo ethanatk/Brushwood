@@ -220,6 +220,7 @@ priorities count only within this group. Wildlife should go quiet in heavy rain 
 | [x] | AMB-24 | Mink: a dry hiss at somebody close by, a short harsh screech as it bolts, now and then; close to, light feet, stones nosed over, chewing and small splashes (the recordings) | Tide line and stream banks, some days | Hit ×5 and 4 | Place | 3 |
 | [x] | AMB-25 | Sea otters: a clam knocked on a stone (the stone recording), a pup's thin cry, its mother's low murmur; close to, chewing, a breath and small splashes (the recordings) | Calm bays, some days | Hit ×5 and 5 | Place | 2 |
 | [x] | AMB-26 | Steller sea lions: long rough roars heard far over the water, growls at a neighbor, a blown breath (the seal's, played lower), flippers on rock and great splashes (thud and swimming recordings) | Offshore rocks | Hit ×6 and 5 | Place | 1 |
+| [x] | AMB-27 | Humpback whales: the blow, a great breath out and in (`spout`), and the slam of a tail, a flipper or a breach (`smack`), heard far over the water | Offshore, one to three passing | Hit | Place | 1 |
 
 ## Silent on purpose
 

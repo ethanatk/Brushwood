@@ -49,7 +49,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { HikerKit } from '../src/render/hikers.js';
 import { JACKETS } from '../src/look.js';
-import { FROTH_GLSL, PATCH_GLSL, WhaleWash, WhaleWater } from './humpback-water.js';
+import { FROTH_GLSL, PATCH_GLSL, WhaleWash, WhaleWater } from '../src/render/whaleWater.js';
 
 const ask = new URLSearchParams(location.search);
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, logarithmicDepthBuffer: true });

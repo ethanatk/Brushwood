@@ -4,10 +4,11 @@
 // glitter, and foam where the water is shallow.
 import * as THREE from 'three';
 import { atmos, SKY_GLSL } from './atmosphere.js';
-import { MOTION_OUT, MOTION_NONE } from './motion.js';
+import { MOTION_OUT, MOTION_NONE, motion } from './motion.js';
 import { HALF } from '../world/island.js';
 import { RIPPLE_GLSL, rippleUniforms } from './ripples.js';
 import { SHORE_GLSL, shoreLevel, shoreUniforms } from './shore.js';
+import { FROTH_GLSL, PATCH_GLSL, patchUniforms } from './whaleWater.js';
 
 export const oceanUniforms = {
   tNormal: { value: null },
@@ -118,7 +119,7 @@ export class Ocean {
   constructor(scene) {
     const waveDefs = WAVES.map(([x, z, s, l]) => `vec4(${x.toFixed(3)}, ${z.toFixed(3)}, ${s.toFixed(3)}, ${l.toFixed(2)})`).join(',');
     this.material = new THREE.ShaderMaterial({
-      uniforms: { ...atmos, ...oceanUniforms, ...shoreUniforms, ...rippleUniforms },
+      uniforms: { ...atmos, ...oceanUniforms, ...shoreUniforms, ...rippleUniforms, ...patchUniforms, uViewProjNow: motion.uViewProjNow, uViewProjPrev: motion.uViewProjPrev },
       transparent: true,
       depthWrite: true,
       vertexShader: /* glsl */ `
@@ -163,12 +164,15 @@ export class Ocean {
         #include <logdepthbuf_pars_fragment>
         ${MOTION_OUT}
         ${SKY_GLSL}
+        uniform mat4 uViewProjNow, uViewProjPrev;
         uniform sampler2D tNormal;
         uniform float uWaveK, uChop;
         ${GROUND_AT}
         ${SHORE_GLSL}
         ${MOUTH_GLSL}
         ${RIPPLE_GLSL}
+        ${PATCH_GLSL}
+        ${FROTH_GLSL}
         varying vec3 vWPos; varying vec3 vWNorm; varying float vCrest;
 
         void main() {
@@ -197,12 +201,14 @@ export class Ocean {
           vec3 N = normalize(wave + vec3(n1.x + n2.x, 0.0, n1.y + n2.y) * rip * 0.5 + vec3(n3.x, 0.0, n3.y) * 0.012);
           N = normalize(mix(N, vec3(0.0, 1.0, 0.0), smoothstep(250.0, 2500.0, dist) * 0.6));
           vec3 stirred = ripplesAt(vWPos.xz, uTime);                         // someone in the water (ripples.js)
-          N = normalize(N + vec3(stirred.x, 0.0, stirred.y));
+          vec4 whale = patchesAt(vWPos.xz, uTime);                           // where one has been at the surface: smooth, or white (whaleWater.js)
+          N = normalize(mix(N, vec3(0.0, 1.0, 0.0), whale.x * 0.86) + vec3(stirred.x + whale.z, 0.0, stirred.y + whale.w));
           float slick = smoothstep(0.35, 0.75, texture2D(tNormal, vWPos.xz / 410.0 + 0.3).b);   // calmer, glossier streaks
 
           float NV = max(dot(N, V), 0.0);
           float fres = 0.02 + 0.68 * pow(1.0 - NV, 5.0);
           fres *= 1.0 - far * (0.42 - 0.2 * slick);                          // rough water hides part of the sky
+          fres += (0.07 + 0.30 * fres) * whale.x;
           vec3 R = reflect(-V, N); R.y = abs(R.y);
           vec3 sharp = mix(skyGradient(R), skyColor(R, false), 0.45);
           vec3 Rb = normalize(vec3(R.x, 0.1 + 0.35 * max(R.y, 0.0), R.z));    // blurred: an average over a patch of sky, no clouds
@@ -242,6 +248,7 @@ export class Ocean {
           float film = (1.0 - smoothstep(0.02, 0.22, depth)) * step(-0.6, ground) * lace * 0.55;   // the thin sheet running up the sand
           float caps = smoothstep(0.45, 0.8, vCrest * uChop + fn * 0.3 * uChop);
           float foam = clamp(max(max(max(surf, film), caps), smoothstep(0.15, 0.9, stirred.z * (0.45 + 0.9 * lace)) * 0.9), 0.0, 1.0);
+          foam = max(foam, frothAt(whale.y, lace, vWPos.xz, dist));
           col = mix(col, vec3(0.82, 0.86, 0.88) * (light + uSunColor * 0.2), foam * 0.85);
 
           // see-through in the shallows; at the very edge it thins to nothing, and the sand (which
@@ -251,6 +258,12 @@ export class Ocean {
           alpha *= smoothstep(0.0, 0.06, depth) * (1.0 - smoothstep(0.3, 1.0, fresh));
           gl_FragColor = vec4(col, alpha);
           ${MOTION_NONE}   // the waves move, but too smoothly to need help from TAA
+          // but where the water hides what's behind it, it says so (as a thing that stands still): or an animal
+          // behind a wave keeps its mark there, and paint.js paints the wave in the animal's inks
+          if (alpha > 0.98) {
+            vec4 seaNow = uViewProjNow * vec4(vWPos, 1.0), seaPrev = uViewProjPrev * vec4(vWPos, 1.0);
+            if (seaPrev.w > 0.0) pc_motion = vec4((seaNow.xy / seaNow.w - seaPrev.xy / seaPrev.w) * 0.5, 1.0, 1.0);
+          }
         }`,
     });
     this.mesh = new THREE.Mesh(ringsGeometry(), this.material);

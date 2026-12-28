@@ -13,6 +13,8 @@
 // The minks say next to nothing: a hiss at somebody close by, and now and then a screech as one bolts.
 // The sea otters knock clams on a stone, and are heard at it over the water; a pup cries, high and thin, and its mother murmurs to it.
 // The sea lions roar, all day and at each other, and are heard long before they're seen; growl at whoever shoves them; blow as they come up; and go in with a great splash.
+// The humpbacks blow: a deep rush of air that carries a mile over calm water, close by with the breath in after it; their flippers and flukes come down on the water
+// with a crack; and a breach is a boom, some time after it's seen.
 import { ACT } from '../game/deer.js';
 import { ACT as SEAL } from '../game/seals.js';
 import { ACT as DOING, BARKS } from '../game/squirrels.js';
@@ -30,14 +32,14 @@ import { underfoot } from './underfoot.js';
 import { also, GROUND } from './doings.js';
 
 const any = (a, b) => a + (b - a) * Math.random(), clamp = (x, a = 0, b = 1) => Math.min(Math.max(x, a), b);
-const FAR = { bellow: 440, grouch: 130, blow: 95, dash: 170, puff: 48, grunt: 85, slap: 34, dip: 60, snort: 170, stamp: 45, step: 16, run: 75, chatter: 480, wings: 45, strike: 150, croak: 420, tok: 130, gull: 330, kek: 90, settle: 40, thrush: 215, wren: 125, dee: 75, tsip: 42, scold: 45, flutter: 11, bark: 85, rattle: 150, squeak: 40, claws: 15, hoot: 640, wail: 760, laugh: 420, hoo: 60, squeal: 75, peent: 95, growl: 60, whistler: 130, dive: 38, fraank: 420, booms: 520, boom: 90, burst: 85, huff: 75, chirp: 130, chuckle: 32, plop: 42, paws: 17, crunch: 20, hiss: 26, screech: 80, patter: 12, pebble: 14, whee: 280, coo: 34, knock: 150, bleat: 95, hoof: 26, leap: 85 };               // m
+const FAR = { spout: 1500, slam: 1900, bellow: 440, grouch: 130, blow: 95, dash: 170, puff: 48, grunt: 85, slap: 34, dip: 60, snort: 170, stamp: 45, step: 16, run: 75, chatter: 480, wings: 45, strike: 150, croak: 420, tok: 130, gull: 330, kek: 90, settle: 40, thrush: 215, wren: 125, dee: 75, tsip: 42, scold: 45, flutter: 11, bark: 85, rattle: 150, squeak: 40, claws: 15, hoot: 640, wail: 760, laugh: 420, hoo: 60, squeal: 75, peent: 95, growl: 60, whistler: 130, dive: 38, fraank: 420, booms: 520, boom: 90, burst: 85, huff: 75, chirp: 130, chuckle: 32, plop: 42, paws: 17, crunch: 20, hiss: 26, screech: 80, patter: 12, pebble: 14, whee: 280, coo: 34, knock: 150, bleat: 95, hoof: 26, leap: 85 };               // m
 const STAMP = 1.65;                     // s into the clip that the foot comes down (blender/deer_moves.py)
 /** When hooves land in each gait, as shares of a stride: those that come down as good as together are one sound. */
 const LANDS = { walk: [0, 0.25, 0.5, 0.75], trot: [0, 0.5], bound: [0.02], gallop: [0, 0.14, 0.42, 0.55] };
 
 export class AnimalSounds {
   /** deer: Deer; view: DeerView; the rest: the birds' views. */
-  constructor({ doings, scape, island, ground, weather, deer, view, sealView, eagleView, ravenView, gullView, squirrelView, owlView, heronView, grouseView, otterView, minkView, seaOtterView, seaLionView, goatView, waterfowl, singers }) {
+  constructor({ doings, scape, island, ground, weather, deer, view, sealView, eagleView, ravenView, gullView, squirrelView, owlView, heronView, grouseView, otterView, minkView, seaOtterView, seaLionView, humpbackView, goatView, waterfowl, singers }) {
     Object.assign(this, { doings, scape, island, ground, weather, view, sealView, eagleView, ravenView, gullView, squirrelView, owlView, heronView, grouseView, otterView, minkView, seaOtterView, seaLionView, goatView, waterfowl, singers });
     also(otterView, 'onSplash', (x, y, z, hard) => this.doings.at('otter', 'slosh', x, y, z, { size: 1.8, far: FAR.plop * (0.5 + hard), gain: 0.2 + 0.9 * hard, rate: 1.75 - 0.35 * hard, vary: 0.08 }));
     also(otterView, 'onShake', (x, y, z) => { for (const [wait, gain] of [[0, 0.35], [0.22, 0.5], [0.45, 0.4]]) this.doings.at('otter', 'cloth', x, y, z, { size: 1.4, far: FAR.paws, gain, rate: 2.1, vary: 0.1, wait }); });
@@ -50,6 +52,14 @@ export class AnimalSounds {
     also(sealView, 'onSplash', (x, y, z, hard) => { if (hard > 0.4) this.doings.at('seal', 'plunge', x, y, z, { size: 3, far: FAR.dip * 1.6, gain: 0.9 * hard, rate: 1.35 }); this.doings.at('seal', 'slosh', x, y, z, { size: 3, far: FAR.dip, gain: 0.4 + 0.5 * hard, rate: 1.15, wait: hard > 0.4 ? 0.15 : 0 }); });
     also(sealView, 'onBreath', (x, y, z, size) => this.doings.at('seal', 'puff', x, y, z, { size: 3.5, far: FAR.puff, gain: 0.35 + 0.65 * Math.min(size, 1), rate: size < 0.8 ? 1.2 : 1, vary: 0.05 }));
     also(seaLionView, 'onSplash', (x, y, z, hard) => { if (hard > 0.35) this.doings.at('sealion', 'plunge', x, y, z, { size: 4, far: FAR.dash, gain: 0.75 * hard, rate: 1.05 }); this.doings.at('sealion', 'slosh', x, y, z, { size: 3.5, far: FAR.dash * (0.3 + 0.7 * hard), gain: 0.3 + 0.45 * hard, rate: 1.05, wait: hard > 0.35 ? 0.15 : 0 }); });
+    const late = (x, z) => (this.scape.x === undefined ? 0 : Math.hypot(x - this.scape.x, z - this.scape.z) / 343);
+    also(humpbackView, 'onBlow', (x, y, z, size) => this.doings.at('humpback', 'spout', x, y + 1, z, { size: 24, far: FAR.spout, gain: 0.85, rate: 1 / Math.sqrt(size), vary: 0.05, wait: late(x, z) }));
+    also(humpbackView, 'onSplash', (x, y, z, size) => {
+      const whole = size > 0.75, wait = late(x, z), how = { size: 20 + 25 * size, far: FAR.slam * (0.4 + 0.6 * Math.min(size, 1)), vary: 0.05 };
+      this.doings.at('humpback', 'smack', x, y + 1, z, { ...how, gain: 0.55 + 0.55 * size, rate: whole ? 0.62 : size > 0.5 ? 0.88 : 1.2, wait });
+      this.doings.at('humpback', 'plunge', x, y + 1, z, { ...how, far: how.far * 0.5, gain: 0.7 * size, rate: whole ? 0.5 : 0.8, wait });
+      if (whole) this.doings.at('humpback', 'slosh', x, y + 1, z, { ...how, far: how.far * 0.4, gain: 0.7, rate: 0.5, wait: wait + 0.9 });
+    });
     also(seaLionView, 'onBreath', (x, y, z, size) => this.doings.at('sealion', 'puff', x, y, z, { size: 4, far: FAR.blow, gain: 0.3 + 0.35 * Math.min(size, 1.2), rate: size < 0.8 ? 0.95 : 0.78, vary: 0.06 }));
     also(deer, 'onSnort', (e) => this.snort(e));
     also(eagleView, 'onSplash', (x, y, z) => { const D = this.doings, how = { size: 4, far: FAR.strike }; D.at('eagle', 'plunge', x, y, z, { ...how, gain: 1.1, rate: 1.75 }); D.at('eagle', 'slosh', x, y, z, { ...how, gain: 0.9, rate: 1.3, wait: 0.12 }); });

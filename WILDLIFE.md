@@ -31,7 +31,7 @@ nesting puffins and no salmon runs.
 | [x] | Harbor seal | Hauled out on low beaches, or a head watching from the water | Most coast trips |
 | [x] | Sea otter | On its back in calm bays | Some boat trips |
 | [x] | Steller sea lion | Offshore rocks, in noisy groups | Some boat trips |
-| [ ] | Humpback whale | Offshore: a spout, a back, a tail, very rarely a breach | Every few days |
+| [x] | Humpback whale | Offshore: a spout, a back, a tail, very rarely a breach | Every few days |
 | [ ] | Orca | Passing offshore, a few together | Rare |
 | | **Large birds** | | |
 | [x] | Bald eagle | Treetops along the shore, soaring, taking fish | Daily |
@@ -702,7 +702,7 @@ These distances are the game's: in life people are asked to stay 100 yards off.
 - `node tools/checkSeaLions.mjs` checks the rocks, places, ways, life, distances, flight, day and what friends see. A skerry takes 50 ms to look over, so it's spread over some seconds as you come near.
 - Seen in the game as stills only: by day, dusk and in a windstorm, near and at boat's distance, plunging, and at sea. The pane was hidden and drew about 1 picture a second, so nobody has judged them moving at full speed, or measured the frame rate. Not looked at: night, fog, two players for real.
 
-## The humpback whale (design approved by Ethan 28DEC2026; not in the game yet)
+## The humpback whale (design approved by Ethan 28DEC2026; in the game the same day)
 
 **The animal.** `blender/humpback.py` (shape and skin) and `blender/humpback_moves.py` (skeleton and movements) write `humpback.glb` (3 MB) and `humpback.json`; `design/humpback.html` shows it. Life-size: 13.8 m from snout to the notch of the flukes at size 1, facing and built as the other animals are. It borrows from the sea lion's, seal's and Bigfoot's scripts and changes nothing in them.
 
@@ -717,24 +717,19 @@ These distances are the game's: in life people are asked to stay 100 yards off.
 - The breach is worked out from gravity, buoyancy and drag: it leaves the water at 8.1 m/s with 80% of its length clear. A 14.8 m whale in the literature: 8.1 m/s and 82%.
 - Seen as stills and evenly timed strips. **Nobody has judged it moving at full speed:** the browser pane was hidden and drew 1 to 3 pictures a second.
 
-**What later code needs** (all in `humpback.json`; meters and seconds, at size 1: times the whale's size):
+**What the movements ask for** (all in `humpback.json`; meters and seconds, at size 1: times the whale's size):
 
 - The surface is at height 0 in every clip but `swim`, whose middle goes `depth` (2.9 m) under it. `afloat` is how high the middle lies in `rest`.
 - Clips marked `once` carry their own travel: leave the root still while one plays, then move it by `end` (`on` ahead, `up`, `tip` degrees nose up) less the next one's `start`. `from` and `to` say whether `swim` or `rest` comes before and after. A dive ends going down at 38 degrees, a deep one at 62; `lunge` and `breach` start deep and tipped up.
 - `blows`, `splashes` (`t`, `at`, `size`, `speed`) and `prints` say when and where each happens; `blowhole` and `points` where on the body.
 - `needs`: the depth of sea each asks for: resting, breathing and tail slaps about 6 m, flipper slap 6.4, spyhop 11.3, dive 13.2, rise 13.9, deep 18.5, lunge 18.9, breach 24.2.
 
-**The water it stirs** (`design/humpback-water.js`, to be moved to `src/render/`). `WhaleWater` draws the spout (3 to 5 m, bushy, drifting off on the wind), splashes and run-off as one draw call of at most 2,400 pieces moved by the graphics card, plus froth and the smooth footprints as patches in the sea's own shader. `WhaleWash`, one to a whale, sets it all off from how the bones move and from `humpback.json`. The cost in the game has not been measured. To bring it in:
-
-1. `new WhaleWater(scene, atmos, { motion: [MOTION_OUT, MOTION_NONE], thin: motion.uTimePrev })`; `update()` every frame. **`thin` is needed:** the game paints its sky over whatever hasn't written depth, so a blended spout is cut off flat at the horizon.
-2. In `ocean.js`: its `patches` among the uniforms; `PATCH_GLSL` and `FROTH_GLSL` after `RIPPLE_GLSL`; after `stirred`, `vec4 whale = patchesAt(vWPos.xz, uTime);`, take `whale.x * 0.86` off the ripples and add `whale.zw` to the tilt; after `fres` is dimmed, `fres += (0.07 + 0.30 * fres) * whale.x;`; and `foam = max(foam, frothAt(whale.y, lace, vWPos.xz, dist));`.
-3. `new WhaleWash(water, root, info)` while the model still stands as it was made; `update(dt, clip, t, turn, size, level)` after it has moved; `jumped()` when it is put elsewhere.
+**The water it stirs** (`src/render/whaleWater.js`; the design page uses it too). `WhaleWater` draws the spout (3 to 5 m, bushy, drifting off on the wind), splashes and run-off as one draw call of at most 2,400 pieces moved by the graphics card, plus froth and the smooth footprints as patches in the sea's own shader (`ocean.js`). `WhaleWash`, one to a whale, sets it all off from how the bones move and from `humpback.json`. **`thin` is needed:** the game paints its sky over whatever hasn't written depth, so a blended spout is cut off flat at the horizon.
 
 **Painted style.** Tried on seed 1701 off the northwest beach, from the console, with nothing left in `src/`: sun, overcast and dusk; from a beach at 400 m, a height of 160 m, a boat at 30 to 90 m, and through the binoculars.
 
 - The seal's and the sea lion's inks both turned the black back tan. With its own `inks` (14 colors, in `humpback.json`) it stays black and clear of the water, and white flippers and flukes keep clear of a pale sky. At dusk the spout stands out blue against the orange.
 - `carried(…, { sea, murk })` with a `murk` of about 8 takes away most of a tan rim just under the waterline. In some waves a little is left; more may be better.
-- Not tried: rain, fog, a windstorm, night, two or more whales' cost.
 
 **Room at sea (seed 1701, every 40 m).** The bed drops to 90 m and lies flat there, so there is plenty of room, and nothing about the island needs changing. How much of the sea is deep enough, by distance from the nearest shore:
 
@@ -748,10 +743,23 @@ These distances are the game's: in life people are asked to stay 100 yards off.
 | 400–500 m | 69 m | 99% | 97% |
 
 - At 400 m a whale is only a few pixels to the naked eye, though the binoculars show it well. To be noticed from a beach it should sometimes pass at 150 to 250 m, where the depth allows.
-- The sea is drawn to the horizon, but each animal's view has its own limit, 75 to 780 m, and the boats' is 600 m. A whale's should be much further, about 2,500 m as a first guess.
+- The sea is drawn to the horizon, but each animal's view has its own limit, 75 to 780 m, and the boats' is 600 m. A whale's is 2,500 m.
 
 **What the orca could reuse:** the skeleton and the way the body is threaded along a line, the tail stroke, the breach's physics, `breathe`, `dive`, `rise`, `spyhop` and `lobtail` as a start (all with its own proportions, a faster stroke and a tall fin), and all of the water effects at a smaller size.
 
 **Facts used:** size, weight, grooves, colors (NOAA Fisheries); average lengths, flippers a quarter to nearly a third of the length, telling whales apart by fluke and fin, seen all year in Alaska (Alaska Department of Fish and Game); a bushy blow of 10 to 16 feet, feeding dives of 4 to 6 minutes, names of the behaviors (NOAA Stellwagen Bank); 4 to 10 blows 20 to 30 s apart, flukes up before deep dives (Alaska Sea Grant field guide); cruising speed, stroke and beat (Gough et al. 2019); breaches (Segre et al. 2020); footprints (Levy et al. 2011); mothers with calves leaving Hawaii last (Craig et al. 2003); whales feeding on herring in Sitka Sound in March (ADF&G news releases, March 2026; NOAA Alaska Fisheries Science Center 2010).
 
 **Not found, so judged by eye:** how many go together in March, the exact number of knobs on a flipper, how long a slap of the tail or flipper takes, and the size of a splash.
+
+### How it lives (src/game/humpbacks.js, drawn by src/render/humpbackView.js; not reviewed by Ethan yet)
+
+- **When:** on about one day in three, once that day, one to three whales pass someone who is by the sea, by day. On the default island that is 91 of 300 days (0, 1, 4, 6, 8 and 9 are the first). In the check, someone staying by the shore saw them on 6 of 12 days that had whales.
+- **The way they go:** along the coast, 140 to 480 m off, where it's at least 23 m deep, from 640 m before the nearest point to 900 m past it: some 14 minutes. They veer round shallows and keep about 10 m or more from each other.
+- **What they do:** 3 to 6 blows some 24 s apart, then flukes up and under for one to two and a half minutes. (In life 4 to 6 minutes: shortened, so that waiting pays.) On six passes in ten they stop a while to rest, slap a flipper or the tail, or look about. A breach comes at about one dive in 25, more often from the half-grown ones, and sometimes again right after.
+- **Getting away:** they dive from what comes too near: 14 m for someone still or paddling gently, 16 m for a swimmer, 30 m for a canoe on hard strokes, 95 m for a running motorboat, and more if it's heading at them. They don't come up within 150 m of a running motor if they can help it, or 38 m of anyone else. After four scares they head out to sea. In the check a boat made them go at 107 m and none came up under it. They harm no one. (These distances are the game's: in life people are asked to stay 100 yards off.)
+- **Sounds** (AMB-27): the blow, heard to 1,500 m, and the slam of a tail or a breach, to 1,900 m. Made in code and not judged by ear. No song: that belongs to the winter grounds.
+- **To find them:** testing tools (`;`), "Humpback whales (to find them)": are any passing, have them come and take me there, have one breach.
+- **Painted look:** a mark of its own (10) for its own inks. A wave in front of an animal used to be painted in the animal's inks, a pale, tan-looking ghost of it on the water: where the sea hides what's behind it, it now clears the mark (`ocean.js`). That mends it for seals and all others at sea too.
+- `node tools/checkHumpbacks.mjs` checks it all without the game: `made`, `ways`, `alone`, `near`, `days`, `friends`.
+- **Seen in the game** on seed 1701: a blow, footprint, flukes-up dive, tail slap and breach by day; the dive at dusk and under cloud, a blow by moonlight; from the beach, and through the binoculars at 220 and 300 m. Whales in view cost 0.5 to 2.5 ms a picture, at 43 pictures a second.
+- **Not done or not known:** nobody has watched them long at full speed, listened to them, or tried them with a second player (only in the check). Not looked at: fog, rain, a windstorm. They pay the seals and sea lions no heed. `lunge` is kept for the herring spawn.
