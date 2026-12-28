@@ -50,11 +50,14 @@ const turnTo = (a) => Math.atan2(Math.sin(a), Math.cos(a));     // the short way
 const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const toward = (a, b) => Math.atan2(a.x - b.x, a.z - b.z);      // the yaw that faces b from a
 
+/** What the rest goes by, so that another of their kind can go by its own (seaLions.js). */
+export const SEAL = { CELL, WAKE, SLEEP, NEAR, RISES, FALLS, SETTLES, UNEASY, DUCKS, NOSY, KINDS, COATS, ACTS };
+
 export class Seals {
   /** net: as for the other parts (loose.js). people(): everyone here, [{ id, x, y, z, yaw, mode }], y at their eyes. blocks(): [{ x, z, r }]
    *  fires, tents and the like: none lies down by one. others(): [{ x, z }] what else they fear. hour(): of the day. rough(): too bad a sea to lie by? */
-  constructor({ island, net, people, blocks = () => [], others = () => [], hour = () => 12, rough = () => false, rand = Math.random, clock = () => performance.now() }) {
-    Object.assign(this, { island, net, people, blocks, others, hour, rough, rand, clock });
+  constructor({ island, net, people, blocks = () => [], others = () => [], hour = () => 12, rough = () => false, rand = Math.random, clock = () => performance.now() }, K = SEAL) {
+    Object.assign(this, { island, net, people, blocks, others, hour, rough, rand, clock, K });
     this.homes = new Map();             // "i,j" → the company that lives there, or null
     this.groups = new Map();            // host: "i,j" → those about now
     this.scared = new Map();            // "i,j" → until when they'll stay off the beach, left behind by everyone
@@ -139,7 +142,7 @@ export class Seals {
   /** The companies living within r m of (x, z), nearest first. */
   homesNear(x, z, r) {
     const out = [];
-    for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++) {
+    for (let i = Math.floor((x - r) / this.K.CELL); i <= Math.floor((x + r) / this.K.CELL); i++) for (let j = Math.floor((z - r) / this.K.CELL); j <= Math.floor((z + r) / this.K.CELL); j++) {
       const h = this.home(i, j);
       if (h) { const d = Math.hypot(h.at.x - x, h.at.z - z); if (d < r) out.push({ home: h, at: h.at, d }); }
     }
@@ -198,15 +201,15 @@ export class Seals {
   gather() {
     const all = this.people();
     let looked = false;
-    for (const p of all) for (let i = Math.floor((p.x - WAKE) / CELL); i <= Math.floor((p.x + WAKE) / CELL); i++) for (let j = Math.floor((p.z - WAKE) / CELL); j <= Math.floor((p.z + WAKE) / CELL); j++) {
+    for (const p of all) for (let i = Math.floor((p.x - this.K.WAKE) / this.K.CELL); i <= Math.floor((p.x + this.K.WAKE) / this.K.CELL); i++) for (let j = Math.floor((p.z - this.K.WAKE) / this.K.CELL); j <= Math.floor((p.z + this.K.WAKE) / this.K.CELL); j++) {
       const key = `${i},${j}`;
       if (this.groups.has(key)) continue;
       if (!this.homes.has(key)) { if (looked) continue; looked = true; }
       const home = this.home(i, j);
-      if (home && Math.hypot(home.at.x - p.x, home.at.z - p.z) < WAKE) this.wake(home);
+      if (home && Math.hypot(home.at.x - p.x, home.at.z - p.z) < this.K.WAKE) this.wake(home);
     }
     for (const [key, g] of this.groups) {
-      if (all.some((p) => Math.hypot(g.home.at.x - p.x, g.home.at.z - p.z) < SLEEP)) continue;
+      if (all.some((p) => Math.hypot(g.home.at.x - p.x, g.home.at.z - p.z) < this.K.SLEEP)) continue;
       if (g.wary > 0) this.scared.set(key, this.t + g.wary);
       this.groups.delete(key);
     }
@@ -236,20 +239,20 @@ export class Seals {
       let d = 1e9, one = null;
       for (const o of at) { const m = far(o, p); if (m < d) { d = m; one = o; } }
       if (d < nearest) { nearest = d; who = p; }
-      if (p.how === 'still' && d > UNEASY && d < 90) quiet = true;
+      if (p.how === 'still' && d > this.K.UNEASY && d < 90) quiet = true;
       if (d > 120) continue;
-      let [notice, flee] = NEAR[p.how];
+      let [notice, flee] = this.K.NEAR[p.how];
       if (p.how === 'walk' || p.how === 'swim') { notice *= 1 - 0.3 * g.trust; flee *= (0.6 + 0.4 * clamp(g.worry / 0.5, 0, 1)) * (1 - 0.25 * g.trust); }          // (at ease they let one nearer)
       if (d > flee * 0.6 && this.hidden(p, one.x, one.z)) { notice *= 0.6; flee *= 0.6; }                     // heard, not seen
       if (d < flee) { bolt = p; continue; }
       if (d > notice) continue;
-      if (p.how === 'still') { if (d < UNEASY) rise = Math.max(rise, 0.14 * (1 - 0.6 * g.trust)); continue; }
+      if (p.how === 'still') { if (d < this.K.UNEASY) rise = Math.max(rise, 0.14 * (1 - 0.6 * g.trust)); continue; }
       const w = this.pace.get(p.id), on = w && w.v > 0.1 ? (w.vx * (one.x - p.x) + w.vz * (one.z - p.z)) / (w.v * d) : 0.6;       // straight at them, or only by
-      rise = Math.max(rise, RISES[p.how] * ((notice - d) / (notice - flee)) ** 0.8 * (0.4 + 0.6 * clamp(on, 0, 1)));
+      rise = Math.max(rise, this.K.RISES[p.how] * ((notice - d) / (notice - flee)) ** 0.8 * (0.4 + 0.6 * clamp(on, 0, 1)));
     }
     g.near = nearest; g.who = who;
     g.trust = clamp(g.trust + (quiet ? dt / TRUST : -dt / FORGET), 0, 1);
-    g.worry = clamp(g.worry + (rise > 0 ? rise : -(quiet ? SETTLES : FALLS)) * dt, 0, 1);
+    g.worry = clamp(g.worry + (rise > 0 ? rise : -(quiet ? this.K.SETTLES : this.K.FALLS)) * dt, 0, 1);
     if (bolt) g.worry = 1;
     if (!land.length || !who) return;
     for (const d of land) if (g.worry >= 1 || g.worry > d.nerve) this.flee(g, d, bolt ?? who);
@@ -411,7 +414,7 @@ export class Seals {
   /** Where it comes up next: near somebody worth a look, or anywhere in its bay. */
   somewhere(g, d) {
     const all = this.now ?? [], b = g.home.bay, out = Math.atan2(g.home.out[1], g.home.out[0]);
-    const who = all.filter((p) => far(p, d) < NOSY && far(p, b) < 130 && !(d.from && far(p, d.from) < 6)), n = who.length && this.rand() < 0.6 + 0.4 * d.bold ? who.reduce((p, q) => (far(p, d) < far(q, d) ? p : q)) : null;
+    const who = all.filter((p) => far(p, d) < this.K.NOSY && far(p, b) < 130 && !(d.from && far(p, d.from) < 6)), n = who.length && this.rand() < 0.6 + 0.4 * d.bold ? who.reduce((p, q) => (far(p, d) < far(q, d) ? p : q)) : null;
     let best = null, most = -1e9;
     for (let k = 0; k < 22; k++) {
       let x, z, good = this.rand() * 0.5;
@@ -422,7 +425,7 @@ export class Seals {
       } else { const a = out + this.between(-1.5, 1.5), r = this.between(4, 34); x = b.x + Math.cos(a) * r; z = b.z + Math.sin(a) * r; }
       const m = Math.hypot(x - d.x, z - d.z), w = this.deep(x, z);
       if (w < 1.4 || Math.hypot(x - b.x, z - b.z) > 115) continue;
-      if (all.some((p) => Math.hypot(p.x - x, p.z - z) < DUCKS[p.how] + 2)) continue;
+      if (all.some((p) => Math.hypot(p.x - x, p.z - z) < this.K.DUCKS[p.how] + 2)) continue;
       if (d.from) good += clamp(Math.hypot(x - d.from.x, z - d.from.z) / 30, 0, 1.6);
       if (g.seals.some((o) => o !== d && Math.hypot((o.to ?? o).x - x, (o.to ?? o).z - z) < 3)) good -= 1;
       good -= Math.abs(m - 18) / 40;
@@ -480,7 +483,7 @@ export class Seals {
     const r = (v) => Math.round(v * 100) / 100, now = this.clock(), all = (this.tellAll = (this.tellAll + 1) % 15) === 1 || now - this.toldAll > 1000, out = [all ? 1 : 0];
     if (all) { this.told.clear(); this.toldAll = now; this.tellAll = 1; }
     for (const g of this.groups.values()) for (const d of g.seals) {
-      const s = [d.id, KINDS.indexOf(d.kind) * COATS.length + COATS.indexOf(d.coat), r(d.x), r(d.y), r(d.z), r(d.yaw), d.act], is = s.join();
+      const s = [d.id, this.K.KINDS.indexOf(d.kind) * this.K.COATS.length + this.K.COATS.indexOf(d.coat), r(d.x), r(d.y), r(d.z), r(d.yaw), d.act], is = s.join();
       if (this.told.get(d.id) === is) continue;
       this.told.set(d.id, is); out.push(s);
     }
@@ -491,8 +494,8 @@ export class Seals {
     if (!Array.isArray(that)) return;
     const [all, ...list] = that, here = new Set();
     for (const [id, look, x, y, z, yaw, mode] of list) {
-      const kind = KINDS[Math.floor(look / COATS.length)], coat = COATS[look % COATS.length];
-      if (typeof id !== 'string' || !kind || !coat || !ACTS[mode] || ![x, y, z, yaw].every(Number.isFinite)) continue;
+      const kind = this.K.KINDS[Math.floor(look / this.K.COATS.length)], coat = this.K.COATS[look % this.K.COATS.length];
+      if (typeof id !== 'string' || !kind || !coat || !this.K.ACTS[mode] || ![x, y, z, yaw].every(Number.isFinite)) continue;
       here.add(id);
       let d = this.tracks.get(id);
       if (!d) this.tracks.set(id, (d = { kind, coat, track: [] }));

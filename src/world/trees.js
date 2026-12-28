@@ -62,7 +62,7 @@ export function rockAt(isl, i, j) {
   const x = (i + hash(i, j, 211)) * ROCK_CELL, z = (j + hash(i, j, 212)) * ROCK_CELL;
   if (isl.mouths && inMouth(isl.mouths, x, z)) return null;
   const s = isl.sample(x, z), h = s.h, bank = s.water.bank;
-  if (h < -1.5) return null;
+  if (h < -1.5 || s.skerry > 0.3) return null;             // (the sea has rolled them off a skerry)
   const slope = slopeAt(isl, x, z, h);
   if (slope > 0.55) return null;                           // nothing would stay on rock that sheer
   const p = 0.3 * bank + 0.07 + 0.55 * smooth(0.25, 0.55, slope) + 0.25 * smooth(-1, 3, h) * (1 - smooth(3, 8, h));

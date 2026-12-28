@@ -35,8 +35,8 @@ THREE.TextureLoader.prototype.load = (url, done) => { const t = new THREE.Textur
 globalThis.fetch = async (url) => new Response(file(url));
 
 const { createIsland } = await import('../src/world/island.js');
-const V = Object.fromEntries(await Promise.all(['deer', 'seal', 'eagle', 'raven', 'gull', 'songbird', 'squirrel', 'owl', 'waterbird', 'heron', 'grouse', 'otter', 'mink', 'seaOtter', 'goat'].map(async (n) => [n, (await import(`../src/render/${n}View.js`))[`${n[0].toUpperCase()}${n.slice(1)}View`]])));
-const { ACT: DEER } = await import('../src/game/deer.js'), { ACT: SEAL } = await import('../src/game/seals.js');
+const V = Object.fromEntries(await Promise.all(['deer', 'seal', 'eagle', 'raven', 'gull', 'songbird', 'squirrel', 'owl', 'waterbird', 'heron', 'grouse', 'otter', 'mink', 'seaOtter', 'seaLion', 'goat'].map(async (n) => [n, (await import(`../src/render/${n}View.js`))[`${n[0].toUpperCase()}${n.slice(1)}View`]])));
+const { ACT: DEER } = await import('../src/game/deer.js'), { ACT: SEAL } = await import('../src/game/seals.js'), { ACT: LION } = await import('../src/game/seaLions.js');
 
 let seed = 7, people = [];
 Math.random = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
@@ -50,7 +50,7 @@ const ALL = {
   thrush: [() => new V.songbird('thrush', isl, ...own), 'perch'], wren: [() => new V.songbird('wren', isl, ...own), 'perch'], chickadee: [() => new V.songbird('chickadee', isl, ...own), 'perch'],
   goat: [() => new V.goat(...own), 'alert', undefined, 'nanny'],
   otter: [() => new V.otter({ wet: () => null }, ...own), 'stand'], mink: [() => new V.mink({ wet: () => null }, ...own), 'stand'], seaOtter: [() => new V.seaOtter({ wet: () => null }, ...own), 'drift'],
-  squirrel: [() => new V.squirrel({ boughs: () => [] }, ...own), 'stand'], seal: [() => new V.seal(...own), 'watch', SEAL, 'pup'], deer: [() => new V.deer(...own), 'watch', DEER, 'doe'],
+  squirrel: [() => new V.squirrel({ boughs: () => [] }, ...own), 'stand'], seal: [() => new V.seal(...own), 'watch', SEAL, 'pup'], seaLion: [() => new V.seaLion(...own), 'prop', LION, 'cow'], deer: [() => new V.deer(...own), 'watch', DEER, 'doe'],
 };
 const ROUND = { turnL: Math.PI, turnR: -Math.PI }, UP = new THREE.Vector3(0, 1, 0);      // a mountain goat's, on a ledge
 const TURNED = { seaOtter: ['cruise', 'over', 'settle', 'dive', 'under', 'up', 'rear'] };      // on its front, and by way of turning over only: seen to as it lives, at the end
@@ -73,7 +73,7 @@ for (const [name, [make, home, acts, kind]] of Object.entries(ALL)) {
       if (Math.abs(less - due) > 1e-3) wrong.push(`${name}: ${((due - less) * 100).toFixed(1)} cm off its height in ${n}`);
     }
   }
-  const { SIZE, COATS } = acts === SEAL ? await import('../src/game/seals.js') : {};
+  const { SIZE, COATS } = acts === SEAL ? await import('../src/game/seals.js') : acts === LION ? await import('../src/game/seaLions.js') : {};
 
   /** Through everything it does, twelve seconds each, looking round for sixteen before it. → by what it was at: how fast its head went at most, °/s; how far off it was drawn when drawn again, ° */
   const live = (from) => {

@@ -237,6 +237,26 @@ vec3 rockColor(vec3 alb, vec3 p, vec3 N, float lay, float upness, float hgt, flo
   return mix(alb, vec3(0.05, 0.078, 0.022) * (0.6 + 0.9 * hgt), moss * 0.75);
 }
 
+// What lives on a rock the sea washes lies in bands, each as high as it can stand the air or as low as it's left alone: weed at the
+// water's edge, then pale barnacles with dark mussels in the cracks, over them a black stripe of lichen where only the splash reaches,
+// and above that the bare stone, paled by salt and by the birds, with a little orange lichen. Their edges go up and down with the rock's hollows.
+void tideBands(vec3 p, vec3 N, float hgt, float macro2, float dist, float k, inout vec3 alb, inout float rgh) {
+  float a = texture(tDat, vec3(p.xz / 5.3, 1.0)).b, b = texture(tDat, vec3(mat2(0.8, -0.6, 0.6, 0.8) * p.xz / 1.35, 2.0)).b, c = texture(tDat, vec3(p.xz / 23.0 + 0.2, 1.0)).b;
+  float h = p.y + (a - 0.5) * 0.4 + (c - 0.5) * 0.9 - (hgt - 0.5) * 0.25 + (1.0 - N.y) * 0.25;
+  vec3 stone = mix(alb, vec3(dot(alb, vec3(0.333))) * vec3(1.1, 1.05, 0.96), 0.45) * 1.25;
+  float high = smoothstep(1.5, 2.6, h);
+  stone = mix(stone, vec3(0.5, 0.48, 0.42), high * smoothstep(0.55, 0.8, b * 0.5 + c * 0.5) * 0.45);
+  stone = mix(stone, vec3(0.42, 0.2, 0.035), smoothstep(1.3, 1.8, h) * smoothstep(0.62, 0.74, a * 0.6 + b * 0.4) * 0.5);
+  vec3 black = vec3(0.058, 0.046, 0.030) * (0.7 + 0.7 * hgt);
+  vec3 shells = mix(vec3(0.235, 0.215, 0.175), vec3(0.052, 0.045, 0.036), smoothstep(0.46, 0.66, a * 0.7 + (1.0 - hgt) * 0.3) * 0.85) * (0.6 + 0.6 * hgt);
+  vec3 weed = mix(vec3(0.05, 0.042, 0.013), vec3(0.115, 0.088, 0.024), b) * (0.6 + 0.7 * hgt);
+  vec3 on = mix(weed, shells, smoothstep(-0.05, 0.2, h));
+  on = mix(on, black, smoothstep(0.42, 0.6, h));
+  on = mix(on, stone, smoothstep(1.0, 1.45, h) * 0.55 + smoothstep(1.3, 2.1, h) * 0.45);
+  alb = mix(alb, on, k);
+  rgh = mix(rgh, mix(0.62, 0.9, smoothstep(0.3, 1.4, h)), k);
+}
+
 // the larger shape of a blend: heights of the two layers decide which shows through
 float hb(float t, float ha, float hb2) { return clamp((t - 0.5) * 3.0 + 0.5 + (hb2 - ha) * 0.9 * t * (1.0 - t) * 4.0, 0.0, 1.0); }
 
@@ -246,7 +266,8 @@ Ground ground(vec3 p, vec3 N, vec4 surf, vec4 wetHint, float turf, float dist, f
   float macro2 = texture(tDat, vec3(p.xz / 97.0 + 0.5, 1.0)).b;
   float slope = 1.0 - N.y;
   float h = p.y;
-  float forest = surf.x, shingle = surf.y, dry = surf.z;
+  float forest = surf.x, shingle = min(surf.y, 1.0), dry = surf.z;
+  float skerry = clamp(surf.y - 1.0, 0.0, 1.0);             // a rock the sea washes (skerries.js): bare all over, however flat
 
   // weights, layered: ground (grass / forest floor) → beach → rock → snow
   // the turf ends along a line as ragged as the tufts themselves (sharp up close, softer once they are too
@@ -275,6 +296,7 @@ Ground ground(vec3 p, vec3 N, vec4 surf, vec4 wetHint, float turf, float dist, f
     float up = min(N.y, 1.0 - 0.52 * face);
     N = vec3(N.xz * sqrt((1.0 - up * up) / max(1.0 - N.y * N.y, 1e-4)), up).xzy;
   }
+  rock = max(rock, smoothstep(0.25, 0.7, skerry));
   rock = max(rock, smoothstep(360.0, 540.0, h + (macro - 0.5) * 120.0) * 0.85);
   float snowLine = mix(uSnowLine, -50.0, uSnowCover);
   float snow = smoothstep(snowLine - 30.0, snowLine + 30.0, h + (macro - 0.5) * 90.0) * (1.0 - smoothstep(0.45, 0.68, slope));
@@ -313,12 +335,20 @@ Ground ground(vec3 p, vec3 N, vec4 surf, vec4 wetHint, float turf, float dist, f
   if (r > 0.002) {
     float loose = step(0.01, steep), big = 0.5, lay = layAt(p);
     if (steep > 0.01) rockLayer(p, N, 0.9, alb2, nrm2, hgt2, rgh2);       // (a constant: one or the other is compiled)
-    else cliffLayer(p, N, lay, face, dist, far, alb2, nrm2, hgt2, rgh2, big);
+    else {
+      cliffLayer(p, N, lay, face, dist, far, alb2, nrm2, hgt2, rgh2, big);
+      if (skerry > 0.01) {                     // cracked and blocky all over, on the flat too
+        vec3 a4 = vec3(0.0), n4 = vec3(0.0); float h4 = 0.0, r4 = 0.0, k4 = 0.7 * smoothstep(0.3, 0.8, skerry);
+        rockLayer(p, N, 1.25, a4, n4, h4, r4);
+        alb2 = mix(alb2, a4, k4); nrm2 = mix(nrm2, n4, k4); hgt2 = mix(hgt2, h4, k4);
+      }
+    }
     alb2 *= mix(vec3(0.95, 0.91, 0.85), vec3(1.0, 0.9, 0.78), macro);   // warm grey-brown stone
     float mossy;
     alb2 = rockColor(alb2, p, N, lay + (big - 0.5) * 2.0, min(N.y, 1.0 - 0.7 * face), hgt2, macro, macro2, dist, loose, nrm2, mossy);
     nrm2 /= mix(1.0, 1.0 - far * 0.6, 1.0 - loose);         // what relief a cliff has is seen from far off (it's faded below, with the rest)
     rgh2 = mix(rgh2, 0.95, mossy);
+    if (skerry > 0.01) tideBands(p, N, hgt2, macro2, dist, smoothstep(0.3, 0.8, skerry), alb2, rgh2);
     alb = mix(alb, alb2, r); nrm = mix(nrm, nrm2, r); hgt = mix(hgt, hgt2, r); rgh = mix(rgh, rgh2, r);
   }
   if (snow > 0.002) {
@@ -458,5 +488,7 @@ export function patchGround(shader, terrain) {
       Ground gr = ground(vWPos, normalize(vWNorm), vSurf, vWet, vTurf, length(vWPos - cameraPosition), ${terrain ? '0.0' : '0.25'});
       diffuseColor.rgb = gr.albedo;`)
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gr.rough;')
-    .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(gr.normal, 0.0)).xyz);');
+    .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(gr.normal, 0.0)).xyz);')
+    // a skerry's dark rock lies flat, and the painted look has no dark ink by day but blues and greens: marked for the browns and grays of animals' coats (motion.js)
+    .replace('#include <dithering_fragment>', '#include <dithering_fragment>\npc_motion.a = smoothstep(1.3, 1.8, vSurf.y) * smoothstep(0.2, 0.6, vWPos.y);');
 }

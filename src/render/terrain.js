@@ -8,12 +8,12 @@ import { HALF } from '../world/island.js';
 import { FALL } from '../world/rivers.js';
 import { riverMesh } from './riverWater.js';
 import { lens } from './lens.js';
-import { TILE, fallBoxes, touches } from '../world/ground.js';
+import { TILE, fallBoxes, reefBoxes, touches } from '../world/ground.js';
 
 const N = 64;                  // cells per tile side
 const ROOT = HALF * 2;         // the root tile covers the whole square
 const MIN_SIZE = TILE;         // the finest tiles: CELL (1.5 m) cells (world/ground.js works out the ground as drawn here)
-// (except round a waterfall, where they split once more, to 0.75 m, so the lip and the rock stay crisp)
+// (except round a waterfall or a skerry, where they split once more, to 0.75 m, so the lip and the rock stay crisp)
 const SPLIT = 1.9;             // split when nearer than SPLIT × the tile's size
 const CLOSER = 5;              // at most this many times nearer than it is, for what binoculars magnify (lens.js)
 const KEEP = 900;              // tiles kept in memory, at most
@@ -69,8 +69,8 @@ export class Terrain {
     this.shown = [];
   }
 
-  /** The waterfalls (rivers.js, `plan.falls`): the ground round them is drawn finer. */
-  setFalls(F) { this.falls = fallBoxes(F, FALL); }
+  /** The waterfalls (rivers.js, `plan.falls`), and the skerries: the ground round them is drawn finer. */
+  setFalls(F, island) { this.falls = [...fallBoxes(F, FALL), ...reefBoxes(island)]; }
 
   tile(level, i, j) {
     const k = `${level}:${i}:${j}`;

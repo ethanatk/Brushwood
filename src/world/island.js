@@ -3,13 +3,14 @@
 // the same. Same arithmetic rules as noise.js: + - * / sqrt and integer hashing only.
 //
 // From the shore inward:
-//   coast      beaches, shingle and sea cliffs, with sea stacks standing off the cliffs
+//   coast      beaches, shingle and sea cliffs, with sea stacks standing off the cliffs, and low skerries off the open points (skerries.js)
 //   lowland    rolling ground that rises from the shore
 //   mountains  relief.js (from the RPG): valley floors, flanks, horns, tables and cliff bands;
 //              valleys follow the zero lines of a slow noise, as the RPG's paths did
 
 import { createNoise, smooth, lerp } from './noise.js';
 import { createRelief } from './relief.js';
+import { createSkerries } from './skerries.js';
 import { planRivers, riverQuery, GRID } from './rivers.js';
 
 export const ISLAND_R = 3500;      // m: about how far the shore lies from the middle
@@ -99,13 +100,16 @@ export function createIsland(seed = 1701) {
       if (ec > -25 || ec < -320 || cliffiness(cx, cz) < 0.45) continue;
       const d = Math.sqrt(dx * dx + dz * dz) + 3.5 * noise(x / 7, z / 7, 146) + 2 * noise(x / 2.5, z / 2.5, 147);
       const H = 12 + 40 * hash(i, j, 145);
-      const y = (H + 8) * smooth(R * 1.2, R * 0.8, d) - 8 + 2.5 * noise(x / 6, z / 6, 148);
+      const y = (H + 8) * smooth(R * 1.2, R * 0.8, d) - 8 + 2.5 * noise(x / 6, z / 6, 148) - 1.6 * Math.max(d - R * 1.2, 0);      // (its foot runs down to the sea bed)
       if (y > best) best = y;
     }
     return best;
   }
 
-  const out = { h: 0, e: 0, m: 0, cliffy: 0, forest: 0, shingle: 0, dry: 0, meadow: 0, turf: 0, water: null };
+  // ---- skerries: low bare rocks off the open points
+  const skerries = createSkerries({ hash, noise }, { inland, cliffiness, stacks });
+
+  const out = { h: 0, e: 0, m: 0, cliffy: 0, forest: 0, shingle: 0, dry: 0, meadow: 0, turf: 0, skerry: 0, water: null };
 
   /** The land as it lies before the water shapes it. */
   function bare(x, z) {
@@ -118,6 +122,11 @@ export function createIsland(seed = 1701) {
       h += lowland(x, z, e) + mountains(x, z, m);
     }
     if (e < 30 && cliffy > 0.4) h = Math.max(h, stacks(x, z));
+    out.skerry = 0;                     // 1 on a skerry's rock
+    if (e < -10 && e > -350) {
+      const s = skerries.at(x, z);
+      if (s > h - 2) { out.skerry = smooth(-1.5, 0.5, s - h); h = 0.5 * (h + s + Math.sqrt((h - s) * (h - s) + 0.6 * smooth(-1, -4, h))); }     // (its foot runs out into the sea bed)
+    }
     out.h = h; out.e = e; out.m = m; out.cliffy = cliffy;
     return h;
   }
@@ -153,10 +162,11 @@ export function createIsland(seed = 1701) {
     // some metres. The ground's colour (terrainMaterial.js) and the grass standing on it (tileWorker.js)
     // both go by this, so they thin out together.
     out.turf = h < 0.5 ? 0 : h > 6 ? 1 : Math.min(Math.max(0.5 + 0.34 * (h - 3.1 + 1.1 * noise(x / 19, z / 19, 301) + 0.55 * noise(x / 5.5, z / 5.5, 302)), 0), 1);
+    if (out.skerry > 0) { out.turf *= 1 - out.skerry; out.shingle += out.skerry; }       // (over 1: bare rock, washed by the sea: terrainMaterial.js)
     return out;
   }
 
   const height = (x, z) => sample(x, z).h;
 
-  return { seed, sample, height, inland, hash, noise, fbm, planWater, useWater, get waterPlan() { return waterPlan; } };
+  return { seed, sample, height, inland, skerries, hash, noise, fbm, planWater, useWater, get waterPlan() { return waterPlan; } };
 }

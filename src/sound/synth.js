@@ -562,6 +562,31 @@ function grunt(r, k) {
   return [fade(filt(o, 'hp', 60), 0.08)];
 }
 
+/** A Steller sea lion roars: no bark, as other sea lions have, but a long, low, rough bellow with a rattle in it, that swells as its mouth opens and dies away in its throat.
+ *  Bulls' are these played lower, young ones' higher. */
+function bellow(r, k) {
+  const T = between(r, 1.25, 1.9), o = new Float32Array(len(T + 0.7)), f0 = between(r, 88, 112), beat = between(r, 23, 31), top = between(r, 0.32, 0.5), open = (u) => smooth(0, 0.28, u) * (1 - smooth(0.62, 1, u));
+  const loud = (u) => smooth(0, 0.16, u) * (1 - smooth(0.6, 1, u)) * (0.86 + 0.14 * Math.sin(5 * u + k));
+  voiced(o, 0.02, T, r, {
+    hz: (t) => f0 * (0.84 + 0.26 * Math.sin(Math.PI * Math.min(t / T / (2 * top), 1)) - 0.14 * smooth(0.6, 1, t / T)), buzz: 0.82, buzzAt: beat, breath: 0.5,
+    tone: (f) => 0.8 * hump(f, 300, 170) + 0.75 * hump(f, 620, 230) + 0.36 * hump(f, 1150, 330) + 0.2 * hump(f, 1900, 500) + 0.25 * hump(f, 130, 90), loud,
+  });
+  // the breath that tears through it, opening with the mouth
+  let ph = 0;
+  add(o, mul(sweep(pink(o.length, r), 'bp', (i) => 380 + 520 * open(Math.max(i / RATE - 0.02, 0) / T), 0.9), (i) => { const t = i / RATE - 0.02, u = t / T; ph += (TAU * beat * (1 + 0.12 * Math.sin(7 * t))) / RATE; return t < 0 || u > 1 ? 0 : 1.5 * loud(u) * (0.45 + 0.55 * Math.sin(ph) ** 2); }));
+  return [fade(filt(filt(o, 'hp', 48), 'lp', 4200), 0.12)];
+}
+
+/** ... and growls at one that lies too close: short, wet and grudging, or two run together. */
+function grouch(r, k) {
+  const o = new Float32Array(len(1.5)), f0 = between(r, 92, 120), mouth = between(r, 0.92, 1.08);
+  for (const [at, T, g] of k % 2 ? [[0.01, between(r, 0.3, 0.42), 0.8], [between(r, 0.46, 0.56), between(r, 0.4, 0.6), 1]] : [[0.01, between(r, 0.55, 0.9), 1]]) voiced(o, at, T, r, {
+    hz: (t) => f0 * (1.06 - 0.22 * (t / T)), buzz: 0.88, buzzAt: between(r, 26, 38), breath: 0.6,
+    tone: (f) => 0.9 * hump(f, 270 * mouth, 150) + 0.5 * hump(f, 560 * mouth, 190) + 0.2 * hump(f, 1300, 380), loud: (u) => g * smooth(0, 0.14, u) * (1 - smooth(0.55, 1, u)),
+  });
+  return [fade(filt(o, 'hp', 55), 0.08)];
+}
+
 /** A bald eagle: not the scream the films give it, but a thin, high chatter. A few notes apart, then a run of them, falling and hurrying, that gives out.
  *  They come when its bill opens (the call in blender/eagle_moves.py: 21 to its 4 s, from the third to the eighteenth). */
 function chatter(r) {
@@ -1103,6 +1128,8 @@ export const SOUNDS = {
   snort: H('AMB-15', 'A deer’s alarm', 4, snort, 0.8),
   puff: H('AMB-17', 'A seal comes up for breath', 5, puff, 0.6),
   grunt: H('AMB-17', 'A seal grunts', 6, grunt, 0.7),
+  bellow: H('AMB-26', 'A sea lion roars', 6, bellow, 0.85),
+  grouch: H('AMB-26', 'A sea lion growls', 5, grouch, 0.7),
   chatter: H('AMB-10', 'A bald eagle’s call', 4, chatter, 0.7),
   croaks: H('AMB-08', 'A raven croaks', 4, croaks, 0.75),
   croak: H('AMB-08', 'A raven, on the wing', 4, croak, 0.75),

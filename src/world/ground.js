@@ -1,5 +1,5 @@
 // The ground as it is drawn near you (render/terrain.js): flat triangles between points CELL apart (half that round a
-// waterfall), not the island's own smooth shape between them. On gentle ground the two are within a few cm; where it's
+// waterfall or a skerry), not the island's own smooth shape between them. On gentle ground the two are within a few cm; where it's
 // steep they part company: a cliff that rises 35 m in 3 m is drawn as a slope cut straight across from its foot to
 // its top, metres above where the real foot of it is. So whoever stands or climbs goes by this instead, and their
 // feet are on the ground you see and their eyes never inside it.
@@ -7,7 +7,7 @@ import { HALF } from './island.js';
 
 export const CELL = 1.5;                // m between the points of the finest tiles drawn
 export const TILE = 96;                 // m: the size of those tiles
-const FINE = 2;                         // round a waterfall they split once more
+const FINE = 2;                         // round a waterfall or a skerry they split once more
 
 /** Boxes round the waterfalls (rivers.js, `plan.falls`, FALL numbers each), inside which the ground is drawn finer. */
 export function fallBoxes(F, fall) {
@@ -15,6 +15,9 @@ export function fallBoxes(F, fall) {
   for (let f = 0; f < F.length; f += fall) out.push([Math.min(F[f], F[f + 3]) - 10, Math.min(F[f + 1], F[f + 4]) - 10, Math.max(F[f], F[f + 3]) + 10, Math.max(F[f + 1], F[f + 4]) + 10]);
   return out;
 }
+
+/** ... and round the skerries (skerries.js), whose steps and clefts would be lost otherwise. */
+export const reefBoxes = (isl) => isl.skerries.reefsIn(-HALF, -HALF, HALF, HALF).map((R) => [R.x - R.r, R.z - R.r, R.x + R.r, R.z + R.r]);
 
 /** Does the square tile at (x0, z0), `size` across, reach into any of `boxes`? */
 export const touches = (boxes, x0, z0, size) => !!boxes?.some(([a, b, c, d]) => c > x0 && a < x0 + size && d > z0 && b < z0 + size);
@@ -30,7 +33,7 @@ export class Ground {
 
   /** How far apart the points are drawn about (x, z). */
   cell(x, z) {
-    if (!this.boxes && this.island.waterPlan) this.boxes = fallBoxes(this.island.waterPlan.falls, this.fall);
+    if (!this.boxes && this.island.waterPlan) this.boxes = [...fallBoxes(this.island.waterPlan.falls, this.fall), ...reefBoxes(this.island)];
     const x0 = -HALF + Math.floor((x + HALF) / TILE) * TILE, z0 = -HALF + Math.floor((z + HALF) / TILE) * TILE;
     return touches(this.boxes, x0, z0, TILE) ? CELL / FINE : CELL;
   }

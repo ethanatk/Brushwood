@@ -30,11 +30,14 @@ const UP = new THREE.Vector3(0, 1, 0);
 const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
 const turnTo = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
+/** What the rest goes by, so that another of their kind can go by its own (seaLionView.js). */
+export const SEAL_SEEN = { FAR, NEAR, LAND, TURNS, LOOKS, NECK, ACTS, SIZE, sleep: ACT.sleep };
+
 export class SealView {
   /** ground(x, z): as drawn. water(x, z): how high the sea stands there now, over its usual level. people(): [{ x, y, z }], everyone as drawn.
    *  splash(x, y, z, hard, fx, fz): something hits the water. lamps(): lights shining (fireLight.js). compile(root): get its shaders ready. */
-  constructor(scene, ground, shadowed, { people, lamps, water, splash, compile }) {
-    Object.assign(this, { scene, ground, shadowed, people, lamps, water, splash, compile });
+  constructor(scene, ground, shadowed, { people, lamps, water, splash, compile }, K = SEAL_SEEN) {
+    Object.assign(this, { scene, ground, shadowed, people, lamps, water, splash, compile, K });
     this.ready = false;
     this.sparks = [];                   // eyes shining this frame: [{ x, y, z, bright }]
     this.rigs = new Map();              // id → the figure drawn for it
@@ -129,13 +132,13 @@ export class SealView {
     for (const d of all) {
       const x = d.x - c.x, z = d.z - c.z, far = Math.hypot(x, z);
       const near = far / (lens.takes(x, z, 2, 0.1) ? lens.zoom : 1);          // how near it looks: through binoculars (lens.js), nearer than it is
-      if (near > FAR) continue;
+      if (near > this.K.FAR) continue;
       let r = this.rigs.get(d.id);
       if (!r && !this.spare.length && built++) continue;                      // (a new figure takes some ms to put together: one a frame)
       here.add(d.id);
       if (!r) this.rigs.set(d.id, (r = this.take(d)));
       this.pose(r, d, near, far, dt, who, far < 12 || x * fx + z * fz > -4);
-      if (lamps.length && far < SHINES && !r.sunk && d.act !== ACT.sleep) shining(r.bones.head, r.eyes, c, lamps, this.sparks);
+      if (lamps.length && far < SHINES && !r.sunk && d.act !== this.K.sleep) shining(r.bones.head, r.eyes, c, lamps, this.sparks);
     }
     for (const [id, r] of this.rigs) if (!here.has(id)) { r.root.visible = false; this.spare.push(r); this.rigs.delete(id); }
   }
@@ -143,9 +146,9 @@ export class SealView {
   /** A figure for one that has just come into sight. */
   take(d) {
     const r = this.spare.pop() ?? this.build(), late = [...d.id].reduce((s, ch) => (s * 31 + ch.charCodeAt(0)) % 997, 7) / 997;
-    r.size = SIZE[d.kind]; r.root.scale.setScalar(r.size); this.dress(r, d.coat);
+    r.size = this.K.SIZE[d.kind]; r.root.scale.setScalar(r.size); this.dress(r, d.coat);
     r.bones.head.scale.setScalar(d.kind === 'young' ? this.info.youngHead : 1);
-    Object.assign(r, { fresh: true, act: d.act, since: 0, last: null, speed: 0, rise: 0, phase: late, look: 0, pitch: 0, roll: 0, y: 0, lift: 0, wet: LAND.has(d.act) ? 0 : 1, sunk: false, wake: 0, breath: late * 5 });
+    Object.assign(r, { fresh: true, act: d.act, since: 0, last: null, speed: 0, rise: 0, phase: late, look: 0, pitch: 0, roll: 0, y: 0, lift: 0, wet: this.K.LAND.has(d.act) ? 0 : 1, sunk: false, wake: 0, breath: late * 5 });
     for (const n in r.clips) { r.clips[n].w = 0; r.clips[n].t = late * r.clips[n].long; }
     r.root.visible = true;
     return r;
@@ -158,14 +161,14 @@ export class SealView {
     r.fresh = false; r.far = near;
     if (!fresh && dt > 0) {
       const spun = Math.abs(turnTo(d.yaw - r.last.yaw)) / dt, k = 1 - Math.exp(-dt * 9);
-      r.speed += (Math.min(LAND.has(d.act) ? Math.max(moved / dt, spun * 0.3) : moved / dt, 6) - r.speed) * k;        // turning on the spot, it heaves itself round
+      r.speed += (Math.min(this.K.LAND.has(d.act) ? Math.max(moved / dt, spun * 0.3) : moved / dt, 6) - r.speed) * k;        // turning on the spot, it heaves itself round
       r.rise += (clamp((d.y - r.last.y) / dt, -4, 4) - r.rise) * k;
     }
     r.last = { x: d.x, y: d.y, z: d.z, yaw: d.yaw };
     const before = r.since;
     if (d.act !== was) { r.act = d.act; r.since = 0; if (!fresh) this.turns(r, d, was); } else r.since += dt;
-    for (const m of r.near) m.visible = near < NEAR;
-    for (const m of r.afar) m.visible = near >= NEAR;
+    for (const m of r.near) m.visible = near < this.K.NEAR;
+    for (const m of r.afar) m.visible = near >= this.K.NEAR;
 
     this.move(r, dt, fresh, was);
     this.place(r, d, dt, fresh);
@@ -253,17 +256,17 @@ export class SealView {
 
   /** Its head turned to whoever it's watching. */
   gaze(r, d, dt, who) {
-    const most = TURNS[ACTS[d.act]] ?? 0;
+    const most = this.K.TURNS[this.K.ACTS[d.act]] ?? 0;
     let want = 0;
     if (most) {
-      let n = null, m = LOOKS;
+      let n = null, m = this.K.LOOKS;
       for (const p of who) { const e = Math.hypot(p.x - d.x, p.z - d.z); if (e < m) { m = e; n = p; } }
       if (n) { const off = turnTo(Math.atan2(d.x - n.x, d.z - n.z) - d.yaw); want = Math.abs(off) > 2.6 ? 0 : clamp(off, -most, most); }
     }
     r.look += (want - r.look) * (1 - Math.exp(-dt * 3.5));
     if (Math.abs(r.look) < 0.01) return;
     r.root.updateMatrixWorld();
-    for (const [n, k] of NECK) {
+    for (const [n, k] of this.K.NECK) {
       const b = r.bones[n], p = b.parent.getWorldQuaternion(this.p);
       this.q.setFromAxisAngle(UP, r.look * k);
       b.quaternion.premultiply(p).premultiply(this.q).premultiply(p.invert());
@@ -272,5 +275,5 @@ export class SealView {
   }
 
   /** For the shadows a fire throws. */
-  casters() { return this.ready ? [...this.rigs.values()].filter((r) => r.root.visible && r.far < 60 && LAND.has(r.act)).map((r) => r.root) : []; }
+  casters() { return this.ready ? [...this.rigs.values()].filter((r) => r.root.visible && r.far < 60 && this.K.LAND.has(r.act)).map((r) => r.root) : []; }
 }

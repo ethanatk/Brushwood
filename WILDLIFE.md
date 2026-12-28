@@ -30,7 +30,7 @@ nesting puffins and no salmon runs.
 | | **In the sea** | | |
 | [x] | Harbor seal | Hauled out on low beaches, or a head watching from the water | Most coast trips |
 | [x] | Sea otter | On its back in calm bays | Some boat trips |
-| [ ] | Steller sea lion | Offshore rocks, in noisy groups | Some boat trips |
+| [x] | Steller sea lion | Offshore rocks, in noisy groups | Some boat trips |
 | [ ] | Humpback whale | Offshore: a spout, a back, a tail, very rarely a breach | Every few days |
 | [ ] | Orca | Passing offshore, a few together | Rare |
 | | **Large birds** | | |
@@ -634,7 +634,7 @@ What it shares with the otters, the shore and going in and out of the water, is 
 
 **Facts used:** size, color, white patches, tail, food and quick, darting ways (Alaska Department of Fish and Game); pointed flat face, partly webbed toes, living alone (Animal Diversity Web); mink of Southeast Alaska keeping to a narrow strip of beach in winter, feeding in tide pools (U.S. Forest Service, FEIS); bounding up to 6.5 km/h (Wikipedia); dives of about ten seconds, under half a meter deep (Bagniewska 2015, Animal Biotelemetry); a mink with a gunnel (Bob Armstrong's photograph, Juneau Empire). The run's 2.6 m/s is an estimate for a short dash.
 
-## The Steller sea lion (design approved by Ethan 28DEC2026; not in the game yet)
+## The Steller sea lion (design approved by Ethan 28DEC2026; in the game the same day)
 
 **The animal.** `blender/sealion.py` (shape and coats) and `blender/sealion_moves.py` (skeleton and movements) write `sealion.glb` and `sealion.json`; `design/sealion.html` shows it. Two bodies on one skeleton, life-size: a bull of about 3.05 m and a female of 2.5 m. A young one is the female at 0.66 with a larger head (`youngHead`). It borrows from the seal's scripts and changes nothing in them.
 
@@ -657,6 +657,38 @@ What it shares with the otters, the shore and going in and out of the water, is 
 
 **Painted style.** Tried on seed 1701 on a temporary low rock beside a sea stack and in the water there: sun, the shaded side, dusk and night; from about 4 m, 10 m, 27 m and 45 m. The deer's and the seal's inks both turned the tawny coats khaki, so it should have its own: `inks` in `sealion.json`, 14 colors as `SEAL_INKS` in `paint.js`. With those the coats stay warm and stand clear of the rock. Not tried: rain, fog, a windstorm, through the binoculars.
 
-**Nowhere to lie yet.** Seed 1701 has 19 sea stacks standing free of the shore, and none will do: their tops are 14 to 52 m up (`stacks()` in `island.js` makes them 12 to 52 m high) and their sides are cliffs. None has even 20 square meters that is both low (0.3 to 4 m) and gentler than 25 degrees. **Only suggested, not made:** a few low skerries, 15 to 30 m across and 1 to 3 m high, with flat, worn tops and one side sloping into the sea, off the outer coast or at the foot of some stacks. Harbor seals, gulls and river otters could use them too.
+**Where to lie.** Seed 1701's 19 sea stacks are cliffs 14 to 52 m high, no use to a sea lion. Ethan agreed to low rocks offshore (28DEC2026): the skerries, below.
 
 **Facts used:** size, colors, darker chest and belly, black bare skin, roars rather than barks, bodies overlapping, beaches, ledges and reefs, births from mid-May (NOAA Fisheries); mane, tan to reddish (National Park Service, Kenai Fjords); head, muzzle, eyes and ears (Naturalis, Marine Mammals; OBIS-SEAMAP); mothers nursing for one to three years and young at haul-outs in winter (Trites et al. 2006; Hastings et al. 2021); wave-cut platforms and exposed rock (Ban 2005); limbs moving in turn at a walk (Beentjes 1990, on Hooker's sea lion) and hind limbs together when faster (Kerr et al. 2022); swimming speeds (Ware et al. 2016; Stelle et al. 2000). Land speeds and the porpoising are guesses.
+
+### The skerries (src/world/skerries.js; on every island; not reviewed by Ethan yet)
+
+Low, bare rocks 75 to 260 m off the open, rocky points: 8 on the default island (28, 14 and 11 on seeds 7, 42 and 99). Each is a main rock some 30 to 45 m long, 2.4 to 3.3 m high on the default island, with 2 to 5 smaller ones in line with it.
+
+- **Realism** (Ethan asked for a double check). Each is a slab tilted the way all the island's beds tilt: a long ramp into the sea on one side, a broken, stepped edge on the other, clefts along its joints, a shoal around it where the surf breaks, then a drop to the sea bed. Bands as on a real shore: weed at the waterline, barnacles and mussels, a black band of lichen, then bare stone paled by salt and birds. Nothing grows on them and no boulders lie there.
+- From sources: sea lions use exposed, sloping rock and reefs (Ban 2005; National Park Service, Kenai Fjords); the black *Verrucaria* lichen marks the top of the tide zone (NOAA ShoreZone); skerries are what's left of stacks and headlands, worn along their joints (Geological Conservation Review, Coastal Geomorphology). **Not found, so judged by eye:** measured heights and slopes of haul-outs, and how high the bands reach on an outer coast.
+- In the Painted look the dark band came out indigo: the day's only dark inks are blues and greens, and only cliffs were spared them. Skerry rock now takes the brown and gray inks of animals' coats (marked in `terrainMaterial.js`, held to them in `paint.js`).
+- Nothing else on the island changed but the feet of the sea stacks, more than 5 m under water: they now slope down instead of ending in a wall that showed through the shoals.
+
+### How it lives (src/game/seaLions.js, drawn by src/render/seaLionView.js; not reviewed by Ethan yet)
+
+It goes by the harbor seals' rules (`seals.js`, `sealView.js`: both now take what sets a kind apart as a table, and the seals live as before).
+
+- **Where and who:** on 5 of the default island's 8 skerries, 9 to 15 on each: 62 in all, with one or two bulls, females, and last year's young.
+- **Their day:** most asleep, on belly or side or sitting up; others look about, scratch, or roar. Every 7 to 26 s two who lie close fall out: one turns on the other, and it answers or only grumbles. Now and then one goes for a swim or comes ashore up the ramp, round the others. About nine in ten are on the rock at midday, half at night, none in a storm.
+- **Getting away:** each has its own way over the rock, never steeper than it can climb: to an edge with deep water below, where it plunges, or else down the slab. All are in the water within 10 to 16 s. They porpoise off, stop, and rise to look back; one that finds you sitting still comes nearer. The first is on the rock again after 4 to 6 minutes.
+- They're harmless, and can't be approached to touch: they always leave first.
+
+| How you come | Heads up | The first goes | All go |
+|---|---|---|---|
+| Canoe, easy strokes | 15 m | 9 m | 9 m |
+| Canoe, hard strokes | 33 m | 23 m | 16 m |
+| Motorboat | 80 m | 56 m | 42 m |
+| Swimming | 26 m | 19 m | 15 m |
+
+These distances are the game's: in life people are asked to stay 100 yards off.
+
+- **Voices** (AMB-26): roars that carry about 440 m, lower from bulls and higher from the young; growls; a blown breath; the plunge. Made in code and not judged by ear.
+- **To find them:** testing tools, "Sea lions (to find them)". Two of the five rocks have no good place on shore to see them from; for those, take a boat.
+- `node tools/checkSeaLions.mjs` checks the rocks, places, ways, life, distances, flight, day and what friends see. A skerry takes 50 ms to look over, so it's spread over some seconds as you come near.
+- Seen in the game as stills only: by day, dusk and in a windstorm, near and at boat's distance, plunging, and at sea. The pane was hidden and drew about 1 picture a second, so nobody has judged them moving at full speed, or measured the frame rate. Not looked at: night, fog, two players for real.
