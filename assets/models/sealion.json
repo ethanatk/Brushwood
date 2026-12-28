@@ -1,0 +1,234 @@
+{
+ "sizes": {
+  "bull": 1.22,
+  "cow": 1.0,
+  "young": 0.66
+ },
+ "youngHead": 1.14,
+ "bullPrefix": "bull_",
+ "coats": {
+  "buff": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "blond": [
+   1.1,
+   1.13,
+   1.2
+  ],
+  "tawny": [
+   0.82,
+   0.76,
+   0.7
+  ],
+  "russet": [
+   0.7,
+   0.55,
+   0.45
+  ],
+  "young": [
+   0.52,
+   0.45,
+   0.42
+  ]
+ },
+ "wears": {
+  "bull": [
+   "tawny",
+   "buff",
+   "russet"
+  ],
+  "cow": [
+   "buff",
+   "blond",
+   "tawny"
+  ],
+  "young": [
+   "young"
+  ]
+ },
+ "wet": [
+  0.72,
+  0.72,
+  0.74
+ ],
+ "water": 0.0,
+ "ends": {
+  "plunge": {
+   "on": 2.55,
+   "up": -1.85,
+   "down": 38
+  },
+  "dive": {
+   "on": 1.55,
+   "up": -1.05,
+   "down": 38
+  }
+ },
+ "edge": {
+  "plunge": 0.6,
+  "haul": -0.75
+ },
+ "drop": 0.8,
+ "ledge": 0.35,
+ "lies": {
+  "slope": 18,
+  "climbs": 30,
+  "tilt": 10,
+  "bump": 0.1,
+  "room": [
+   3.0,
+   1.2
+  ],
+  "apart": {
+   "side": 1.2,
+   "line": 2.0,
+   "bulls": 3.2
+  },
+  "highest": 4.0,
+  "lowest": 0.5,
+  "looks": 1.0
+ },
+ "inks": [
+  "#15110d",
+  "#2b2019",
+  "#463424",
+  "#64492f",
+  "#85633f",
+  "#a67f52",
+  "#c29c6b",
+  "#d8b98a",
+  "#ead5ae",
+  "#f5ead0",
+  "#3a3330",
+  "#6b5d4e",
+  "#8f8270",
+  "#b5a892"
+ ],
+ "starts": {
+  "haul": {
+   "on": -2.75,
+   "up": -0.35
+  },
+  "surface": {
+   "on": -1.55,
+   "up": -1.05,
+   "down": -38
+  }
+ },
+ "clips": {
+  "sleep": {
+   "seconds": 12.0,
+   "speed": 0
+  },
+  "side": {
+   "seconds": 13.0,
+   "speed": 0
+  },
+  "doze": {
+   "seconds": 12.0,
+   "speed": 0
+  },
+  "prop": {
+   "seconds": 10.0,
+   "speed": 0
+  },
+  "preen": {
+   "seconds": 8.0,
+   "speed": 0
+  },
+  "roar": {
+   "seconds": 8.0,
+   "speed": 0,
+   "marks": [
+    0.16,
+    0.5
+   ]
+  },
+  "threat": {
+   "seconds": 5.5,
+   "speed": 0,
+   "marks": [
+    0.12,
+    0.45,
+    0.74
+   ]
+  },
+  "grumble": {
+   "seconds": 7.0,
+   "speed": 0,
+   "marks": [
+    0.4
+   ]
+  },
+  "walk": {
+   "seconds": 1.0667,
+   "speed": 0.55
+  },
+  "hurry": {
+   "seconds": 0.6333,
+   "speed": 1.45
+  },
+  "climb": {
+   "seconds": 1.3333,
+   "speed": 0.36
+  },
+  "slide": {
+   "seconds": 1.0,
+   "speed": 0
+  },
+  "rise": {
+   "seconds": 1.9,
+   "speed": 0,
+   "once": true
+  },
+  "lie": {
+   "seconds": 1.8,
+   "speed": 0,
+   "once": true
+  },
+  "plunge": {
+   "seconds": 1.3,
+   "speed": 0,
+   "once": true,
+   "marks": [
+    0.62
+   ]
+  },
+  "haul": {
+   "seconds": 3.0,
+   "speed": 0,
+   "once": true,
+   "marks": [
+    0.36
+   ]
+  },
+  "bob": {
+   "seconds": 9.0,
+   "speed": 0
+  },
+  "cruise": {
+   "seconds": 1.7,
+   "speed": 1.2
+  },
+  "swim": {
+   "seconds": 1.7,
+   "speed": 2.2
+  },
+  "porpoise": {
+   "seconds": 1.4,
+   "speed": 4.2
+  },
+  "dive": {
+   "seconds": 1.4,
+   "speed": 0,
+   "once": true
+  },
+  "surface": {
+   "seconds": 1.5,
+   "speed": 0,
+   "once": true
+  }
+ }
+}

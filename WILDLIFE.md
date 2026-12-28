@@ -633,3 +633,30 @@ What it shares with the otters, the shore and going in and out of the water, is 
 **Not done:** minks and otters pay each other no heed; they take nothing from the fishing; no musk, tracks or young; not tried with a second player in the game, only in the check.
 
 **Facts used:** size, color, white patches, tail, food and quick, darting ways (Alaska Department of Fish and Game); pointed flat face, partly webbed toes, living alone (Animal Diversity Web); mink of Southeast Alaska keeping to a narrow strip of beach in winter, feeding in tide pools (U.S. Forest Service, FEIS); bounding up to 6.5 km/h (Wikipedia); dives of about ten seconds, under half a meter deep (Bagniewska 2015, Animal Biotelemetry); a mink with a gunnel (Bob Armstrong's photograph, Juneau Empire). The run's 2.6 m/s is an estimate for a short dash.
+
+## The Steller sea lion (design approved by Ethan 28DEC2026; not in the game yet)
+
+**The animal.** `blender/sealion.py` (shape and coats) and `blender/sealion_moves.py` (skeleton and movements) write `sealion.glb` and `sealion.json`; `design/sealion.html` shows it. Two bodies on one skeleton, life-size: a bull of about 3.05 m and a female of 2.5 m. A young one is the female at 0.66 with a larger head (`youngHead`). It borrows from the seal's scripts and changes nothing in them.
+
+- What tells it from the harbor seal: it sits up on its front flippers and walks on all four, with the hind ones turned forward under it; long, bare, nearly black flippers; small ears; and size. The bull has a huge neck and chest under a coarse mane, a broad blunt muzzle, and small eyes set wide apart.
+- Buff, blond, tawny and russet, darker on chest and belly. No picture textures: the colors are in the model, times the animal's own `coats` tint, times `wet` when wet. Skin and flippers are so dark that the tints leave them so. `wears` says who has which. The pale coat still shows when wet.
+- In late March there are no newborns (they come from mid-May), and few of the great breeding gatherings. So: females with last year's young, half-grown ones, and a bull or two.
+- `cowFar` (1,700 triangles) and `bullFar` (1,998) for the distance; near, 14,512 and 19,510.
+
+**Movements.** 22, each made for both bodies (the bull's have `bull_` before the name). At rest: sleep, side, doze (asleep sitting up), prop (looking about; most others begin and end here), preen. With neighbors: roar, threat, grumble. On land: walk (0.55 m/s), hurry (1.45), climb (0.36), slide, rise, lie. In and out: plunge, haul. At sea: bob (upright, looking), cruise (1.2), dive, swim (2.2), surface, porpoise (4.2). Speeds are for size 1.
+
+- Checked by measuring, on both bodies: loops close within 0.7 mm and joins within 0.6 mm; no flipper is asked to reach further than it can; planted flippers stay put in walk and climb. In `hurry` one slips for a single step as it lifts off.
+- Seen only as still poses and evenly timed strips. The design page plays at about 30 pictures a second, but nobody has reported on how it moves at full speed yet.
+
+**What the movements ask for** (all in `sealion.json`):
+
+- `water`: the surface is at height 0 in the clips at sea. `drop` (0.8 m) is how high the edge stands over the water in `plunge`, `ledge` (0.35 m) in `haul`; `edge` is where that edge lies along the clip; `ends` and `starts` say how far on and up, and how steeply tipped, the figure is where the next movement takes over. "The whole trip" on the design page plays them all joined.
+- `lies`: the ground it can lie on. Up to 18 degrees along the body and 10 across, no bumps over 0.10 m, as the trunk tilts only as a whole; it can climb 30 degrees; a clear space of 3.0 by 1.2 m each; between 0.5 and 4 m above the sea. `apart`: 1.2 m middle to middle side by side, 2.0 m in a line, 3.2 m between bulls. First guesses: no source gave figures. In life they often lie touching or on top of one another, which these poses can't do without passing through each other.
+- `looks`: how far round the head can turn, in radians.
+- No `murk` is needed: there's no pale rim at the waterline.
+
+**Painted style.** Tried on seed 1701 on a temporary low rock beside a sea stack and in the water there: sun, the shaded side, dusk and night; from about 4 m, 10 m, 27 m and 45 m. The deer's and the seal's inks both turned the tawny coats khaki, so it should have its own: `inks` in `sealion.json`, 14 colors as `SEAL_INKS` in `paint.js`. With those the coats stay warm and stand clear of the rock. Not tried: rain, fog, a windstorm, through the binoculars.
+
+**Nowhere to lie yet.** Seed 1701 has 19 sea stacks standing free of the shore, and none will do: their tops are 14 to 52 m up (`stacks()` in `island.js` makes them 12 to 52 m high) and their sides are cliffs. None has even 20 square meters that is both low (0.3 to 4 m) and gentler than 25 degrees. **Only suggested, not made:** a few low skerries, 15 to 30 m across and 1 to 3 m high, with flat, worn tops and one side sloping into the sea, off the outer coast or at the foot of some stacks. Harbor seals, gulls and river otters could use them too.
+
+**Facts used:** size, colors, darker chest and belly, black bare skin, roars rather than barks, bodies overlapping, beaches, ledges and reefs, births from mid-May (NOAA Fisheries); mane, tan to reddish (National Park Service, Kenai Fjords); head, muzzle, eyes and ears (Naturalis, Marine Mammals; OBIS-SEAMAP); mothers nursing for one to three years and young at haul-outs in winter (Trites et al. 2006; Hastings et al. 2021); wave-cut platforms and exposed rock (Ban 2005); limbs moving in turn at a walk (Beentjes 1990, on Hooker's sea lion) and hind limbs together when faster (Kerr et al. 2022); swimming speeds (Ware et al. 2016; Stelle et al. 2000). Land speeds and the porpoising are guesses.
