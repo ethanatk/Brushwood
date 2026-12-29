@@ -643,6 +643,44 @@ What it shares with the otters, the shore and going in and out of the water, is 
 
 **Facts used:** size, color, white patches, tail, food and quick, darting ways (Alaska Department of Fish and Game); pointed flat face, partly webbed toes, living alone (Animal Diversity Web); mink of Southeast Alaska keeping to a narrow strip of beach in winter, feeding in tide pools (U.S. Forest Service, FEIS); bounding up to 6.5 km/h (Wikipedia); dives of about ten seconds, under half a meter deep (Bagniewska 2015, Animal Biotelemetry); a mink with a gunnel (Bob Armstrong's photograph, Juneau Empire). The run's 2.6 m/s is an estimate for a short dash.
 
+## The brown bear (design approved by Ethan 28DEC2026; not in the game yet)
+
+**The animal.** `blender/bear.py` (shape and coat) and `blender/bear_moves.py` (skeleton and movements) write `bear.glb` and `bear.json`; `design/bear.html` shows him. One adult male, just out of his den: lean for a coastal bear but still heavy, in his full winter coat.
+
+- 1.26 m to the top of the hump (about 1.29 with the hair), 2.1 m long as he stands, 2.35 m up on his hind legs. Dark brown, paler over the hump and neck, darkest on the legs, with a tan muzzle and pale claws.
+- What makes him a coastal brown bear: the hump is the highest point of his back (a black bear's is the rump), a dished face, small round ears, long pale front claws, and brown fur without an inland grizzly's silver tips.
+- Near: 27,600 triangles, and 34,300 more of hair (`bearCoat`). `bearFar`: 4,600. `bear.glb` is 5.9 MB.
+
+**Movements**, 29 of them. At ease: stand, sniff, watch, sit, rest, graze. Busy: dig, turnstone (rolls a beach stone over and looks under it), rub (his back against a tree), shake. Up to see: rise, tall, drop. Down: sitdown, lie. Going: walk (1.15 m/s, rolling, pigeon-toed), amble (2.30, the quick walk he leaves at), lope (4.2), run (8.5), turnL and turnR (150°, 3.2 s). On 25° slopes: climb (0.85), descend (0.80), acrossL and acrossR (0.90), and uphill, downhill, haltL and haltR to stop there. Fur, hump, belly and rump follow through a moment late.
+
+- He never threatens: there is no charge, roar or bared tooth among them. Getting up on his hind legs is curiosity. No fishing: there are no salmon in March.
+- Checked by measuring: loops close exactly and joins match within 0.01 mm. A planted paw strays at most 2.4 mm at a walk, 5.1 at a run, 5.6 digging. The skin stays within 6 mm of the ground standing, going, sitting and upright; lying down, a forearm sinks about 4 cm.
+
+**Him and Bigfoot.** On all fours he's long and low, and can't be taken for him at any distance at which either has a shape. Upright he's the nearer thing to it: narrow, with sloping shoulders, round ears on top, a muzzle, and short forelegs held before his chest; Bigfoot is 2.67 m, square-shouldered, with long arms hanging, and rust-colored where the bear is brown. That tells them apart to about 50 m, and at 300 m through the binoculars. **With bare eyes, from about 150 m, an upright bear and a standing Bigfoot are both a small dark post.** So he should only stand up when someone is within about 100 m, for a few seconds, and never walk upright (he has no movement for it).
+
+**Painted style.** Tried on seed 1701, on the east beach and on a 24° open slope at 280 m: from 6, 50, 150 and 300 m and through the 10x binoculars at 300 m; noon, overcast, late sun and dusk; lit and shaded side; near and far model.
+
+- **He needs inks of his own, in the deer's way of using them.** The deer's (`coat: true`) kept him brown, but nearly black on the shaded side: a black bear. These did it, put in place of the deer's 11 (`inks` in `bear.json`): `#3c2a1f #483427 #574131 #664f3d #785f4b #90745c #aa8f70 #c3ae92 #dccfb1 #4f453b #786b5c`. Don't take the way of the other marks (2 to 10): it darkens what's dark, and he goes black again.
+- **Far off in the shade he turned slate blue**, taken for fog. In the coat's `fog` line in `paint.js`, `smoothstep(0.45, 0.65, lab.x)` in place of `(0.30, 0.46, …)`, for him only, kept him brown. Both were tried by changing the running page; nothing of it is in `src/`.
+- No green, and no gold edges; on green grass he's a slightly redder brown than on sand. In late sun on a slope he's hard to make out beyond 150 m; at dusk he's a dark shape. At 150 m on a beach he can pass for a boulder until he moves.
+- The hair needs `DoubleSide` with `faceDirection` held at 1, as the goat's.
+
+**What the movements ask for** (`bear.json`):
+
+- The root goes under the middle of his body, at the height of the ground; he faces -z. `feet`: how far ahead, behind and to the side the paws are, for laying him to the ground. On slopes near 25° play the slope's own movements with the root upright; on gentler ground tilt him. Steeper than about 35° isn't for him.
+- `turnL` and `turnR` turn his body with the root held still. When one ends, turn the root at once by 150° about the point 0.28 m behind it (`turn`), as the design page does. `eyes`: how high they are standing, watching and upright.
+- `turnstone` needs a stone where `stone` says, turned by `degrees` between `begin` and `end` of it. `rub` needs a trunk of 0.2 m radius 1.04 m behind the root (`tree`).
+- Joined end to end: rise, tall, drop; sitdown, sit; lie, rest; those and turnstone, shake and the turns begin from `stand`. There's no getting up yet from sit or rest: play sitdown or lie backward (not tried). Fade into dig from `stand`, and into rub from `tall`.
+
+**Not checked:** how any of it looks moving in the game, on wet sand, in rain or snow, or by flashlight. No sounds, tracks or behavior yet.
+
+**Facts used:**
+
+- On Admiralty and Chichagof they leave their dens from late March to the middle of May, males first ([Alaska Department of Fish and Game, 1981–90](https://www.adfg.alaska.gov/static/home/library/pdfs/wildlife/research_pdfs/brown_bear_habitat_preferences_logging_mining_1981_90.pdf)). The average on Admiralty is May 2 ([its overview](https://www.adfg.alaska.gov/static/home/library/pdfs/wildlife/research_pdfs/ecology_brown_bears_admiralty_island_overview_ongoing_research.pdf)), so on March 28 he's among the very first: a lone, rare bear is right.
+- Color from dark brown to blond, the hump, small ears, lightest on leaving the den, 40 mph for short bursts, sight like ours and a far better nose, low south-facing slopes in spring ([ADF&G](https://www.adfg.alaska.gov/index.cfm?adfg=brownbear.printerfriendly)). Shoulder 3 to 5 ft ([National Park Service](https://www.nps.gov/articles/000/coastal-bear-ecology.htm)). Claws and profile against a black bear's ([National Park Service](https://www.nps.gov/articles/bear-identification.htm)). Turning rocks at low tide ([Glacier Bay](https://www.nps.gov/glba/learn/nature/what-do-they-eat.htm), [Katmai](https://www.nps.gov/articles/changing-tides.htm)).
+- Adult males of Southeast Alaska before July: 271 kg on average, give or take 85 ([Cameron 2020, Ecosphere](https://esajournals.onlinelibrary.wiley.com/doi/10.1002/ecs2.3235)). Walk below 2 m/s, a running walk to 3, a canter above, and no trot ([Shine 2015](https://journals.biologists.com/jeb/article/218/19/3102/14290/Grizzly-bear-Ursus-arctos-horribilis-locomotion) and 2017, Journal of Experimental Biology; abstracts only).
+- Judged by eye, not found: the exact shoulder height and color of bears on these islands, the timing of each footfall, and how fast to have him run.
+
 ## The Steller sea lion (design approved by Ethan 28DEC2026; in the game the same day)
 
 **The animal.** `blender/sealion.py` (shape and coats) and `blender/sealion_moves.py` (skeleton and movements) write `sealion.glb` and `sealion.json`; `design/sealion.html` shows it. Two bodies on one skeleton, life-size: a bull of about 3.05 m and a female of 2.5 m. A young one is the female at 0.66 with a larger head (`youngHead`). It borrows from the seal's scripts and changes nothing in them.

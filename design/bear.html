@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brushwood - brown bear</title>
+<link rel="icon" href="../assets/brand/favicon.svg">
+<link rel="stylesheet" href="../src/ui/ui.css">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #8fa7ae; }
+  canvas { display: block; width: 100%; height: 100%; }
+  #bar { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); display: grid; gap: 8px; box-sizing: border-box;
+         width: max-content; max-width: calc(100% - 24px); padding: 12px 16px; border-radius: 10px; background: rgba(14, 20, 26, .82); color: #f1ead9; font: 14px system-ui, sans-serif; }
+  #bar div { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  #bar b { width: 74px; font-weight: 500; opacity: .75; }
+  #bar button[aria-pressed="true"] { background: #c4622d; border-color: #e08a55; color: #fff; }
+  #note { margin: 0; max-width: 62em; line-height: 1.4; }
+  #note:empty { display: none; }
+  @media (max-width: 700px) { #bar b { width: 100%; } #bar { gap: 4px; padding: 8px 10px; } }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
+</script>
+</head>
+<body>
+<div id="bar">
+  <div role="group" aria-label="At ease" id="ease"><b>At ease</b></div>
+  <div role="group" aria-label="Doing things" id="busy"><b>Busy</b></div>
+  <div role="group" aria-label="On the move" id="going"><b>Going</b></div>
+  <div role="group" aria-label="On a slope" id="slopes"><b>On a slope</b></div>
+  <div role="group" aria-label="Beside him" id="company"><b>Beside him</b></div>
+  <div role="group" aria-label="Camera" id="views"><b>Camera</b></div>
+  <div role="group" aria-label="Light" id="lights"><b>Light</b></div>
+  <p id="note"></p>
+</div>
+<script type="module">
+// The brown bear on his own, for looking him over: drag to turn, scroll to zoom.
+// For checks: ?clip=walk&view=face&light=dusk&with=bigfoot&at=0.25 (at: a moment to hold, 0..1), and &far for the light version he has from afar.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { HikerKit } from '../src/render/hikers.js';
+import { JACKETS } from '../src/look.js';
+
+const ask = new URLSearchParams(location.search);
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.5;          // near the island's strong sun
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(35, 1, 0.05, 400);
+const orbit = new OrbitControls(camera, renderer.domElement);
+orbit.enableDamping = true;
+
+const sun = new THREE.DirectionalLight();
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -4.5, right: 4.5, top: 4.5, bottom: -4.5, near: 1, far: 40 });
+sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.012;
+const sky = new THREE.HemisphereLight();
+scene.add(sun, sun.target, sky);
+
+// the ground slides back at the animal's own speed, so any slipping of the paws shows; for the clips made for a slope it's tilted to match
+function surface(base, flecks, seam) {
+  const c = Object.assign(document.createElement('canvas'), { width: 256, height: 256 }), g = c.getContext('2d');
+  g.fillStyle = base; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 900; i++) { g.fillStyle = flecks[i % 3]; g.fillRect((i * 97) % 256, (i * 57 + (i >> 3) * 31) % 256, 5, 3); }
+  g.fillStyle = seam; g.fillRect(0, 0, 256, 3); g.fillRect(0, 0, 3, 256);
+  const map = new THREE.CanvasTexture(c);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(60, 60); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+  return map;
+}
+const turf = surface('#7b8060', ['#6d7354', '#878b69', '#747a5a'], 'rgba(40,40,25,.28)');
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: turf, roughness: 1 }));
+ground.receiveShadow = true;
+scene.add(ground);
+const LIGHTS = {
+  Day: { sun: [0xfff0d8, 3.4, [-4, 7, -6]], sky: [0xbcd6ea, 0x6f6a4c, 2.3], bg: 0xa9c0c6 },
+  Overcast: { sun: [0xe8eef2, 0.9, [-3, 9, -3]], sky: [0xcfd9de, 0x7d7a66, 2.9], bg: 0xb4bfc2 },
+  Dusk: { sun: [0xff9a5a, 3.6, [-8, 2.4, -3]], sky: [0x8d86b8, 0x4b3a3a, 1.2], bg: 0xb98a80 },
+  Night: { sun: [0xa9c0ff, 2.6, [-5, 6, -5]], sky: [0x5a70b0, 0x20242e, 2.4], bg: 0x1d2745 },
+};
+const VIEWS = {
+  Whole: [[-4.2, 1.75, -5.4], [0, 0.70, 0]], Side: [[-7.0, 1.2, -0.2], [0, 0.72, -0.2]], Front: [[0, 1.3, -6.6], [0, 0.72, 0]], Back: [[2.6, 1.9, 6.0], [0, 0.70, 0]],
+  Face: [[-1.05, 0.20, -1.75], [0, -0.06, -0.20]], Paws: [[-1.7, 0.7, -2.0], [0, 0.16, -0.15]], Afar: [[-24, 1.7, -32], [0, 1.0, 0]],
+};
+const VIEW_NAMES = { Afar: '40 m away' };
+const EASE = { stand: 'Standing', sniff: 'Scenting', watch: 'Watching you', tall: 'Up to see', sit: 'Sitting', rest: 'Resting', graze: 'Grazing' };
+const BUSY = { dig: 'Digging', turnstone: 'Turning a stone', rub: 'Back scratch', shake: 'Shaking', rise: 'Getting up to see', drop: 'Coming down', sitdown: 'Sitting down', lie: 'Lying down' };
+const GOING = { walk: 'Walk', amble: 'Quick walk', lope: 'Lope', run: 'Run', turnL: 'Turning left', turnR: 'Turning right', leave: 'Notices you, and leaves' };
+const SLOPES = { climb: 'Up, 25°', uphill: 'Resting, facing up', descend: 'Down, 25°', downhill: 'Resting, facing down', acrossL: 'Across, 25°', haltL: 'Resting, across', acrossR: 'Across, the other way' };
+const MOVES = { ...EASE, ...BUSY, ...GOING, ...SLOPES };
+const COMPANY = { nobody: 'Nobody', hiker: 'A hiker', bigfoot: 'Bigfoot', both: 'Both' };
+const HOW = 'Telling them apart: the bear is 2.3 m up on his hind legs, Bigfoot 2.7 m. The bear has a long muzzle, round ears on top, shoulders that slope away, short forelegs held before his chest and short legs, and he only stands: to go anywhere he drops to all fours. Bigfoot has a flat face and no ears to be seen, broad square shoulders, long arms that swing to his knees, and he walks upright.';
+
+/** A row of buttons, one of them pressed; returns what presses one by its key. */
+function buttons(id, names, pick) {
+  const box = document.getElementById(id), all = {};
+  const press = (k) => { for (const n in all) all[n].setAttribute('aria-pressed', String(n === k)); pick(k); };
+  for (const k in names) {
+    all[k] = Object.assign(document.createElement('button'), { className: 'ui-button', type: 'button', textContent: names[k] });
+    all[k].onclick = () => press(k);
+    box.append(all[k]);
+  }
+  return press;
+}
+const plain = (o) => Object.fromEntries(Object.keys(o).map((k) => [k, k]));
+const cased = (n, names) => Object.keys(names).find((x) => x.toLowerCase() === (n || '').toLowerCase()) || Object.keys(names)[0];
+
+const loader = new GLTFLoader();
+const [model, info, foot, footInfo] = await Promise.all([loader.loadAsync('../assets/models/bear.glb'), fetch('../assets/models/bear.json').then((r) => r.json()),
+  loader.loadAsync('../assets/models/bigfoot.glb'), fetch('../assets/models/bigfoot.json').then((r) => r.json())]);
+const LOOK = { hide: { roughness: 0.95 }, coat: { roughness: 0.95, side: THREE.DoubleSide }, horn: { roughness: 0.40 }, eyes: { roughness: 0.06 } };
+const mats = Object.fromEntries(Object.entries(LOOK).map(([n, l]) => [n, new THREE.MeshStandardMaterial({ vertexColors: true, ...l })]));
+// a lock of hair is lit alike on both its sides, or the ones seen from behind turn dark
+mats.coat.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0')); };
+model.scene.traverse((o) => { if (o.isMesh) { o.receiveShadow = true; o.castShadow = o.material.name !== 'coat'; o.material = mats[o.material.name]; o.frustumCulled = false; } });
+
+class Bear {
+  constructor(far = false) {
+    this.root = clone(model.scene); this.far = far;
+    for (const n of ['bear', 'bearCoat', 'bearFar']) this.root.getObjectByName(n).visible = far === (n === 'bearFar');
+    this.root.rotation.order = 'YXZ'; this.head = this.root.getObjectByName('head');
+    this.mixer = new THREE.AnimationMixer(this.root);
+    this.clips = Object.fromEntries(model.animations.map((a) => [a.name, this.mixer.clipAction(a)]));
+    for (const c in this.clips) if (info.clips[c].once) { this.clips[c].setLoop(THREE.LoopOnce); this.clips[c].clampWhenFinished = true; }
+    scene.add(this.root);
+  }
+  play(name, fade = 0.35) {
+    const next = this.clips[name];
+    if (next === this.now && next.isRunning()) return;
+    next.reset().setEffectiveWeight(1).play();
+    if (this.now && this.now !== next) { if (fade) next.crossFadeFrom(this.now, fade); else this.now.stop(); }
+    this.now = next;
+  }
+  /** Hold these clips at these moments: [name, 0..1 or seconds for a loop, weight]. */
+  hold(list) {
+    this.mixer.stopAllAction(); this.now = null;
+    for (const [n, t, w] of list) { const a = this.clips[n].reset().play(), long = a.getClip().duration; a.setEffectiveWeight(w); a.time = info.clips[n].once ? Math.min(t, 1) * (long - 1e-4) : t % long; }
+    this.mixer.update(0);
+  }
+}
+const bear = new Bear(ask.has('far'));
+
+/** The game's own hikers, from this folder; one stands by for scale. */
+class Kit extends HikerKit {
+  async ready() { return (this.info ??= await fetch('../assets/models/hikers.json').then((r) => r.json())); }
+  model(body) {
+    if (!this.models.has(body)) this.models.set(body, loader.loadAsync(`../assets/models/hiker_${body}.glb`));
+    return this.models.get(body);
+  }
+}
+const figure = await new Kit().figure({ body: 'b', skin: 3, hair: 0, hat: 'none', pack: 1, color: JACKETS.find((o) => o.name === 'Mustard').id });
+const person = figure.root;
+figure.update(1 / 60, 0, 'walk', null, null); scene.add(person);
+// Bigfoot, as he is in the game
+const HAIR = { fur: { roughness: 0.88 }, skin: { roughness: 0.62 }, eyes: { roughness: 0.12 } }, other = foot.scene;
+other.traverse((o) => { if (o.isMesh) { o.material = new THREE.MeshStandardMaterial({ vertexColors: true, ...HAIR[o.material.name] }); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } });
+const otherMixer = new THREE.AnimationMixer(other), otherClips = Object.fromEntries(foot.animations.map((a) => [a.name, otherMixer.clipAction(a)]));
+let otherNow = null;
+scene.add(other);
+
+// what he has to do with: a tree to rub on, a beach stone to turn over (placed and turned as bear.json says; ahead there is +y, here -z)
+const tree = new THREE.Mesh(new THREE.CylinderGeometry(info.tree.radius * 0.86, info.tree.radius * 1.12, 6, 18).translate(0, 3, 0), new THREE.MeshStandardMaterial({ color: 0x5d5148, roughness: 1 }));
+tree.position.z = -info.tree.y;
+const S = info.stone, stone = new THREE.Group(), way = new THREE.Vector3(S.way[0], 0, -S.way[1]).normalize(), axle = new THREE.Vector3(0, 1, 0).cross(way);
+{
+  const g = new THREE.IcosahedronGeometry(1, 3), P = g.attributes.position;
+  for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = 1 + 0.07 * Math.sin(5 * x + 2 * z) + 0.05 * Math.sin(7 * y - 4 * x); P.setXYZ(i, (x * k * S.across) / 2, Math.max(y * k * 0.62 + 0.45, 0) * S.high, (z * k * S.across) / 2); }
+  g.computeVertexNormals();
+  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x8b8d8c, roughness: 0.9 })), hinge = way.clone().multiplyScalar(S.across * 0.4);
+  m.position.copy(hinge).negate(); m.castShadow = m.receiveShadow = true;
+  stone.add(m); stone.position.set(S.at[0], 0, -S.at[1]).add(hinge);
+}
+/** Turn the stone to how it lies at u (0..1) of "turnstone". */
+function roll(u) { const n = S.degrees.length - 1, q = Math.min(Math.max((u - S.begin) / (S.end - S.begin), 0), 1) * n, i = Math.min(Math.floor(q), n - 1); stone.quaternion.setFromAxisAngle(axle, ((S.degrees[i] + (S.degrees[i + 1] - S.degrees[i]) * (q - i)) * Math.PI) / 180); }
+for (const m of [tree]) m.castShadow = m.receiveShadow = true;
+scene.add(tree, stone);
+
+// ---------------------------------------------------------------- the shows: clips joined up, and he moved on as bear.json says, the way the game will have to
+
+const ease = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
+/** Steps out a show: { out: [[clips held, x, z, yaw]], long }. */
+function show(at, script) {
+  const dt = 1 / 60, out = [];
+  let [x, z, yaw] = at, was = null;
+  const put = (clips) => out.push([clips, x, z, yaw]);
+  const mixed = (name, s, blend) => { const w = was && blend ? ease(0, blend, s) : 1; return w < 1 ? [[name, s, w], [was[0], was[1] + s, 1 - w]] : [[name, s, 1]]; };
+  const DO = {
+    stay(name, long, blend = 0.45) { for (let s = 0; s < long; s += dt) put(mixed(name, s, blend)); was = [name, long]; },
+    go(name, far, blend = 0.45) {
+      const v = info.clips[name].speed; let s = 0;
+      for (; s * v < far; s += dt) { put(mixed(name, s, blend)); x -= Math.sin(yaw) * v * dt * (was ? ease(0, blend, s) * 0.5 + 0.5 : ease(0, blend, s)); z -= Math.cos(yaw) * v * dt; }
+      was = [name, s];
+    },
+    once(name) { const long = info.clips[name].seconds; for (let s = 0; s < long - dt / 2; s += dt) put([[name, s / long, 1]]); was = null; },
+    turn(name) {
+      DO.once(name);
+      const p = info.turn.pivot, cx = x - Math.sin(yaw) * p, cz = z - Math.cos(yaw) * p;                 // the point he goes round, a little behind his middle
+      yaw += ((name === 'turnL' ? 1 : -1) * info.turn.degrees * Math.PI) / 180; x = cx + Math.sin(yaw) * p; z = cz + Math.cos(yaw) * p;
+    },
+  };
+  script(DO);
+  return { out, long: out.length * dt };
+}
+const SHOWS = {
+  leave: () => show([0, 0, 0], (d) => { d.stay('graze', 3.0, 0); d.stay('watch', 2.6, 0.9); d.stay('stand', 0.5, 0.5); d.once('rise'); d.stay('tall', 5.0, 0); d.stay('tall', 0.2); d.once('drop'); d.stay('stand', 0.7, 0); d.turn('turnL'); d.stay('stand', 0.1, 0); d.go('walk', 1.0, 0.4); d.go('amble', 4.5, 0.4); d.go('lope', 26, 0.35); }),
+};
+
+// ---------------------------------------------------------------- what's shown
+
+let move = cased(ask.get('clip'), MOVES), view = '', beside = 'nobody', speed = 0, time = 0, wait = 0, now = null;
+const mid = new THREE.Vector3(), held = ask.has('at') ? Number(ask.get('at')) : null;
+function place() {
+  const clear = !ground.rotation.x && !ground.rotation.z && !now;
+  person.visible = clear && (beside === 'hiker' || beside === 'both'); other.visible = clear && (beside === 'bigfoot' || beside === 'both');
+  person.position.set(beside === 'both' ? 2.75 : 1.35, 0, -0.1); other.position.set(1.65, 0, 0);
+  const upright = ['walk', 'amble', 'lope', 'run'].includes(move) ? (move === 'amble' ? 'walk' : move) : 'idle', c = otherClips[upright];
+  if (c !== otherNow) { otherNow?.stop(); c.reset().play(); otherNow = c; otherMixer.update(0); }
+  document.getElementById('note').textContent = beside === 'bigfoot' || beside === 'both' ? HOW : '';
+}
+function go(name) {
+  move = name; time = wait = 0;
+  const c = info.clips[name];
+  now = SHOWS[name]?.() ?? null; speed = c ? c.speed : 0;
+  ground.rotation.set(((c?.grade ?? 0) * Math.PI) / 180, 0, (-(c?.side ?? 0) * Math.PI) / 180);
+  ground.material.map = name === 'turnstone' ? stoneMap : turf;
+  tree.visible = name === 'rub'; stone.visible = name === 'turnstone'; roll(0);
+  bear.root.position.set(0, 0, 0); bear.root.rotation.set(0, 0, 0);
+  if (now) frame(0); else bear.play(name, held === null ? 0.35 : 0);
+  place();
+  if (view) look(view);
+}
+function frame(t) { const f = now.out[Math.min(Math.floor((t % now.long) * 60), now.out.length - 1)]; bear.hold(f[0]); bear.root.position.set(f[1], 0, f[2]); bear.root.rotation.y = f[3]; }
+function look(n) {
+  view = n;
+  const [from, to] = VIEWS[n], high = ['tall', 'rub', 'rise', 'drop'].includes(move) || other.visible;
+  if (n === 'Face') { bear.root.updateMatrixWorld(true); bear.head.getWorldPosition(mid); camera.position.set(...from).add(mid); orbit.target.set(...to).add(mid); }
+  else {
+    camera.position.set(...from); orbit.target.set(...to);
+    if (n !== 'Paws' && n !== 'Afar') {
+      if (high) { camera.position.multiplyScalar(1.22); orbit.target.y = 1.12; }
+      if (person.visible || other.visible) { const s = beside === 'both' ? 1.25 : 0.7; orbit.target.x += s; camera.position.x += n === 'Side' ? -1.5 : s; if (n === 'Side') camera.position.z -= 3; }
+    }
+    if (move === 'leave') { camera.position.set(-3.6, 1.7, -7.6); orbit.target.set(0.4, 0.95, 0.6); }
+  }
+  // on a slope: from the downhill side, and never from inside the hill
+  const c = info.clips[move], rise = (d) => Math.tan(((d ?? 0) * Math.PI) / 180);
+  if (c?.side > 0) camera.position.x = 2 * orbit.target.x - camera.position.x;
+  if (c?.side || c?.grade) camera.position.y = Math.max(camera.position.y, 0.7 - camera.position.x * rise(c.side) - camera.position.z * rise(c.grade));
+  orbit.update();
+}
+const stoneMap = surface('#83817a', ['#74736e', '#93918a', '#6d6c68'], 'rgba(30,30,36,.22)');
+const lit = buttons('lights', plain(LIGHTS), (n) => {
+  const l = LIGHTS[n];
+  sun.color.set(l.sun[0]); sun.intensity = l.sun[1]; sun.userData.from = new THREE.Vector3(...l.sun[2]).multiplyScalar(1.6);
+  sky.color.set(l.sky[0]); sky.groundColor.set(l.sky[1]); sky.intensity = l.sky[2];
+  scene.background = new THREE.Color(l.bg); scene.fog = new THREE.Fog(l.bg, 45, 75);
+});
+const seen = buttons('views', { ...plain(VIEWS), ...VIEW_NAMES }, look);
+for (const [id, names] of Object.entries({ ease: EASE, busy: BUSY, going: GOING, slopes: SLOPES })) buttons(id, names, (k) => moved(k));
+function moved(k) { for (const b of document.querySelectorAll('#ease button, #busy button, #going button, #slopes button')) b.setAttribute('aria-pressed', String(b.textContent === MOVES[k])); go(k); }
+const joined = buttons('company', COMPANY, (k) => { beside = k; place(); if (view) look(view); });
+lit(cased(ask.get('light'), LIGHTS)); moved(move); joined(cased(ask.get('with'), COMPANY)); seen(cased(ask.get('view'), VIEWS));
+if (held !== null) { if (now) frame(held * now.long); else { bear.now.time = held * (bear.now.getClip().duration - 1e-4); bear.mixer.update(0); if (move === 'turnstone') roll(held); } }
+
+const clock = new THREE.Clock(), bar = document.getElementById('bar');
+function shade() { sun.target.position.copy(bear.root.position); sun.position.copy(sun.userData.from).add(sun.target.position); }
+function draw() {
+  const dt = Math.min(clock.getDelta(), 0.1), w = innerWidth, h = innerHeight, size = renderer.getSize(new THREE.Vector2());
+  if (size.x !== w || size.y !== h) renderer.setSize(w, h, false);
+  camera.setViewOffset(w, h, 0, Math.min(bar.offsetHeight, h * 0.45) / 2, w, h);             // centered in what the buttons leave free
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+  if (held === null) {
+    if (now) frame((time += dt));
+    else {
+      bear.mixer.update(dt);
+      if (move === 'turnstone') roll(bear.now.time / bear.now.getClip().duration);
+      if (info.clips[move].once && !bear.now.isRunning() && (wait += dt) > 0.9) { wait = 0; bear.play(move, 0); }
+    }
+    if (person.visible) figure.update(dt, 0, 'walk', null, null);
+    if (other.visible) otherMixer.update(dt * (speed && footInfo.clips[otherNow.getClip().name].speed ? Math.max(speed / footInfo.clips[otherNow.getClip().name].speed, 0.75) : 1));
+    ground.material.map.offset.y = (ground.material.map.offset.y + speed * dt) % 1;
+  }
+  orbit.update(); shade();
+  renderer.render(scene, camera);
+}
+renderer.setAnimationLoop(draw);
+
+// for checks: a sheet of moments, as one picture: look.sheet([{ clip, at, view, light, with, far | from, to, fov }], w, h, columns)
+window.look = { THREE, scene, camera, renderer, model, info, bear, go, frame, lit, person, other,
+  sheet(shots, w = 420, h = 420, cols = 4) {
+    renderer.setAnimationLoop(null);
+    const out = Object.assign(document.createElement('canvas'), { width: w * cols, height: h * Math.ceil(shots.length / cols) }), x = out.getContext('2d');
+    renderer.setPixelRatio(1); renderer.setSize(w, h, false); camera.clearViewOffset(); camera.aspect = w / h;
+    shots.forEach((s, i) => {
+      if (s.light) lit(s.light);
+      for (const n of ['bear', 'bearCoat', 'bearFar']) bear.root.getObjectByName(n).visible = !!s.far === (n === 'bearFar');
+      beside = s.with || 'nobody'; view = ''; go(s.clip || 'stand');
+      if (now) frame((s.at || 0) * now.long); else { bear.hold([[move, (s.at || 0) * (info.clips[move].once ? 1 : info.clips[move].seconds), 1]]); if (move === 'turnstone') roll(s.at || 0); }
+      look(s.view || 'Whole'); if (s.from) { camera.position.set(...s.from); camera.lookAt(...s.to); }
+      camera.fov = s.fov || 35; camera.updateProjectionMatrix(); shade(); renderer.render(scene, camera);
+      x.drawImage(renderer.domElement, (i % cols) * w, Math.floor(i / cols) * h);
+    });
+    document.getElementById('bar').style.display = 'none'; renderer.domElement.style.display = 'none';
+    document.querySelector('#sheet')?.remove(); out.id = 'sheet'; out.style.cssText = 'width:100%;height:auto'; document.body.prepend(out);
+  } };
+document.body.dataset.ready = 'yes';
+</script>
+</body>
+</html>

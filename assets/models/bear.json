@@ -1,0 +1,166 @@
+{
+ "size": 1.0,
+ "eyes": {
+  "stand": 0.799,
+  "watch": 1.056,
+  "tall": 2.12
+ },
+ "feet": {
+  "fore": 0.505,
+  "hind": -0.36,
+  "side": 0.178
+ },
+ "turn": {
+  "degrees": 150,
+  "pivot": -0.28
+ },
+ "tree": {
+  "radius": 0.2,
+  "y": -1.04
+ },
+ "stone": {
+  "at": [ 0.1, 1.13 ],
+  "across": 0.4,
+  "high": 0.22,
+  "way": [ 0.86, -0.51 ],
+  "over": 104,
+  "begin": 0.36,
+  "end": 0.55,
+  "degrees": [ 0.0, 1.2, 4.5, 9.6, 16.2, 24.1, 32.9, 42.3, 52.0, 61.7, 71.1, 79.9, 87.8, 94.4, 99.5, 102.8, 104 ]
+ },
+ "inks": [ "#3c2a1f", "#483427", "#574131", "#664f3d", "#785f4b", "#90745c", "#aa8f70", "#c3ae92", "#dccfb1", "#4f453b", "#786b5c" ],
+ "clips": {
+  "stand": {
+   "seconds": 10.0,
+   "speed": 0
+  },
+  "sniff": {
+   "seconds": 8.0,
+   "speed": 0
+  },
+  "watch": {
+   "seconds": 7.0,
+   "speed": 0
+  },
+  "rise": {
+   "seconds": 2.3,
+   "speed": 0,
+   "once": true
+  },
+  "tall": {
+   "seconds": 9.0,
+   "speed": 0
+  },
+  "drop": {
+   "seconds": 1.8,
+   "speed": 0,
+   "once": true
+  },
+  "graze": {
+   "seconds": 12.0,
+   "speed": 0
+  },
+  "dig": {
+   "seconds": 2.8,
+   "speed": 0
+  },
+  "turnstone": {
+   "seconds": 6.2,
+   "speed": 0,
+   "once": true
+  },
+  "rub": {
+   "seconds": 4.6,
+   "speed": 0
+  },
+  "shake": {
+   "seconds": 2.1,
+   "speed": 0,
+   "once": true
+  },
+  "sitdown": {
+   "seconds": 2.6,
+   "speed": 0,
+   "once": true
+  },
+  "sit": {
+   "seconds": 9.0,
+   "speed": 0
+  },
+  "lie": {
+   "seconds": 3.6,
+   "speed": 0,
+   "once": true
+  },
+  "rest": {
+   "seconds": 12.0,
+   "speed": 0
+  },
+  "walk": {
+   "seconds": 1.2167,
+   "speed": 1.15
+  },
+  "amble": {
+   "seconds": 0.8,
+   "speed": 2.3
+  },
+  "lope": {
+   "seconds": 0.6167,
+   "speed": 4.2
+  },
+  "run": {
+   "seconds": 0.4667,
+   "speed": 8.5
+  },
+  "climb": {
+   "seconds": 1.3,
+   "speed": 0.85,
+   "grade": 25
+  },
+  "descend": {
+   "seconds": 1.3,
+   "speed": 0.8,
+   "grade": -25
+  },
+  "acrossL": {
+   "seconds": 1.3,
+   "speed": 0.9,
+   "side": 25
+  },
+  "acrossR": {
+   "seconds": 1.3,
+   "speed": 0.9,
+   "side": -25
+  },
+  "uphill": {
+   "seconds": 8.0,
+   "speed": 0,
+   "grade": 25
+  },
+  "downhill": {
+   "seconds": 8.0,
+   "speed": 0,
+   "grade": -25
+  },
+  "haltL": {
+   "seconds": 8.0,
+   "speed": 0,
+   "side": 25
+  },
+  "haltR": {
+   "seconds": 8.0,
+   "speed": 0,
+   "side": -25
+  },
+  "turnL": {
+   "seconds": 3.2,
+   "speed": 0,
+   "once": true
+  },
+  "turnR": {
+   "seconds": 3.2,
+   "speed": 0,
+   "once": true
+  }
+ }
+}
