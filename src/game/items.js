@@ -17,6 +17,7 @@ export const ITEMS = {
   lingcod: { name: 'Lingcod', plural: 'Lingcod', stack: 2, fish: true, looks: 1, about: 'Mostly mouth. Lies in wait in the deeper rocks, for rockfish.' },
   halibut: { name: 'Halibut', plural: 'Halibut', stack: 1, fish: true, looks: 1, about: 'A flatfish from the floor of the deep sea, with both eyes on its upper side. Supper for everyone.' },
   char: { name: 'Cave char', plural: 'Cave char', stack: 4, fish: true, looks: 1, about: 'Pale as candle wax. Its kind have lived in the dark since the ice went, and nowhere else.' },
+  herring: { name: 'Herring', plural: 'Herring', stack: 8, fish: true, looks: 1, about: 'Small, silver and rich. Half the coast has come to eat it.' },
 };
 
 export const isItem = (id) => typeof id === 'string' && Object.hasOwn(ITEMS, id);

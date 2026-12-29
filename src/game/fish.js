@@ -74,6 +74,12 @@ export const FISH = {
     hint: 'In the black water of caves, far from any daylight. Bring a flashlight.',
     likes: (w) => (w.cave ? 0.62 * smooth(0.45, 1.1, w.depth) : 0),
   },
+  herring: {
+    // only while they spawn (herringSpawn.js), and then they crowd out everything else
+    name: 'Pacific herring', a: 'a herring', kg: [0.05, 0.12, 0.3], power: 0.9, leap: 0, round: 0.9,
+    hint: 'By the thousand, but only for a day or two at a time, when some bay turns pale as milk and the gulls go wild.',
+    likes: (w) => (w.sea ? 6 * (w.herring || 0) * smooth(0.3, 0.6, w.depth) : 0),
+  },
 };
 export const KINDS = Object.keys(FISH);
 

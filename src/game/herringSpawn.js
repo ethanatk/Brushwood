@@ -1,4 +1,4 @@
-// The herring spawn (trial, waiting for Ethan's approval: WILDLIFE.md, "The herring spawn"): when it is, how far it has come, and where the shoals lie.
+// The herring spawn (WILDLIFE.md): when it is, how far it has come, where the shoals lie, and where there are herring to catch.
 //
 // All of it follows from the island's seed and the clock, so everyone in a game sees the same without a word being sent.
 // It builds from first light on its first day, is at its height that afternoon and the next morning, and pales away by the evening
@@ -6,36 +6,76 @@
 import { TREE_CELL, treeAt } from '../world/trees.js';
 import { miltMap, OUT, spawnBay, SPAN } from '../world/spawnBay.js';
 
-const EVERY = 0.2;                      // on that share of days one begins, if none is on already
+const REST = 4, ODDS = 0.5;             // days from the start of one to the soonest the next can begin, and how likely on each day from then on: one in five days, all told
 const smooth = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
+export const ENDS = 86;                 // h after it began that the last of the eggs are gone
 
 /** How far along it is, h hours after the midnight it began on: strong 0..1 (how much milt), thin 0..1 (washing out), crowd 0..1 (the animals), eggs 0..1. */
 export function course(h) {
   return { strong: smooth(6, 14, h), thin: smooth(32, 43, h), crowd: smooth(5, 11, h) * (1 - smooth(37, 44, h)), eggs: smooth(9, 20, h) * (1 - smooth(64, 86, h)) };
 }
-/** The day one began that is still on (or whose eggs still lie there), or null. */
+/** The last day up to `day` that one began on, or null. The first comes on the second or third day (days count from 0), so that nobody has to wait long to see one. */
 export function begun(island, day) {
-  for (let d = day; d >= Math.max(day - 3, 0); d--) if (island.hash(d, 9, 1707) < EVERY && !(island.hash(d - 1, 9, 1707) < EVERY && d > 0)) return d;
-  return null;
+  let was = null;
+  for (let d = 1 + (island.hash(1, 9, 1707) < 0.5 ? 0 : 1); d <= day; d++) if (was === null || (d - was >= REST && island.hash(d, 9, 1708) < ODDS)) was = d;
+  return was;
 }
 
 export class HerringSpawn {
-  constructor({ island }) { this.island = island; this.bay = null; this.on = false; this.at = 0; this.most = 26; }
+  /** net: as for the other parts (loose.js). now(): game hours since the island began. find(): the bay and everyone's place in it, worked out elsewhere (tileWorker.js), or a promise of it. */
+  constructor({ island, net = null, now = () => 0, find = null }) { Object.assign(this, { island, net, now, find }); this.bay = null; this.set = null; this.places = null; }
 
-  /** The bay, and what's known of it, worked out once. */
+  // ------------------------------------------------------------ when
+  /** Hours since the midnight it began on, or null while there's none. */
+  get at() {
+    const t = this.now(), { from = -1e9, off = -1e9 } = this.set ?? {};                  // (from, off: when one was called up from the panel, and ended from there)
+    if (t >= from && t - from < ENDS) return off >= from && t >= off ? null : t - from;
+    const b = this.began(Math.floor(t / 24));
+    return b === null || t - b * 24 >= ENDS || (off >= b * 24 && t >= off) ? null : t - b * 24;
+  }
+  began(day) { if (this.known?.day !== day) this.known = { day, was: begun(this.island, day) }; return this.known.was; }
+  /** How it stands: as course() has it, and h; or null if there's none, or no bay for it. */
+  get state() { const h = this.at; return h === null || !this.place ? null : { h, ...course(h) }; }
+  /** Are the animals there for it? */
+  get gathered() { const h = this.at; return h !== null && course(h).crowd > 0.02 && !!this.place; }
+
+  // From the panel: have it `at` hours along now, or end it (null). The host decides, and everyone is told.
+  have(at) { this.net.request({ t: 'have', at }); }
+  answer(from, m) { if (from === 'host' && m?.t === 'have') this.net.event({ t: 'have', at: Number.isFinite(m.at) ? m.at : null, now: this.now() }); }
+  apply(m) { if (m?.t === 'have' && Number.isFinite(m.now)) this.set = m.at === null ? { ...this.set, off: m.now } : { from: m.now - m.at }; }
+  update() {}
+  passed() {}
+  save() { return this.set; }
+  load(s) { this.set = s && [s.from, s.off].some(Number.isFinite) ? { ...(Number.isFinite(s.from) && { from: s.from }), ...(Number.isFinite(s.off) && { off: s.off }) } : null; }
+  snapshot() { return this.set ?? {}; }
+  restore(s) { if (this.mine === undefined) this.mine = this.set; if (s === null || s === undefined) { this.set = this.mine ?? null; this.mine = undefined; } else this.load(s); }
+
+  // ------------------------------------------------------------ where
+  /** The bay, and what's known of it, worked out once; false if there's none, and null while it's still being looked for. */
   get place() {
+    if (this.bay === null && this.find) { this.ready(); return this.bay; }
     if (this.bay === null) {
       const at = spawnBay(this.island) ?? false;
       this.bay = at && { ...at, map: miltMap(this.island, at) };
     }
     return this.bay;
   }
+  ready() { return (this.asked ??= this.find ? this.find().then((r) => { this.places = r?.places ?? null; this.bay = r?.place ?? false; }) : Promise.resolve()); }
   /** m from the shore (0 on land), and how heavily they spawn, at (x, z). */
   near(x, z) {
     const m = this.place.map, i = Math.floor(((x - m.x0) / SPAN) * m.n), j = Math.floor(((z - m.z0) / SPAN) * m.n);
     if (i < 0 || j < 0 || i >= m.n || j >= m.n) return { off: 0, heavy: 0, way: 0 };
     const k = (j * m.n + i) * 4;
     return { off: (m.shore[k] / 255) * OUT, heavy: m.shore[k + 1] / 255, way: Math.atan2(m.shore[k + 3] - 128, m.shore[k + 2] - 128) };
+  }
+  /** How thick with herring the water is at (x, z), 0..1: for whoever fishes there. */
+  thick(x, z, t) {
+    const now = this.state;
+    if (!now || !(now.crowd > 0.02 || now.strong * (1 - now.thin) > 0.05)) return 0;
+    const q = this.near(x, z), here = now.strong * (1 - now.thin);
+    let most = q.off > 2 ? here * smooth(0.25, 0.6, q.heavy) * smooth(110, 70, q.off) : 0;
+    for (const s of this.shoals(t)) most = Math.max(most, now.crowd * smooth(s.r + 9, s.r - 2, Math.hypot(s.x - x, s.z - z)));
+    return most;
   }
   /** Spots in the bay for which want({ x, z, off, heavy, way, deep }) gives a mark, the best n of them at least `apart` m from one another. The same every time. */
   spots(n, apart, want, salt = 0) {
@@ -59,7 +99,7 @@ export class HerringSpawn {
   }
 }
 
-/** For trying it out: where to stand to see it: 'beach', 'water' (over the milt's edge, where a boat would be) or 'ridge': { x, y, z, to, mode }. */
+/** From the panel: where to stand to see it: 'beach', 'water' (over the milt's edge, where a boat would be) or 'ridge': { x, y, z, to, mode }. */
 /* rafts: where the gulls are thickest. You're put down looking at some, with the sun behind you. */
 HerringSpawn.prototype.lookout = function (where, height, rafts = []) {
   const m = this.place.map, mid = { x: m.x0 + SPAN / 2, z: m.z0 + SPAN / 2 }, I = this.island, all = [];

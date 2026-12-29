@@ -9,7 +9,7 @@ Writes
                                 crank       the reel's handle, turning about X through its origin (at CRANK on the rod)
                                 handR       your own hand round the grip, and its sleeve; handL: the same, on the crank's knob (arms.py)
                                 float       standing in the water, the waterline at the origin
-                                cutthroat, dolly, steelhead, rockfish, lingcod, halibut, char
+                                cutthroat, dolly, steelhead, rockfish, lingcod, halibut, char, herring
                                             a fish 1 m long, its nose toward +Y, its middle at the origin (the halibut
                                             on edge, its dark side toward +X: the game lays it flat to swim)
   assets/models/fishing.json    where the crank and its knob are, and the top of the rod (three.js axes)
@@ -138,6 +138,8 @@ LOOKS = {
     "halibut": dict(back=(0.075, 0.068, 0.040), flank=(0.165, 0.145, 0.085), belly=(0.82, 0.80, 0.74), blush=(0.30, 0.27, 0.17), fin=(0.135, 0.115, 0.068), edge=None, slash=None),
     # a cave char: a char whose people have not seen the sun for ten thousand years, and have all but lost their color
     "char": dict(back=(0.40, 0.33, 0.31), flank=(0.62, 0.50, 0.45), belly=(0.82, 0.73, 0.67), blush=(0.74, 0.42, 0.36), spot=(0.88, 0.80, 0.73), every=0.030, fin=(0.68, 0.38, 0.31), edge=(0.90, 0.85, 0.79), slash=None),
+    # a Pacific herring: blue-green above, all silver below, and not a spot on it
+    "herring": dict(back=(0.022, 0.085, 0.115), flank=(0.52, 0.60, 0.62), belly=(0.86, 0.87, 0.84), blush=(0.60, 0.62, 0.66), fin=(0.40, 0.45, 0.43), edge=None, slash=None),
 }
 SPOTTED = ("cutthroat", "steelhead")         # dark, and on the fins as well; a char's are pale
 # along it from the nose (0) to the root of the tail (1): half its height above and below its middle, half its width
@@ -150,6 +152,8 @@ BODIES = {
                 (0.52, 0.074, 0.074, 0.052), (0.68, 0.058, 0.056, 0.040), (0.82, 0.040, 0.040, 0.026), (0.92, 0.031, 0.031, 0.015), (1.0, 0.035, 0.035, 0.009)],
     "halibut": [(0.0, 0.008, 0.008, 0.006), (0.012, 0.021, 0.023, 0.012), (0.04, 0.043, 0.047, 0.019), (0.09, 0.075, 0.079, 0.026), (0.16, 0.112, 0.116, 0.033), (0.26, 0.149, 0.151, 0.038), (0.40, 0.168, 0.168, 0.040),
                 (0.52, 0.160, 0.160, 0.038), (0.66, 0.119, 0.119, 0.031), (0.80, 0.066, 0.066, 0.022), (0.92, 0.033, 0.033, 0.013), (1.0, 0.037, 0.037, 0.008)],
+    "herring": [(0.0, 0.005, 0.007, 0.005), (0.012, 0.014, 0.018, 0.013), (0.04, 0.028, 0.036, 0.023), (0.09, 0.046, 0.056, 0.033), (0.16, 0.063, 0.078, 0.041), (0.26, 0.077, 0.100, 0.046), (0.40, 0.083, 0.111, 0.046),
+                (0.54, 0.077, 0.102, 0.041), (0.68, 0.059, 0.076, 0.031), (0.80, 0.041, 0.050, 0.021), (0.91, 0.028, 0.031, 0.012), (1.0, 0.030, 0.032, 0.007)],
 }
 PARTS = (0.205, 0.37, 0.53, 0.69, 0.86)      # where a cooked one comes apart (cooking.py): a long fin is in pieces that go with it
 ROOT = 0.87                                  # of its length: where the tail fin begins
@@ -174,7 +178,14 @@ def sea_skin(kind, p, t, up, right):
     """The hide of the sea's fish. right: 1 on its right side, -1 on its left."""
     L = LOOKS[kind]
     big, small = clouds(p, 0.075, 3), clouds(p, 0.026, 11)
-    if kind == "halibut":
+    if kind == "herring":
+        c = mix(L["belly"], L["flank"], smooth(-0.75, -0.10, up + 0.05 * small))
+        scale = 0.5 + 0.5 * math.sin(p.y * 330 + 0.9 * math.sin(p.z * 420)) * math.sin(p.z * 420)            # large loose scales, each with its own gleam
+        c = mix(c, (0.92, 0.95, 0.95), 0.40 * scale * smooth(0.22, 0.28, t) * smooth(0.42, 0.15, up))
+        c = mix(c, (0.20, 0.42, 0.44), 0.55 * smooth(0.16, 0.36, up) * smooth(0.60, 0.40, up))                    # a green sheen where the two meet
+        c = mix(c, L["back"], smooth(0.34, 0.60, up + 0.05 * small))
+        gill = 0.215 - 0.030 * up * up
+    elif kind == "halibut":
         c = mix(L["flank"], L["back"], 0.5 + 0.55 * big + 0.25 * small)
         c = mix(c, L["blush"], 0.75 * spots(p, 0.060, 4, 0.55) + 0.45 * spots(p, 0.024, 7, 0.4))
         line = 0.030 * math.exp(-((t - 0.27) / 0.065) ** 2)                     # its side line, arched over the breast fin
@@ -197,7 +208,7 @@ def sea_skin(kind, p, t, up, right):
         c = mix(c, L["blush"], 0.75 * spots(p, 0.030, 5, 0.6) * smooth(-0.6, -0.2, up))
         gill = 0.235 - 0.030 * up * up
     c = mix(c, tuple(v * 0.35 for v in L["back"]), 0.75 * math.exp(-((t - gill) / 0.006) ** 2) * smooth(0.95, 0.55, abs(up)) * (1 if kind != "halibut" or right > 0 else 0.3))
-    long = {"lingcod": 0.150, "rockfish": 0.105, "halibut": 0.070}[kind]                    # the mouth: a lingcod's is most of its head
+    long = {"lingcod": 0.150, "rockfish": 0.105, "halibut": 0.070, "herring": 0.050}[kind]                    # the mouth: a lingcod's is most of its head
     return mix(c, (0.03, 0.02, 0.015), 0.85 * math.exp(-((up + 0.10 + 1.5 * t) / 0.09) ** 2) * (0.008 < t < long))
 
 
@@ -338,7 +349,7 @@ def sea_fins(kind, fin, at, top, low, mb):
                 x, y, z = mb.v[j]
                 mb.v[j] = (x + off * s, y, z)
 
-    tail = lambda wide, end, notch, n=9: [fin(((at(0.985), 0.040 * s), (at(0.985), 0.0)), ((end, wide * s), (end + notch, 0.0)), F, n=n, curve=0.004, mark=dark if kind != "lingcod" else pale) for s in (1, -1)]  # noqa: E731
+    tail = lambda wide, end, notch, n=9: [fin(((at(0.985), (0.031 if kind == "herring" else 0.040) * s), (at(0.985), 0.0)), ((end, wide * s), (end + notch, 0.0)), F, n=n, curve=0.004, mark=dark if kind != "lingcod" else pale) for s in (1, -1)]  # noqa: E731
     if kind == "rockfish":
         ridge(0.27, 0.63, lambda u: 0.030 + 0.085 * math.sin(math.pi * min(u * 1.15 + 0.12, 1)) ** 0.8, spiny=True)
         ridge(0.64, 0.88, lambda u: 0.090 * math.sin(math.pi * (0.22 + 0.70 * u)) ** 0.8)
@@ -353,6 +364,12 @@ def sea_fins(kind, fin, at, top, low, mb):
         pair((low(0.27), low(0.31)), ((at(0.385), -0.135), (at(0.420), -0.105)), 0.028)
         pair(((at(0.240), -0.002), (at(0.265), -0.062)), ((at(0.395), -0.008), (at(0.375), -0.112)), 0.075, 0.052, 10, mark=pale)
         tail(0.074, -0.494, 0.006)
+    elif kind == "herring":
+        ridge(0.47, 0.60, lambda u: 0.078 * (1 - 0.72 * u) * smooth(-0.25, 0.10, u), sweep=0.034)
+        ridge(0.77, 0.90, lambda u: 0.026 * (1 - 0.6 * u), side=-1, sweep=0.018)
+        pair((low(0.53), low(0.56)), ((at(0.600), -0.128), (at(0.612), -0.112)), 0.014, n=5)
+        pair(((at(0.225), -0.074), (at(0.243), -0.082)), ((at(0.345), -0.112), (at(0.340), -0.098)), 0.026, 0.024, 6)
+        tail(0.112, -0.498, 0.078)
     else:
         ridge(0.085, 0.905, lambda u: 0.012 + 0.066 * math.sin(math.pi * u ** 0.92) ** 1.1)
         ridge(0.255, 0.905, lambda u: 0.012 + 0.066 * math.sin(math.pi * u ** 0.80) ** 1.1, side=-1)
@@ -363,8 +380,8 @@ def sea_fins(kind, fin, at, top, low, mb):
 def eyes(kind, mb, at):
     """Gold, with a big dark pupil; a halibut's are both on its right."""
     white = kind == "halibut"
-    gold, ring = ((0.40, 0.30, 0.10), (0.50, 0.38, 0.14)) if white else ((0.45, 0.28, 0.06), (0.58, 0.38, 0.09))
-    where = {"rockfish": [(s, 0.098, 0.50, 0.0215) for s in (1, -1)], "lingcod": [(s, 0.082, 0.60, 0.0125) for s in (1, -1)], "halibut": [(1, 0.066, 0.52, 0.0125), (1, 0.083, -0.02, 0.0125)]}[kind]
+    gold, ring = ((0.62, 0.64, 0.58), (0.74, 0.74, 0.64)) if kind == "herring" else ((0.40, 0.30, 0.10), (0.50, 0.38, 0.14)) if white else ((0.45, 0.28, 0.06), (0.58, 0.38, 0.09))
+    where = {"rockfish": [(s, 0.098, 0.50, 0.0215) for s in (1, -1)], "lingcod": [(s, 0.082, 0.60, 0.0125) for s in (1, -1)], "halibut": [(1, 0.066, 0.52, 0.0125), (1, 0.083, -0.02, 0.0125)], "herring": [(s, 0.090, 0.22, 0.0175) for s in (1, -1)]}[kind]
     for s, t, up, r in where:
         hi, lo, w = girth(t, kind)
         h = up * (hi if up > 0 else lo)
@@ -402,8 +419,9 @@ def preview(made, folder):
     made["dolly"].location.z = -0.34
     made["steelhead"].location.z = -0.68
     made["char"].location.z = 0.34
-    show("char", "cutthroat", "dolly", "steelhead")
-    ortho_camera((8, 0, -0.17), (math.pi / 2, 0, math.pi / 2), 1.4, 1300, 1400)
+    made["herring"].location.z = 0.64
+    show("char", "cutthroat", "dolly", "steelhead", "herring")
+    ortho_camera((8, 0, 0.0), (math.pi / 2, 0, math.pi / 2), 1.72, 1300, 1720)
     render_to(os.path.join(folder, "fish.png"))
     made["lingcod"].location.z = -0.36
     made["halibut"].location.z = -0.78
@@ -428,6 +446,7 @@ INKS = {
     "lingcod": ("#262a1f", "#5c6243", "#a19a6c", "#ece2c0"),
     "halibut": ("#2b281b", "#5d553a", "#938763", "#e9dfc2"),
     "char": ("#5b3f3c", "#a9786b", "#dbb3a0", "#f8e8da"),
+    "herring": ("#17394a", "#4a7f8c", "#b4c8c9", "#f6f5ea"),
 }
 
 

@@ -747,6 +747,36 @@ function kek(r) {
   return [fade(filt(o, 'hp', 380), 0.1)];
 }
 
+/** Hundreds of gulls at once, some way off (herringSpawn.js): a couple of dozen cries, thrown together over and over at all pitches, most of them far
+ *  back and a few near. rate: how many a second. */
+function gullery(secs, r, rate = 17) {
+  const cries = [...Array.from({ length: 16 }, (_, k) => mew(r, k)[0]), ...Array.from({ length: 5 }, () => kek(r)[0]), ...Array.from({ length: 5 }, () => longCall(r)[0])];
+  const n = len(secs), out = pair(() => new Float32Array(n)), dull = pair(() => new Float32Array(n)), busy = wander(secs, r, 0.1, 0.4);
+  for (let k = 0; k < secs * rate; k++) {
+    const at = Math.floor(r() * n);
+    if (r() > 0.72 + 0.28 * busy(at)) continue;                    // (it comes and goes)
+    const q = r(), c = cries[q < 0.72 ? Math.floor(r() * 16) : q < 0.84 ? 16 + Math.floor(r() * 5) : 21 + Math.floor(r() * 5)], v = between(r, 0.84, 1.16), g = near(r, 7), side = r(), to = g < 0.3 ? dull : out;
+    for (let i = 0, m = Math.floor(c.length / v) - 2; i < m; i++) {
+      const u = i * v, j = u | 0, x = (c[j] + (c[j + 1] - c[j]) * (u - j)) * g, a = (at + i) % n;
+      to[0][a] += x * Math.sqrt(1 - side); to[1][a] += x * Math.sqrt(side);
+    }
+  }
+  // the far ones have lost their edge, and run together
+  return out.map((o, k) => { const far = dull[k], d = len(0.09), was = far.slice(); for (let i = 0; i < n; i++) far[i] += 0.5 * was[(i - d + n) % n] + 0.3 * was[(i - 2.7 * d + 2 * n | 0) % n]; return add(o, round2(far, 2600)); });
+}
+/** Dulled above hz, going round a loop without a seam. */
+function round2(x, hz) { const lead = len(0.05), y = new Float32Array(x.length + lead); y.set(x.subarray(x.length - lead)); y.set(x, lead); return filt(y, 'lp', hz).slice(lead); }
+/** Thousands of small fish at the top of the water: a crisp, quick patter that runs over it in flurries, like a shower that never quite falls. */
+function patter(secs, r) {
+  return pair(() => {
+    const o = new Float32Array(len(secs)), runs = wander(secs, r, 0.25, 1.6), other = wander(secs, r, 0.8, 3);
+    shower(secs, r, 330, (at, g) => { const w = clamp01(0.42 + 0.5 * runs(at) + 0.25 * other(at)); if (r() < w) tap(o, at, r, between(r, 0.0012, 0.004), g * (0.4 + 0.6 * w), pitch(r, 2600, 8000), 700); });
+    shower(secs, r, 70, (at, g) => { if (r() < clamp01(0.4 + 0.6 * runs(at))) bubble(o, at, pitch(r, 900, 3200), 0.45 * g, between(r, 0.05, 0.3)); });
+    return o;
+  });
+}
+const clamp01 = (x) => Math.min(Math.max(x, 0), 1);
+
 // ---------------------------------------------------------------- the small birds
 /** A whistled note from `at`, T s long: hz(u) its pitch and loud(u) how loud, u being 0..1 through it; second: how much of the octave over it. */
 function whistle(o, at, T, hz, loud, second = 0.06) {
@@ -1198,6 +1228,8 @@ export const SOUNDS = {
   croak: H('AMB-08', 'A raven, on the wing', 4, croak, 0.75),
   tok: H('AMB-08', 'A raven knocks', 4, tok, 0.6),
   longCall: H('AMB-03', 'A gull’s long call', 5, longCall, 0.7),
+  gullery: L('AMB-30', 'Hundreds of gulls at the herring', (r) => gullery(23, r), 0.08),
+  patter: L('AMB-31', 'Herring at the top of the water', (r) => patter(9, r), 0.05),
   mew: H('AMB-03', 'A gull cries', 6, mew, 0.7),
   kek: H('AMB-03', 'A gull, uneasy', 4, kek, 0.6),
   longNote: H('AMB-01', 'A varied thrush sings', 6, longNote, 0.6),

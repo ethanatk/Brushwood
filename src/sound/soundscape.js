@@ -18,14 +18,14 @@ const FIRES = 3;                        // so many at once, the nearest
 const SHORE_FAR = 95, SHORE_SPOTS = 5;  // how near the shore single waves are heard, and at how many spots along it
 
 const AROUND = ['breeze', 'gale', 'firs', 'howl', 'grass', 'rain', 'leaves', 'downpour', 'onWater', 'canvas'];
-const PLACES = ['surf', 'stream', 'river', 'rapids', 'falls', 'cataract'];
+const PLACES = ['surf', 'stream', 'river', 'rapids', 'falls', 'cataract'], SPAWN = ['gullery', 'patter'];
 
 export class Soundscape {
-  /** fires: the CampfireView. wind: () → the way it blows (x, y). indoors: () → are you in a tent? deep(): how far into a cave, 0..1. */
-  constructor({ engine, island, camera, weather, fires, wind, indoors, deep = () => 0 }) {
-    Object.assign(this, { engine, island, camera, weather, fires, wind, indoors, deep });
+  /** fires: the CampfireView. wind: () → the way it blows (x, y). indoors: () → are you in a tent? deep(): how far into a cave, 0..1. spawn(): the gulls and shoals of the herring spawn, if there's one, { gulls, shoals, crowd }. */
+  constructor({ engine, island, camera, weather, fires, wind, indoors, deep = () => 0, spawn = () => null }) {
+    Object.assign(this, { engine, island, camera, weather, fires, wind, indoors, deep, spawn });
     this.waters = new Waters(island);
-    this.loops = Object.fromEntries([...AROUND.map((n) => [n, engine.loop(n, 'ambience')]), ...PLACES.map((n) => [n, engine.loop(n)])]);
+    this.loops = Object.fromEntries([...AROUND.map((n) => [n, engine.loop(n, 'ambience')]), ...[...PLACES, ...SPAWN].map((n) => [n, engine.loop(n)])]);
     this.burning = new Map();           // fire id → what's playing for it
     this.waves = new Map();             // shore spot → how many waves of each train have broken and landed there
     this.land = { forest: 0, meadow: 0, open: 1, water: 0 };
@@ -53,6 +53,7 @@ export class Soundscape {
     this.engine.dull('places', inside ? 3600 : 20000);
     this.air(inside);
     this.water();
+    this.herring(step);
     this.shore();
     this.campfires(step);
     if (deep > 0.5) this.drips(step);
@@ -115,6 +116,25 @@ export class Soundscape {
   water() {
     const w = this.heard, sea = 0.35 + 0.45 * this.weather.now.wave;
     for (const n of PLACES) { const s = w[n]; this.play(n, 1.25 * Math.tanh((s.g * (n === 'surf' ? sea : 1)) / 1.25), this.toEar(s.x * 50, s.z * 50, s.far, 0.85 * Math.hypot(s.x, s.z))); }     // (all round you: from no side)
+  }
+
+  /** The herring spawn: hundreds of gulls, heard over half the island's end; and close by, the fish themselves. */
+  herring(step) {
+    const now = this.spawn(), E = (this.flock ??= { g: 0, x: 0, z: 0, d: 1, p: 0, px: 0, pz: 0, pd: 1 });
+    let g = 0, p = 0;
+    if (now) {
+      // those on the wing do most of the crying; at night, and in a storm, they sit and are nearly still
+      let sum = 0, x = 0, z = 0, far = 0;
+      for (let i = 0; i < now.gulls.length; i += 5) { const b = now.gulls[i], dx = b.x - this.x, dz = b.z - this.z, d = Math.hypot(dx, dz, b.y - this.y), w = (b.how === 'fly' ? 1 : 0.2) / (d * d + 700); sum += 5 * w; x += (5 * w * dx) / (d + 25); z += (5 * w * dz) / (d + 25); far += 5 * w * d; }
+      if (sum > 0) { E.x = x / sum; E.z = z / sum; E.d = far / sum; g = 3.1 * Math.sqrt(sum) * (0.10 + 0.90 * smooth(0, 0.3, now.up)) * (1 - smooth(900, 1500, E.d)); }
+      let best = 1e9;
+      for (const s of now.shoals) { const dx = s.x - this.x, dz = s.z - this.z, d = Math.max(Math.hypot(dx, dz, this.y) - s.r * 0.8, 0); if (d < best) { best = d; E.px = dx; E.pz = dz; E.pd = d; } }
+      p = now.crowd * (6 / Math.sqrt(best * best + 36)) * (1 - smooth(60, 130, best));
+    }
+    const k = 1 - Math.exp(-step / 0.7);
+    E.g += (g - E.g) * k; E.p += (p - E.p) * k;
+    this.play('gullery', 1.15 * Math.tanh(E.g / 1.15), this.toEar(E.x * 50, E.z * 50, E.d, 0.85 * Math.hypot(E.x, E.z)));
+    this.play('patter', E.p, this.toEar(E.px, E.pz, E.pd, 0.7));
   }
 
   /** Each wave as it comes in, at a few spots along the shore. */

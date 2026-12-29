@@ -69,7 +69,7 @@ function fishMaterial(target, far) {
   return m;
 }
 /** One lying on its side along x, as wood does, the size most of them are. */
-const LIES = { cutthroat: 0.38, dolly: 0.42, steelhead: 0.62, rockfish: 0.38, lingcod: 0.70, halibut: 0.85, char: 0.35 };          // m long, about as they usually are
+const LIES = { cutthroat: 0.38, dolly: 0.42, steelhead: 0.62, rockfish: 0.38, lingcod: 0.70, halibut: 0.85, char: 0.35, herring: 0.25 };          // m long, about as they usually are
 const lyingFish = (g, long) => g.clone().rotateZ(Math.PI / 2).rotateY(Math.PI / 2).scale(long, long, long).translate(0, 0.057 * long, 0);
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YZX'), _p = new THREE.Vector3(), _s = new THREE.Vector3();

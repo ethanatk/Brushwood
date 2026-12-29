@@ -110,7 +110,7 @@ export class Angler {
     this.tried = { x: f.x, z: f.z };
     this.rise = this.rising(f.x, f.z);
     this.quiet = runs(w) < FLOWS && ((w.sea && w.depth > DEEPEST) || !pick(w, () => 0.5));        // (in a river it may drift to where there are some)
-    this.due = this.quiet ? Infinity : this.t + 3 + ((USUAL * (0.35 + 1.1 * this.rnd())) / ((w.cave ? 1 : feeding(this.day())) * (1 + 1.3 * this.rise))) * soon * (runs(w) < FLOWS ? 1 : PASSES);
+    this.due = this.quiet ? Infinity : this.t + 3 + ((USUAL * (0.35 + 1.1 * this.rnd())) / ((w.cave || w.herring > 0.3 ? 1 : feeding(this.day())) * (1 + 1.3 * this.rise + 3 * (w.herring || 0)))) * soon * (runs(w) < FLOWS ? 1 : PASSES);
   }
 
   /** hand: where you are, { tip: the rod's, feet, yaw: the way you face, and in a boat hull: { x, z, rot, hw, hl } and way: m/s it's going }; lean: -1 left .. 1 right. */

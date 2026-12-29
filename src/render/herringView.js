@@ -1,4 +1,4 @@
-// The herring spawn as seen (trial): the water (milt.js), the fish themselves, their eggs on weed and stones, and the far part of the gull crowd.
+// The herring spawn as seen: the water (milt.js), the fish themselves, their eggs on weed and stones, and the far part of the gull crowd.
 //
 // The fish are one drawing of a few hundred: a small body of 56 triangles, moved wholly by its shader. Each goes round in its shoal, comes up
 // now and then to turn its silver side over at the top, and keeps away from anyone in the water. Only shoals near the eyes are drawn;
@@ -90,10 +90,10 @@ const FISH_FRAGMENT = /* glsl */ `
     ${MOTION_NONE}
   }`;
 
-/** A gull too far off for its feathers to show: two wings and a body. */
-function farGull() {
-  const pos = [], wing = [], idx = [], col = [], at = (x, y, z, w, c) => { pos.push(x, y, z); wing.push(w); col.push(...c); return wing.length - 1; }, W = [0.92, 0.95, 0.97], G = [0.50, 0.55, 0.60], T = [0.32, 0.36, 0.40];
-  const ring = [[0, -0.30, 0.03], [0, -0.16, 0.09], [0, 0.08, 0.09], [0, 0.30, 0.03]].map(([, z, r]) => [at(-r, 0, z, 0, W), at(0, r * 1.1, z, 0, z < 0 ? W : G), at(r, 0, z, 0, W), at(0, -r, z, 0, W)]);
+/** A bird too far off for its feathers to show: two wings and a body. W: its head and breast, B: its back, G: its wings, T: their tips. */
+function farBird(W, B, G, T) {
+  const pos = [], wing = [], idx = [], col = [], at = (x, y, z, w, c) => { pos.push(x, y, z); wing.push(w); col.push(...c); return wing.length - 1; }, C = [W, W, B, B];
+  const ring = [[0, -0.30, 0.03], [0, -0.16, 0.09], [0, 0.08, 0.09], [0, 0.30, 0.03]].map(([, z, r], i) => [at(-r, 0, z, 0, C[i]), at(0, r * 1.1, z, 0, z < 0 ? W : G), at(r, 0, z, 0, C[i]), at(0, -r, z, 0, C[i])]);
   for (let i = 0; i < 3; i++) for (let k = 0; k < 4; k++) idx.push(ring[i][k], ring[i][(k + 1) % 4], ring[i + 1][k], ring[i][(k + 1) % 4], ring[i + 1][(k + 1) % 4], ring[i + 1][k]);
   for (const s of [-1, 1]) { const a = at(s * 0.05, 0.05, -0.11, 0, G), b = at(s * 0.05, 0.05, 0.08, 0, G), c = at(s * 0.34, 0.05, -0.15, 0.5, G), d = at(s * 0.34, 0.05, 0.05, 0.5, G), e = at(s * 0.67, 0.05, 0.02, 1, T); idx.push(a, b, c, c, b, d, c, d, e); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aWing', new THREE.Float32BufferAttribute(wing, 1)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
@@ -185,22 +185,17 @@ export class HerringView {
     this.fish = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: this.fishU, vertexShader: FISH_VERTEX, fragmentShader: FISH_FRAGMENT, side: THREE.DoubleSide }));
     const mat = eggMaterial(this.shadowed);
     this.beds = [rockweed, eelgrass, stones].map((make, k) => { const m = new THREE.InstancedMesh(make(seeded(5 + k)), mat, BEDS); m.setColorAt(0, this.c.set(1, 1, 1)); m.receiveShadow = true; m.count = 0; return m; });
-    this.gulls = new THREE.InstancedMesh(farGull(), new THREE.ShaderMaterial({
-      uniforms: { uTime: atmos.uTime, uSunColor: atmos.uSunColor, uAmbient: atmos.uAmbient, uViewProjNow: motion.uViewProjNow, uViewProjPrev: motion.uViewProjPrev }, side: THREE.DoubleSide,
-      vertexShader: `#include <common>\n#include <logdepthbuf_pars_vertex>\nuniform float uTime; uniform mat4 uViewProjNow, uViewProjPrev; attribute float aWing; attribute vec3 color, aMoved; varying vec3 vC; varying float vUp; varying vec4 vNow, vWas; varying vec3 vW; varying float vSits;
-        void main() { vec3 p = position; float sits = instanceColor.r, late = instanceColor.g * 40.0; p.y += mix(0.24 * sin(aWing * 2.3) + aWing * instanceColor.b * 0.42 * sin(uTime * 17.0 + late), 0.0, sits); if (sits > 0.5 && aWing > 0.0) p = vec3(sign(p.x) * 0.075, 0.05, 0.12 + 0.12 * aWing);
-          vC = color; vUp = p.y > 0.03 ? 1.0 : 0.6; vec4 wp = instanceMatrix * vec4(p, 1.0); vSits = sits; vW = wp.xyz; vNow = uViewProjNow * wp; vWas = uViewProjPrev * vec4(wp.xyz - aMoved, 1.0); gl_Position = projectionMatrix * viewMatrix * wp;\n#include <logdepthbuf_vertex>\n}`,
-      fragmentShader: `#include <common>\n#include <logdepthbuf_pars_fragment>\n${MOTION_OUT}\nuniform vec3 uSunColor, uAmbient; varying vec3 vC; varying float vUp; varying vec4 vNow, vWas; varying vec3 vW; varying float vSits;
-        void main() {\n#include <logdepthbuf_fragment>\ngl_FragColor = vec4(vC * (uAmbient * 0.95 + uSunColor * 0.5 * vUp) * (cross(dFdx(vW), dFdy(vW)).y < 0.0 ? 0.42 : 1.0), 1.0); pc_motion = vec4((vNow.xy / vNow.w - vWas.xy / vWas.w) * 0.5, 1.0, vSits > 0.5 ? 1.0 : 3.0); }`,
-    }), FAR);
-    this.gulls.setColorAt(0, this.c.set(1, 1, 1)); this.gulls.count = 0; this.moved = new THREE.InstancedBufferAttribute(new Float32Array(FAR * 3), 3); this.gulls.geometry.setAttribute('aMoved', this.moved); this.were = new Map();
-    for (const m of [this.fish, ...this.beds, this.gulls]) { m.frustumCulled = false; this.scene.add(m); }
+    const feathers = farMaterial();
+    // (their colors as an artist would have them against the woods: a gull is all white and gray, an eagle dark with a white head and tail, a duck dark and pied)
+    this.far = { gulls: new FarBirds(FAR, feathers, 1, [0.92, 0.95, 0.97], [0.92, 0.95, 0.97], [0.50, 0.55, 0.60], [0.32, 0.36, 0.40]), eagles: new FarBirds(16, feathers, 1.55, [0.85, 0.84, 0.80], [0.13, 0.10, 0.08], [0.12, 0.09, 0.07], [0.07, 0.06, 0.05]), ducks: new FarBirds(16, feathers, 0.62, [0.16, 0.17, 0.21], [0.55, 0.55, 0.54], [0.12, 0.13, 0.16], [0.10, 0.10, 0.12]) };
+    this.all = [this.fish, ...this.beds, ...Object.values(this.far).map((f) => f.mesh)];
+    for (const m of this.all) { m.frustumCulled = false; this.scene.add(m); }
   }
 
-  show(on) { if (this.laid) for (const m of [this.fish, ...this.beds, this.gulls]) m.visible = on; }
+  show(on) { if (this.laid) for (const m of this.all) m.visible = on; }
 
-  /** now: { strong, thin, crowd, eggs } (herringSpawn.js), or null if there's none. t: s. people: [{ x, y, z }]. gulls: those far off. */
-  update(camera, now, t, people, gulls = []) {
+  /** now: { strong, thin, crowd, eggs } (herringSpawn.js), or null if there's none. t: s. people: [{ x, y, z }]. far: { gulls, eagles, ducks }: those too far off to be drawn in full (herringCrowd.js). */
+  update(camera, now, t, people, far = {}) {
     const u = miltUniforms;
     if (!now || !this.spawn.place) { u.uMilt.value.w = 0; u.uShoalN.value = 0; u.uEggs.value = 0; this.show(false); return; }
     if (!this.laid) this.lay();
@@ -210,7 +205,8 @@ export class HerringView {
     shoals.slice(0, SHOALS).forEach((s, i) => u.uShoals.value[i].set(s.x, s.z, s.r * now.crowd, s.yaw));
     u.uShoalN.value = now.crowd > 0.05 ? Math.min(shoals.length, SHOALS) : 0;
     for (let i = 0; i < NEAR; i++) { const p = people[i], low = p && p.y < 3.6 && this.island.height(p.x, p.z) < 0; u.uWaders.value[i].set(p?.x ?? 0, p?.z ?? 0, low ? 2.4 : 0); }
-    this.school(c, shoals, now); this.sow(c); this.flock(gulls, c);
+    this.school(c, shoals, now); this.sow(c);
+    for (const k in this.far) this.far[k].draw(far[k] ?? [], c, this.level);
   }
 
   /** The shoals near enough for their fish to be seen, and a patch of the milt before you, where they're at it in the shallows. */
@@ -246,15 +242,34 @@ export class HerringView {
     }
     this.beds.forEach((m, k) => { m.count = n[k]; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; });
   }
+}
 
-  /** (Far off they're drawn a little larger than life, or the painted look's brush would wipe them out.) */
-  flock(gulls, c) {
-    const m = this.gulls, n = Math.min(gulls.length, FAR);
+function farMaterial() {
+  return new THREE.ShaderMaterial({
+    uniforms: { uTime: atmos.uTime, uSunColor: atmos.uSunColor, uAmbient: atmos.uAmbient, uViewProjNow: motion.uViewProjNow, uViewProjPrev: motion.uViewProjPrev }, side: THREE.DoubleSide,
+    vertexShader: `#include <common>\n#include <logdepthbuf_pars_vertex>\nuniform float uTime; uniform mat4 uViewProjNow, uViewProjPrev; attribute float aWing; attribute vec3 color, aMoved; varying vec3 vC; varying float vUp; varying vec4 vNow, vWas; varying vec3 vW; varying float vSits;
+      void main() { vec3 p = position; float sits = instanceColor.r, late = instanceColor.g * 40.0; p.y += mix(0.24 * sin(aWing * 2.3) + aWing * instanceColor.b * 0.42 * sin(uTime * 17.0 + late), 0.0, sits); if (sits > 0.5 && aWing > 0.0) p = vec3(sign(p.x) * 0.075, 0.05, 0.12 + 0.12 * aWing);
+        vC = color; vUp = p.y > 0.03 ? 1.0 : 0.6; vec4 wp = instanceMatrix * vec4(p, 1.0); vSits = sits; vW = wp.xyz; vNow = uViewProjNow * wp; vWas = uViewProjPrev * vec4(wp.xyz - aMoved, 1.0); gl_Position = projectionMatrix * viewMatrix * wp;\n#include <logdepthbuf_vertex>\n}`,
+    fragmentShader: `#include <common>\n#include <logdepthbuf_pars_fragment>\n${MOTION_OUT}\nuniform vec3 uSunColor, uAmbient; varying vec3 vC; varying float vUp; varying vec4 vNow, vWas; varying vec3 vW; varying float vSits;
+      void main() {\n#include <logdepthbuf_fragment>\ngl_FragColor = vec4(vC * (uAmbient * 0.95 + uSunColor * 0.5 * vUp) * (cross(dFdx(vW), dFdy(vW)).y < 0.0 ? 0.42 : 1.0), 1.0); pc_motion = vec4((vNow.xy / vNow.w - vWas.xy / vWas.w) * 0.5, 1.0, vSits > 0.5 ? 1.0 : 3.0); }`,
+  });
+}
+/** Birds of one kind seen from afar, all in one drawing. (Far off they're drawn a little larger than life, or the painted look's brush would wipe them out.) big: for a gull's size. */
+class FarBirds {
+  constructor(most, material, big, ...colors) {
+    this.most = most; this.big = big; this.mesh = new THREE.InstancedMesh(farBird(...colors), material, most);
+    this.mesh.setColorAt(0, new THREE.Color(1, 1, 1)); this.mesh.count = 0; this.moved = new THREE.InstancedBufferAttribute(new Float32Array(most * 3), 3); this.mesh.geometry.setAttribute('aMoved', this.moved);
+    this.m = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.e = new THREE.Euler(0, 0, 0, 'YXZ'); this.v = new THREE.Vector3(); this.s = new THREE.Vector3(); this.c = new THREE.Color();
+  }
+  draw(all, c, level) {
+    const m = this.mesh, n = Math.min(all.length, this.most);
     for (let i = 0; i < n; i++) {
-      const g = gulls[i], sits = g.how !== 'fly';
-      const y = g.how === 'float' ? this.level(g.x, g.z, g.bed) + 0.07 : g.y, was = this.were.get(g.id); this.moved.setXYZ(i, ...(was && Math.abs(was[0] - g.x) < 3 ? [g.x - was[0], y - was[1], g.z - was[2]] : [0, 0, 0])); this.were.set(g.id, [g.x, y, g.z]);
-      this.m.compose(this.v.set(g.x, y, g.z), this.q.setFromEuler(this.e.set(0, g.yaw, g.bank)), this.s.setScalar(g.size * (1 + 1.3 * Math.min(Math.max(Math.hypot(g.x - c.x, g.z - c.z) - 45, 0) / 130, 1)))); m.setMatrixAt(i, this.m); m.setColorAt(i, this.c.setRGB(sits ? 1 : 0, (i * 0.618) % 1, g.flaps ? 1 : 0.08));
+      const g = all[i], sits = g.how !== 'fly', y = g.how === 'float' ? level(g.x, g.z, g.bed ?? -3) + 0.07 * this.big : g.y, gone = Math.abs(g.x - g.wasX) + Math.abs(g.z - g.wasZ) > 4;
+      this.moved.setXYZ(i, gone ? 0 : g.x - g.wasX, gone ? 0 : y - g.wasY, gone ? 0 : g.z - g.wasZ); g.wasX = g.x; g.wasY = y; g.wasZ = g.z;
+      this.m.compose(this.v.set(g.x, y, g.z), this.q.setFromEuler(this.e.set(g.pitch, g.yaw, g.bank)), this.s.setScalar(this.big * g.size * (1 + 1.3 * Math.min(Math.max(Math.hypot(g.x - c.x, g.z - c.z) - 45, 0) / 130, 1))));
+      m.setMatrixAt(i, this.m); m.setColorAt(i, this.c.setRGB(sits ? 1 : 0, (g.n * 0.618) % 1, g.flaps ? 1 : 0.08));
     }
-    m.count = n; m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = this.moved.needsUpdate = true;
+    m.count = n;
+    if (n) m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = this.moved.needsUpdate = true;
   }
 }
