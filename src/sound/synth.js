@@ -599,6 +599,28 @@ function spout(r) {
   return [fade(filt(o, 'hp', 45), 0.2)];
 }
 
+/** A brown bear huffs: a deep breath blown out hard through the nose and mouth, with the chest behind it; now and then a second one after it. No growl in it: he's uneasy, not angry. */
+function whoof(r, k) {
+  const two = k % 3 === 2, n = len(two ? 1.35 : 0.85), o = new Float32Array(n);
+  const one = (at, g) => {
+    const f = between(r, 430, 560), out = between(r, 0.1, 0.15), blow = (i) => { const t = i / RATE - at; return t < 0 ? 0 : g * smooth(0, 0.022, t) * Math.exp(-Math.max(t - 0.07, 0) / out); };
+    add(o, mul(sweep(white(n, r), 'bp', (i) => f * (0.8 + 0.9 * Math.exp(-Math.max(i / RATE - at, 0) / 0.09)), 0.75), blow));
+    add(o, mul(filt(pink(n, r), 'lp', 300), blow), 1.1);
+    add(o, mul(filt(filt(white(n, r), 'hp', 1900), 'lp', 5200), blow), 0.12);
+  };
+  one(0, 1); if (two) one(between(r, 0.5, 0.62), 0.7);
+  return [fade(filt(o, 'hp', 55), 0.12)];
+}
+/** ... and tries the air: four to six short sniffs, in through a wide wet nose, and a breath let go. */
+function snuffle(r) {
+  const many = 4 + Math.floor(r() * 3), step = between(r, 0.19, 0.25), n = len(many * step + 1.1), o = new Float32Array(n), end = many * step + 0.12;
+  const one = (at, g, f, long) => { const e = (i) => { const u = (i / RATE - at) / long; return u < 0 || u > 1 ? 0 : g * Math.sin(Math.PI * u) ** 1.4; }; add(o, mul(sweep(white(n, r), 'bp', (i) => f * (0.85 + 0.5 * Math.min(Math.max((i / RATE - at) / long, 0), 1)), 1.6), e)); add(o, mul(filt(filt(white(n, r), 'hp', 2500), 'lp', 6500), e), 0.16); };
+  for (let k = 0; k < many; k++) one(k * step + between(r, 0, 0.03), between(r, 0.6, 1), between(r, 900, 1250), between(r, 0.1, 0.14));
+  const go = (i) => { const t = i / RATE - end; return t < 0 ? 0 : 0.55 * smooth(0, 0.1, t) * Math.exp(-Math.max(t - 0.12, 0) / 0.2); };
+  add(o, mul(filt(pink(n, r), 'bp', 480, 0.6), go), 1.6);
+  return [fade(filt(o, 'hp', 120), 0.1)];
+}
+
 /** An orca breathes: a hard, short "kwoof" that starts all at once, and a quick breath in right after it. */
 function kwoof(r) {
   const n = len(1.9), out = between(r, 0.13, 0.18), f = between(r, 0.92, 1.08), at = out + between(r, 0.3, 0.38), T = between(r, 0.38, 0.5);
@@ -1167,6 +1189,9 @@ export const SOUNDS = {
   grouch: H('AMB-26', 'A sea lion growls', 5, grouch, 0.7),
   spout: H('AMB-27', 'A humpback blows', 5, spout, 0.8),
   kwoof: H('AMB-28', 'An orca blows', 6, kwoof, 0.8),
+
+  whoof: H('AMB-29', 'A brown bear huffs', 6, whoof, 0.7),
+  snuffle: H('AMB-29', 'A brown bear tries the air', 5, snuffle, 0.45),
   smack: H('AMB-27', 'A humpback’s flukes strike the water', 4, smack, 0.9),
   chatter: H('AMB-10', 'A bald eagle’s call', 4, chatter, 0.7),
   croaks: H('AMB-08', 'A raven croaks', 4, croaks, 0.75),

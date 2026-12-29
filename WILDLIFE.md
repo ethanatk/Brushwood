@@ -23,7 +23,7 @@ nesting puffins and no salmon runs.
 | | **On land** | | |
 | [x] | Sitka black-tailed deer | Meadow edges, open woods and beaches, mostly dawn and dusk, in twos to fours | Most days |
 | [x] | Mountain goat | Ledges and summits, small bands | Most trips up high |
-| [ ] | Brown bear | One early male, far off on a beach or open slope; leaves when he notices you | Rare |
+| [x] | Brown bear | One early male, far off on a beach or open slope; leaves when he notices you | Rare |
 | [x] | River otter | Lake and river banks, sheltered shores | Some days |
 | [x] | Mink | Tide line and stream banks | Now and then |
 | [x] | Red squirrel | Conifer woods; scolds from a trunk | Often |
@@ -643,7 +643,7 @@ What it shares with the otters, the shore and going in and out of the water, is 
 
 **Facts used:** size, color, white patches, tail, food and quick, darting ways (Alaska Department of Fish and Game); pointed flat face, partly webbed toes, living alone (Animal Diversity Web); mink of Southeast Alaska keeping to a narrow strip of beach in winter, feeding in tide pools (U.S. Forest Service, FEIS); bounding up to 6.5 km/h (Wikipedia); dives of about ten seconds, under half a meter deep (Bagniewska 2015, Animal Biotelemetry); a mink with a gunnel (Bob Armstrong's photograph, Juneau Empire). The run's 2.6 m/s is an estimate for a short dash.
 
-## The brown bear (design approved by Ethan 28DEC2026; not in the game yet)
+## The brown bear (design approved by Ethan 28DEC2026; in the game 29DEC2026)
 
 **The animal.** `blender/bear.py` (shape and coat) and `blender/bear_moves.py` (skeleton and movements) write `bear.glb` and `bear.json`; `design/bear.html` shows him. One adult male, just out of his den: lean for a coastal bear but still heavy, in his full winter coat.
 
@@ -660,8 +660,10 @@ What it shares with the otters, the shore and going in and out of the water, is 
 
 **Painted style.** Tried on seed 1701, on the east beach and on a 24° open slope at 280 m: from 6, 50, 150 and 300 m and through the 10x binoculars at 300 m; noon, overcast, late sun and dusk; lit and shaded side; near and far model.
 
+(Both changes below are in the game now: `BEAR_INKS` and the mark `bear` in `paint.js` and `motion.js`.)
+
 - **He needs inks of his own, in the deer's way of using them.** The deer's (`coat: true`) kept him brown, but nearly black on the shaded side: a black bear. These did it, put in place of the deer's 11 (`inks` in `bear.json`): `#3c2a1f #483427 #574131 #664f3d #785f4b #90745c #aa8f70 #c3ae92 #dccfb1 #4f453b #786b5c`. Don't take the way of the other marks (2 to 10): it darkens what's dark, and he goes black again.
-- **Far off in the shade he turned slate blue**, taken for fog. In the coat's `fog` line in `paint.js`, `smoothstep(0.45, 0.65, lab.x)` in place of `(0.30, 0.46, …)`, for him only, kept him brown. Both were tried by changing the running page; nothing of it is in `src/`.
+- **Far off in the shade he turned slate blue**, taken for fog. In the coat's `fog` line in `paint.js`, `smoothstep(0.45, 0.65, lab.x)` in place of `(0.30, 0.46, …)`, for him only, kept him brown.
 - No green, and no gold edges; on green grass he's a slightly redder brown than on sand. In late sun on a slope he's hard to make out beyond 150 m; at dusk he's a dark shape. At 150 m on a beach he can pass for a boulder until he moves.
 - The hair needs `DoubleSide` with `faceDirection` held at 1, as the goat's.
 
@@ -670,9 +672,7 @@ What it shares with the otters, the shore and going in and out of the water, is 
 - The root goes under the middle of his body, at the height of the ground; he faces -z. `feet`: how far ahead, behind and to the side the paws are, for laying him to the ground. On slopes near 25° play the slope's own movements with the root upright; on gentler ground tilt him. Steeper than about 35° isn't for him.
 - `turnL` and `turnR` turn his body with the root held still. When one ends, turn the root at once by 150° about the point 0.28 m behind it (`turn`), as the design page does. `eyes`: how high they are standing, watching and upright.
 - `turnstone` needs a stone where `stone` says, turned by `degrees` between `begin` and `end` of it. `rub` needs a trunk of 0.2 m radius 1.04 m behind the root (`tree`).
-- Joined end to end: rise, tall, drop; sitdown, sit; lie, rest; those and turnstone, shake and the turns begin from `stand`. There's no getting up yet from sit or rest: play sitdown or lie backward (not tried). Fade into dig from `stand`, and into rub from `tall`.
-
-**Not checked:** how any of it looks moving in the game, on wet sand, in rain or snow, or by flashlight. No sounds, tracks or behavior yet.
+- Joined end to end: rise, tall, drop; sitdown, sit; lie, rest; those and turnstone, shake and the turns begin from `stand`. Getting up from sit or rest is sitdown or lie played backward, somewhat faster; it looks right in the game. Fade into dig from `stand`, and into rub from `tall`.
 
 **Facts used:**
 
@@ -680,6 +680,37 @@ What it shares with the otters, the shore and going in and out of the water, is 
 - Color from dark brown to blond, the hump, small ears, lightest on leaving the den, 40 mph for short bursts, sight like ours and a far better nose, low south-facing slopes in spring ([ADF&G](https://www.adfg.alaska.gov/index.cfm?adfg=brownbear.printerfriendly)). Shoulder 3 to 5 ft ([National Park Service](https://www.nps.gov/articles/000/coastal-bear-ecology.htm)). Claws and profile against a black bear's ([National Park Service](https://www.nps.gov/articles/bear-identification.htm)). Turning rocks at low tide ([Glacier Bay](https://www.nps.gov/glba/learn/nature/what-do-they-eat.htm), [Katmai](https://www.nps.gov/articles/changing-tides.htm)).
 - Adult males of Southeast Alaska before July: 271 kg on average, give or take 85 ([Cameron 2020, Ecosphere](https://esajournals.onlinelibrary.wiley.com/doi/10.1002/ecs2.3235)). Walk below 2 m/s, a running walk to 3, a canter above, and no trot ([Shine 2015](https://journals.biologists.com/jeb/article/218/19/3102/14290/Grizzly-bear-Ursus-arctos-horribilis-locomotion) and 2017, Journal of Experimental Biology; abstracts only).
 - Judged by eye, not found: the exact shoulder height and color of bears on these islands, the timing of each footfall, and how fast to have him run.
+
+### How he lives (src/game/bears.js, drawn by src/render/bearView.js; not reviewed by Ethan yet)
+
+- **When:** on about one day in five, once that day, setting out between 6:00 and 17:12; never in a storm, and home by 19:12. There is only ever one.
+- **Where:** 199 places on the default island, the same each time for a seed: 33 beaches and 166 open slopes, each open all round with woods not far off. He comes to one that's 130 to 340 m from a player and in sight of them. In trials with somebody strolling about, they had him in sight on about two in three of his days, for some two minutes.
+- **Never seen to appear or vanish:** he walks out of the woods, or from behind a rise, where nobody there can see in, and goes back the same way. Checked by the script on every visit.
+- **What he does:** grazes (about a third of the time) and wanders on; digs, sniffs, sits, lies down (mostly around midday); turns over up to three stones that lie about there, which stay as he left them; scratches his back against an alder, if there's one (under a fir's boughs he'd be out of sight). Undisturbed he stays 5 to 9 minutes.
+- **What he makes of you:** he looks up, and may stand on his hind legs for 3 to 5 seconds, only when you're 34 to 100 m away and in his sight; then he turns and walks off, at a lope if you're nearer than 70 m, at a run under 34. That's the last of him that day. Keep still when he looks, and he goes back to what he was doing. He doesn't come toward anyone; only if he's followed for minutes, over ground that shuts him in, may he have to turn back a few meters.
+- **The wind** carries your scent: with it behind you he notices you from much further off than against it.
+
+| How you come | He looks up | He leaves |
+|---|---|---|
+| Walking slowly | 106 m | 89 m |
+| Walking straight at him | 97 m | 63 m |
+| Running | 140 m | 116 m |
+| ATV | 208 m | 149 m |
+| Walking, the wind behind you | 136 m | 110 m |
+| Walking, against the wind | 60 m | 42 m |
+| Stopping whenever he looks | 100 m | not at all (as near as 41 m) |
+
+(Middle values from `node tools/checkBears.mjs near`.)
+
+- **Sounds** (AMB-29): a deep huff when somebody's close or he makes off, sniffing, soft footfalls, digging, the stone, the bark, a shake. No growl and no roar.
+- Friends see the same bear and the same stones (0.7 KB/s while he's there). Eyes shine in a flashlight. Bigfoot makes him leave, as a person does.
+- Testing tools (;): "Brown bear (to find him)" says where he is, or has him come and takes you near him.
+- Drawing him from 8 m away made no measurable difference to a frame.
+- `node tools/checkBears.mjs` checks it without the game: `model`, `places`, `days`, `life`, `near`, `storm`, `friends`.
+
+**Tried in the game** on seed 1701, in the painted look: all he does, up close on a beach; walking up to him until he left; at an amble, a lope and a run, and through a stream; his eyes at night with a made-up lamp. **Not tried:** a real shared game with two players, his sounds by ear, snow and heavy rain, moving pictures at full speed (the browser pane was hidden, so frames were stepped one at a time).
+
+**Not done:** deer and other animals take no notice of him; no tracks or droppings; no sand thrown up as he digs.
 
 ## The Steller sea lion (design approved by Ethan 28DEC2026; in the game the same day)
 
