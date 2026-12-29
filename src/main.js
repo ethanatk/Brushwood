@@ -521,7 +521,7 @@ const ufoView = new UfoView(scene, ufo, shadowed, compile);
 const ufoPass = new UfoPass(camera, ufo, ufoView, () => scenePass.depth, () => (taa.jittered ? taa.cleanProj : camera.projectionMatrix));
 composer.insertPass(ufoPass, composer.passes.indexOf(firePass) + 1);
 firePass.view = fireView;
-const soundscape = new Soundscape({ engine: sound, island, camera, weather, fires: fireView, wind: () => atmos.uWindDir.value, indoors: () => !!tentHands?.inside, deep: () => caveView?.dark ?? 0, spawn: () => (gathered && crowd.out ? { gulls: crowd.out.gulls, up: crowd.out.up, shoals: herring.shoals(net.renderTime()), crowd: herring.state?.crowd ?? 0 } : null) });
+const soundscape = new Soundscape({ engine: sound, island, camera, weather, fires: fireView, wind: () => atmos.uWindDir.value, indoors: () => !!tentHands?.inside, deep: () => caveView?.dark ?? 0, spawn: () => (gathered && crowd.out ? { gulls: crowd.out.gulls, up: crowd.out.up, shoals: herring.shoals(net.renderTime()), here: herring.thick(camera.position.x, camera.position.z, net.renderTime()), crowd: herring.state?.crowd ?? 0 } : null) });
 let fireShadows;
 let swimView, flashlights;
 let glass, hands, axe, snagView, tentHands, rideHands, doings, fishing, fishingView, cookView, cook;
@@ -1423,7 +1423,7 @@ const pace = {
 
 /** The herring spawn: the water, the fish, and who has come. Drawing them in full is what costs, so that's for the nearest: the rest of the birds are simple ones, all in one drawing, and
  *  the seals and sea lions are too small to see. */
-const INFULL = { gulls: 34, eagles: 85, ducks: 42, ravens: 70, seals: 95, lions: 150 }, ATMOST = 16;       // m, and gulls at once
+const INFULL = { gulls: 30, eagles: 85, ducks: 42, ravens: 70, seals: 95, lions: 150 }, ATMOST = 14;       // m, and gulls at once
 const visitors = { gulls: [], eagles: [], ducks: [], ravens: [], seals: [], lions: [], whales: [], far: { gulls: [], eagles: [], ducks: [] } };
 function gatherHerring() {
   const now = herring.state, all = now && crowd.now({ gull: gullView.B.K, eagle: eagleView.B.K, raven: ravenView.B.K }), c = camera.position;

@@ -4,6 +4,7 @@
 // now and then to turn its silver side over at the top, and keeps away from anyone in the water. Only shoals near the eyes are drawn;
 // further off the sea's shader has them as dark shapes.
 import * as THREE from 'three';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { atmos } from './atmosphere.js';
 import { MOTION_NONE, MOTION_OUT, motion } from './motion.js';
 import { NEAR, SHOALS, layMilt, miltUniforms } from './milt.js';
@@ -102,16 +103,19 @@ function farBird(W, B, G, T) {
 
 /** Weed and stones, each clump 1 m wide or so. egg: how readily each part takes them. */
 function rockweed(rnd) {
-  const pos = [], col = [], egg = [], sway = [], idx = [], A = c3('#4d4a1e'), B = c3('#7d6f2c');
-  for (let f = 0; f < 15; f++) {
-    const a = rnd() * 6.283, long = 0.22 + 0.24 * rnd(), lean = 0.5 + 0.5 * rnd(), wide = 0.016 + 0.012 * rnd(), x0 = (rnd() - 0.5) * 0.3, z0 = (rnd() - 0.5) * 0.3, dx = Math.cos(a), dz = Math.sin(a);
-    for (const fork of [-0.3, 0.3]) {
-      const b = a + fork, n = pos.length / 3;
-      for (let i = 0; i <= 4; i++) { const u = i / 4, w = wide * (1 + 0.8 * u) * (i === 4 ? 0.5 : 1), ex = u < 0.5 ? dx * u : dx * 0.5 + Math.cos(b) * (u - 0.5), ez = u < 0.5 ? dz * u : dz * 0.5 + Math.sin(b) * (u - 0.5), y = 0.02 + long * (u * (1.15 - 0.75 * lean * u)) * 0.75, c = A.clone().lerp(B, u * (0.6 + 0.4 * rnd()));
-        for (const s of [-1, 1]) { pos.push(x0 + ex * long * lean * 1.5 - Math.sin(b) * w * s, y, z0 + ez * long * lean * 1.5 + Math.cos(b) * w * s); col.push(c.r, c.g, c.b); egg.push(0.25 + 0.75 * u); sway.push(u); } }
-      for (let i = 0; i < 4; i++) { const q = n + i * 2; idx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); }
+  const pos = [], col = [], egg = [], sway = [], idx = [], A = c3('#6e6526'), B = c3('#b59a3e');
+  /** A length of frond, which forks at its end, and again: from (x, y, z), heading h, u0 of the way along the whole. */
+  const frond = (x, y, z, h, long, wide, u0, left, bend, up) => {
+    const n = pos.length / 3, steps = 3, du = left ? 0.3 : 0.4, tone = 0.7 + 0.5 * rnd();
+    for (let i = 0; i <= steps; i++) {
+      const k = i / steps, u = u0 + du * k, w = wide * (left ? 1 : [1, 1.35, 1.25, 0.35][i]) * (1 + 0.25 * Math.sin(i * 2.3 + h * 5)), c = A.clone().lerp(B, u * tone);
+      for (const s of [-1, 1]) { pos.push(x - Math.sin(h) * w * s, y + 0.004 * s, z + Math.cos(h) * w * s); col.push(c.r, c.g, c.b); egg.push(0.2 + 0.8 * u); sway.push(u); }
+      if (i < steps) { h += bend; x += (Math.cos(h) * long) / steps; z += (Math.sin(h) * long) / steps; y += (long * up * (1 - 1.25 * u)) / steps; }
     }
-  }
+    for (let i = 0; i < steps; i++) { const q = n + i * 2; idx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); }
+    if (left) for (const s of [-1, 1]) frond(x, y, z, h + s * (0.28 + 0.22 * rnd()), long * (0.7 + 0.3 * rnd()), wide * 0.86, u0 + du, left - 1, (rnd() - 0.5) * 0.8, up);
+  };
+  for (let f = 0; f < 27; f++) { const a = f * 2.4 + rnd(), o = 0.16 * rnd(), q = rnd() * 6.3; frond(Math.cos(q) * o, 0.015 + 0.09 * rnd(), Math.sin(q) * o, a, 0.07 + 0.07 * rnd(), 0.013 + 0.007 * rnd(), 0, 2, (rnd() - 0.5) * 0.9, 0.5 + 0.7 * rnd()); }
   return built(pos, col, egg, sway, idx);
 }
 function eelgrass(rnd) {
@@ -126,8 +130,9 @@ function eelgrass(rnd) {
 function stones(rnd) {
   const pos = [], col = [], egg = [], sway = [], idx = [];
   for (let f = 0; f < 5; f++) {
-    const g = new THREE.IcosahedronGeometry(1, 1), p = g.attributes.position, r = 0.05 + 0.10 * rnd(), x0 = (rnd() - 0.5) * 0.8, z0 = (rnd() - 0.5) * 0.8, k = 0.45 + 0.2 * rnd(), sh = 0.24 + 0.16 * rnd(), n = pos.length / 3, v = new THREE.Vector3();
-    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const b = 1 + 0.12 * Math.sin(v.x * 5 + f * 3) * Math.cos(v.z * 4 + f); pos.push(x0 + v.x * r * b, v.y * r * k * b + r * 0.15, z0 + v.z * r * 1.2 * b); col.push(sh, sh * 1.0, sh * 0.97); egg.push(Math.max(v.y, 0) * 0.85); sway.push(0); idx.push(n + i); }
+    const g = mergeVertices(new THREE.IcosahedronGeometry(1, f < 2 ? 3 : 2).deleteAttribute('normal').deleteAttribute('uv')), p = g.attributes.position, r = 0.05 + 0.10 * rnd(), x0 = (rnd() - 0.5) * 0.8, z0 = (rnd() - 0.5) * 0.8, k = 0.45 + 0.2 * rnd(), sh = 0.24 + 0.16 * rnd(), n = pos.length / 3, v = new THREE.Vector3();
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const b = 1 + 0.12 * Math.sin(v.x * 2.6 + f * 3) * Math.cos(v.z * 2.2 + f) + 0.05 * Math.sin(v.y * 4 + v.x * 3 + f); pos.push(x0 + v.x * r * b, v.y * r * k * b + r * 0.15, z0 + v.z * r * 1.2 * b); col.push(sh, sh * 1.0, sh * 0.97); egg.push(Math.max(v.y, 0) * 0.85); sway.push(0); }
+    for (const i of g.index.array) idx.push(n + i);
   }
   return built(pos, col, egg, sway, idx);
 }
@@ -142,20 +147,22 @@ export function eggMaterial(shadowed, uniforms = {}) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { uEggs: miltUniforms.uEggs, uMilt: miltUniforms.uMilt, uMiltThin: miltUniforms.uMiltThin, uTime: atmos.uTime }, uniforms);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aEgg, aSway; varying float vEgg; varying vec3 vBead; uniform float uTime;')
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aEgg, aSway; varying float vEgg, vLie; varying vec3 vBead; uniform float uTime;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vEgg = aEgg; vBead = position;
+        vEgg = aEgg; vLie = aSway > 0.0 || aEgg == 0.2 ? 0.75 : 0.0; vBead = position;
         #ifdef USE_INSTANCING
           vec4 stem = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0); vBead += stem.xyz; vEgg *= instanceColor.r; float wet = smoothstep(0.05, -0.35, stem.y);
-          transformed.xz += vec2(0.10, 0.06) * aSway * aSway * wet * sin(uTime * 0.9 + stem.x * 0.6 + stem.z * 0.4 + aSway); transformed.y *= mix(0.16, 1.0, max(wet, 1.0 - min(aSway * 9.0, 1.0)));
+          transformed.xz += vec2(0.10, 0.06) * aSway * aSway * wet * sin(uTime * 0.9 + stem.x * 0.6 + stem.z * 0.4 + aSway); transformed.y *= vLie > 0.0 ? mix(0.16, 1.0, wet) : 1.0;
+          if (aSway > 0.0) transformed.y = min(transformed.y, max(-stem.y - 0.13 - 0.05 * fract(aSway * 7.0 + stem.x), 0.03 + 0.1 * position.y));      // what reaches the top of the water trails along under it
         #endif`)
       .replace('#include <color_vertex>', 'vColor = color;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vEgg; varying vec3 vBead; uniform float uEggs, uMiltThin; uniform vec4 uMilt;
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vEgg, vLie; varying vec3 vBead; uniform float uEggs, uMiltThin; uniform vec4 uMilt;
         float bead(vec3 p) { vec3 i = floor(p), f = fract(p) - 0.5; float h = fract(sin(dot(i, vec3(12.99, 78.23, 37.72))) * 43758.55); return smoothstep(0.52, 0.12, length(f + (h - 0.5) * 0.35)); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         float patchy = 0.5 + 0.5 * sin(vBead.x * 19.0 + sin(vBead.z * 23.0) * 1.7) * sin(vBead.z * 17.0 + vBead.y * 21.0);
-        float coat_ = smoothstep(0.55, 0.75, vEgg * uEggs * 0.95 + 0.36 * patchy), b = max(bead(vBead * 170.0), bead(vBead * 170.0 + 0.5));
+        float coat_ = smoothstep(0.62, 0.78, vEgg * uEggs * 0.80 + 0.42 * patchy), b = max(bead(vBead * 170.0), bead(vBead * 170.0 + 0.5));
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.27, 0.22, 0.10), vec3(0.66, 0.57, 0.34), b), coat_ * 0.9);`)
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nvec3 sky_ = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz; if (dot(normal, sky_) < 0.0) normal = -normal; normal = normalize(mix(normal, sky_, vLie));')            // (a blade is lit from above, whichever side of it is up)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, 0.28, coat_);')
       .replace('#include <dithering_fragment>', '#include <dithering_fragment>\npc_motion = vec4(0.0, 0.0, 0.0, uMilt.w * (1.0 - uMiltThin) > 0.3 && vBead.y < -0.12 ? 0.0 : 1.0);');      // (weed takes the browns of the animals' inks: the day's turned it navy; none where the milt hides it)
   };

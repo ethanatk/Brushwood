@@ -129,7 +129,7 @@ export class Soundscape {
       if (sum > 0) { E.x = x / sum; E.z = z / sum; E.d = far / sum; g = 3.1 * Math.sqrt(sum) * (0.10 + 0.90 * smooth(0, 0.3, now.up)) * (1 - smooth(900, 1500, E.d)); }
       let best = 1e9;
       for (const s of now.shoals) { const dx = s.x - this.x, dz = s.z - this.z, d = Math.max(Math.hypot(dx, dz, this.y) - s.r * 0.8, 0); if (d < best) { best = d; E.px = dx; E.pz = dz; E.pd = d; } }
-      p = now.crowd * (6 / Math.sqrt(best * best + 36)) * (1 - smooth(60, 130, best));
+      p = Math.max(now.crowd * (6 / Math.sqrt(best * best + 36)) * (1 - smooth(60, 130, best)), (0.42 * now.here) / (1 + Math.max(this.y - 1, 0) / 5));         // (and there are some at it all through the milt)
     }
     const k = 1 - Math.exp(-step / 0.7);
     E.g += (g - E.g) * k; E.p += (p - E.p) * k;
