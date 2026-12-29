@@ -223,6 +223,8 @@ priorities count only within this group. Wildlife should go quiet in heavy rain 
 | [x] | AMB-27 | Humpback whales: the blow, a great breath out and in (`spout`), and the slam of a tail, a flipper or a breach (`smack`), heard far over the water | Offshore, one to three passing | Hit | Place | 1 |
 | [x] | AMB-28 | Orcas: the blow, a short hard breath out and in (`kwoof`), five of them one after another, higher for the small ones; a tail slapped down or a breach (the humpback's `smack`, played higher, and the swimming recordings) | Offshore, a family passing, rare | Hit | Place | 1 |
 | [x] | AMB-29 | The brown bear: a deep huff as he notices somebody close or makes off (`whoof`), short sniffs as he tries the air (`snuffle`); his feet, only close by unless he's running, his digging, a stone turned over, his back against the bark, a shake (recordings and sounds already there). He never growls or roars | A beach or open slope, rare | Hit | Place | 1 |
+| [x] | AMB-30 | Hundreds of gulls at the herring spawn, as one bed of noise (`gullery`) | One bay by day while the herring spawn, heard about a kilometer off | Loop | Place | 1 |
+| [x] | AMB-31 | Herring at the top of the water: a quick, crisp patter that comes in flurries (`patter`) | Close to the milt or a shoal | Loop | Place | 2 |
 
 ## Silent on purpose
 

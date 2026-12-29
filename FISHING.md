@@ -30,7 +30,7 @@ Ethan agreed to this order on 22DEC2026. Steps 3 and 5 can trade places to get o
   best of each fish and where you caught it. Built 23DEC2026; not yet judged by Ethan, by hand or by ear.
 
 That was the last step agreed. On 24DEC2026 the caves came (`CAVES.md`), and Ethan asked that some of their water could be
-fished: it can, all of it, for cave char. Nothing further is planned yet.
+fished: it can, all of it, for cave char. On 29DEC2026 the herring came, with their spawn. Nothing further is planned yet.
 
 The fight is the riskiest part, because only playing it shows whether it feels right. If it breaks the calm, shorten
 it or drop it and keep the rest.
@@ -60,6 +60,7 @@ They suit the island's date, March 28 at 57°N in Southeast Alaska.
 | Lingcod | The same, deeper | 5 |
 | Halibut | Deep sea, from the boat | 5 |
 | Cave char | Pools and lakes in caves, and nowhere else | caves |
+| Pacific herring | One bay, while they spawn there (`WILDLIFE.md`): easy, from the beach or a boat | herring spawn |
 
 ## How step 1 plays
 
