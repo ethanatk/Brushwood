@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brushwood - Bigg's orcas</title>
+<link rel="icon" href="../assets/brand/favicon.svg">
+<link rel="stylesheet" href="../src/ui/ui.css">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #a9c0c6; }
+  canvas { display: block; width: 100%; height: 100%; }
+  #bar { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); display: grid; gap: 5px; box-sizing: border-box;
+         width: max-content; max-width: calc(100% - 24px); padding: 9px 14px; border-radius: 10px; background: rgba(14, 20, 26, .82); color: #f1ead9; font: 14px system-ui, sans-serif; }
+  #bar div { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  #bar .pair { gap: 6px 18px; }
+  #bar .pair > :not(:first-child) b { width: auto; }
+  #bar b { width: 92px; font-weight: 500; opacity: .75; }
+  #bar .ui-button { font-size: 12.5px; padding: 3px 9px; min-height: 0; }
+  #bar button[aria-pressed="true"] { background: #c4622d; border-color: #e08a55; color: #fff; }
+  @media (max-width: 700px) { #bar b { width: 100%; } #bar { gap: 4px; padding: 8px 10px; max-height: 45vh; overflow: auto; } }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
+</script>
+</head>
+<body>
+<div id="bar">
+  <div role="group" aria-label="The family" id="all"><b>The family</b></div>
+  <div role="group" aria-label="One of them" id="who"><b>One of them</b></div>
+  <div role="group" aria-label="Going along" id="going"><b>Going along</b></div>
+  <div role="group" aria-label="At the surface" id="top"><b>At the surface</b></div>
+  <div class="pair">
+    <div role="group" aria-label="Camera" id="views"><b>Camera</b></div>
+  </div>
+  <div class="pair">
+    <div role="group" aria-label="Light" id="lights"><b>Light</b></div>
+    <div role="group" aria-label="Water" id="waters"><b>Water</b></div>
+  </div>
+</div>
+<script type="module">
+// A family of Bigg's orcas, for looking them over: drag to turn, scroll to zoom. Made as humpback.html is.
+// For checks: ?clip=breach&whale=bull&view=boat&light=dusk&water=clear&far&at=5.5 (at: a moment to hold, s); clips of the whole family: pass, line, fast, play, sizes.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { HikerKit } from '../src/render/hikers.js';
+import { JACKETS } from '../src/look.js';
+import { FROTH_GLSL, PATCH_GLSL, WhaleWash, WhaleWater } from '../src/render/whaleWater.js';
+
+const ask = new URLSearchParams(location.search);
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, logarithmicDepthBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.1;
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 9000);
+const orbit = new OrbitControls(camera, renderer.domElement);
+orbit.enableDamping = true;
+
+const sun = new THREE.DirectionalLight();
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { near: 1, far: 160, left: -16, right: 16, top: 16, bottom: -16 });
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05;
+const sky = new THREE.HemisphereLight();
+scene.add(sun, sun.target, sky);
+
+// ---------------------------------------------------------------- sea and sky
+
+const air = { uTime: { value: 100 }, uLightDir: { value: new THREE.Vector3(0, 1, 0) }, uSunColor: { value: new THREE.Color() }, uAmbient: { value: new THREE.Color() }, uWindDir: { value: new THREE.Vector2(0.85, 0.53) },
+  uZenith: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() } };
+const ripples = await new THREE.TextureLoader().loadAsync('../assets/textures/water_normal.png');
+ripples.wrapS = ripples.wrapT = THREE.RepeatWrapping; ripples.anisotropy = 8;
+const wash = new WhaleWater(scene, air);
+wash.mesh.material.defines.SHOWN = 1;
+const SKY = /* glsl */ `
+  uniform vec3 uZenith, uHorizon, uGlow, uLightDir;
+  vec3 skyAt(vec3 d) { float h = max(d.y, 0.0), s = max(dot(d, uLightDir), 0.0); return mix(uHorizon, uZenith, 1.0 - exp(-h * 4.0)) + uGlow * (0.35 * pow(s, 8.0) * exp(-h * 2.0) + 0.5 * pow(s, 90.0)); }`;
+const dome = new THREE.Mesh(new THREE.SphereGeometry(7000, 48, 24), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: air,
+  vertexShader: `#include <common>\n#include <logdepthbuf_pars_vertex>\nvarying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);\n#include <logdepthbuf_vertex>\n}`,
+  fragmentShader: `#include <common>\n#include <logdepthbuf_pars_fragment>\nvarying vec3 vD; uniform vec3 uAmbient, uSunColor; ${SKY} void main() {\n#include <logdepthbuf_fragment>\nvec3 d = normalize(vD); vec3 deep = vec3(0.012, 0.055, 0.075) * (uAmbient + uSunColor * 0.4) * 1.6; gl_FragColor = vec4(d.y < 0.0 ? mix(uHorizon, deep, smoothstep(0.0, 0.05, -d.y)) : skyAt(d), 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}` }));
+dome.renderOrder = -1; scene.add(dome);
+const sea = new THREE.Mesh(new THREE.PlaneGeometry(14000, 14000).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true,
+  uniforms: { ...air, ...wash.patches, tNormal: { value: ripples }, uClear: { value: 0 } },
+  vertexShader: `#include <common>\n#include <logdepthbuf_pars_vertex>\nvarying vec3 vP; void main() { vP = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);\n#include <logdepthbuf_vertex>\n}`,
+  fragmentShader: /* glsl */ `
+    #include <common>
+    #include <logdepthbuf_pars_fragment>
+    uniform sampler2D tNormal; uniform float uTime, uClear; uniform vec3 uSunColor, uAmbient; varying vec3 vP;
+    ${SKY}
+    ${PATCH_GLSL}
+    ${FROTH_GLSL}
+    void main() {
+      #include <logdepthbuf_fragment>
+      vec3 to = cameraPosition - vP; float dist = length(to); vec3 V = to / dist;
+      vec4 patches = patchesAt(vP.xz, uTime);
+      float far = smoothstep(40.0, 600.0, dist), calm = patches.x;
+      vec3 n1 = texture2D(tNormal, vP.xz / 23.0 + uTime * vec2(0.012, 0.007)).xyz * 2.0 - 1.0, n2 = texture2D(tNormal, vP.xz / 8.5 + uTime * vec2(-0.018, 0.011)).xyz * 2.0 - 1.0, n3 = texture2D(tNormal, vP.xz / 60.0 + uTime * vec2(0.006, -0.004)).xyz * 2.0 - 1.0;
+      float rip = 0.40 * (1.0 - smoothstep(20.0, 300.0, dist));
+      vec3 N = normalize(vec3(0.0, 1.0, 0.0) + (vec3(n1.x + n2.x, 0.0, n1.y + n2.y) * rip * 0.5 + vec3(n3.x, 0.0, n3.y) * 0.07 * (1.0 - far * 0.8)) * (1.0 - 0.86 * calm) + vec3(patches.z, 0.0, patches.w));
+      float fres = (0.02 + 0.68 * pow(1.0 - max(dot(N, V), 0.0), 5.0)) * (1.0 - far * (0.42 - 0.34 * calm));
+      vec3 R = reflect(-V, N); R.y = abs(R.y) + 0.06 * far;
+      vec3 light = uSunColor * max(uLightDir.y, 0.0) * 0.6 + uAmbient * 0.5;
+      vec3 col = mix(vec3(0.004, 0.030, 0.052) * light, skyAt(normalize(R)) * 0.8, fres);
+      float nh = max(dot(N, normalize(uLightDir + V)), 0.0);
+      col += uSunColor * (pow(nh, 900.0) * 5.0 + pow(nh, 120.0) * 0.10);
+      vec2 f1 = texture2D(tNormal, vP.xz / 3.1 + uTime * vec2(0.03, 0.01)).rg, f2 = texture2D(tNormal, vP.xz / 1.2 - uTime * vec2(0.01, 0.045)).rg;
+      float lace = mix(smoothstep(0.40, 0.60, f1.x * 0.55 + f2.y * 0.45 + (f1.y - 0.5) * 0.25 ), 0.75, smoothstep(40.0, 200.0, dist));
+      float foam = frothAt(patches.y, lace, vP.xz, dist);
+      col = mix(col, vec3(0.82, 0.86, 0.88) * (light + uSunColor * 0.2), foam * 0.85);
+      col = mix(col, uHorizon, 1.0 - exp(-dist * 0.00022));
+      gl_FragColor = vec4(col, mix(1.0, max(0.45, max(fres, foam)), uClear));
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }` }));
+sea.renderOrder = 1; scene.add(sea);
+
+const LIGHTS = {
+  Day: { from: [-0.52, 0.62, 0.58], sun: [0xfff0d8, 3.2], sky: [0xbcd6ea, 0x2c4a55, 1.6], zenith: [0.10, 0.25, 0.55], horizon: [0.55, 0.70, 0.84], glow: [1, 0.9, 0.7], amb: [0.42, 0.52, 0.62] },
+  Overcast: { from: [-0.3, 0.9, 0.3], sun: [0xe8eef2, 0.7], sky: [0xcfd9de, 0x46565c, 2.2], zenith: [0.42, 0.47, 0.52], horizon: [0.62, 0.67, 0.70], glow: [0, 0, 0], amb: [0.60, 0.65, 0.69] },
+  Dusk: { from: [-0.80, 0.16, -0.58], sun: [0xff9a5a, 3.0], sky: [0x8d86b8, 0x2b3040, 1.0], zenith: [0.10, 0.12, 0.28], horizon: [0.80, 0.42, 0.28], glow: [1.0, 0.45, 0.2], amb: [0.26, 0.24, 0.32] },
+  Night: { from: [-0.5, 0.55, -0.6], sun: [0xa9c0ff, 0.7], sky: [0x5a70b0, 0x141a24, 0.7], zenith: [0.008, 0.014, 0.035], horizon: [0.03, 0.045, 0.08], glow: [0.10, 0.12, 0.18], amb: [0.05, 0.065, 0.11] },
+};
+
+// ---------------------------------------------------------------- the whale
+
+const loader = new GLTFLoader();
+const [gltf, info] = await Promise.all([loader.loadAsync('../assets/models/orca.glb'), fetch('../assets/models/orca.json').then((r) => r.json())]);
+const MATS = { hide: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }), horn: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide }), eyes: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.05 }) };
+const NAMES = Object.fromEntries(info.whales.map((w) => [w.name, { mother: 'Old mother', bull: 'Bull, her son', daughter: 'Daughter', young: 'Half-grown', calf: 'Small calf' }[w.name]]));
+
+class Whale {
+  constructor(name) {
+    this.group = new THREE.Group(); this.root = clone(gltf.scene); this.group.add(this.root); this.far = false;
+    this.root.traverse((o) => { if (o.isMesh) { o.material = MATS[o.material.name]; o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } });
+    this.back = this.root.getObjectByName('pelvis');
+    this.wash = new WhaleWash(wash, this.root, info);                                  // (while it still stands as it was made)
+    this.mixer = new THREE.AnimationMixer(this.root);
+    this.clips = Object.fromEntries(gltf.animations.map((a) => [a.name, this.mixer.clipAction(a)]));
+    for (const c in this.clips) if (info.clips[c].once) { this.clips[c].setLoop(THREE.LoopOnce); this.clips[c].clampWhenFinished = true; }
+    this.be(name); scene.add(this.group);
+  }
+  be(name) { Object.assign(this, info.whales.find((w) => w.name === name)); this.dress(); }
+  dress() {
+    for (const o of this.root.getObjectByName('rig').children) if (/^body/.test(o.name)) o.visible = o.name === `body${this.far ? 'Far' : ''}_${this.name}`;
+    this.group.scale.setScalar(this.size);
+  }
+  /** How fast a clip runs for one of its size: so that the family keeps together, or so that what falls falls as fast as it should (orca.json: goes). speed: what the whole family makes, m/s. */
+  rate(clip, speed) { const c = info.clips[clip]; return c.goes === 'speed' ? (speed ?? info.family.speed) / (info.clips.swim.speed * this.size) : speed && clip === 'porpoise' ? speed / (c.speed * this.size) : 1 / Math.sqrt(this.size); }
+  /** Hold these clips at these moments: [name, seconds, weight]; blended by weight. */
+  hold(list) {
+    this.mixer.stopAllAction();
+    for (const [n, t, w = 1] of list) { const a = this.clips[n].reset().play(), long = info.clips[n].seconds; a.setEffectiveWeight(w); a.time = info.clips[n].once ? Math.min(t, long - 1e-4) : ((t % long) + long) % long; }
+    this.mixer.update(0);
+  }
+  turn = (v, way) => (way ? v.applyQuaternion(this.group.quaternion) : v.applyMatrix4(this.group.matrixWorld));
+  middle(v = new THREE.Vector3()) { this.group.updateMatrixWorld(true); return this.back.getWorldPosition(v); }
+}
+
+// ---------------------------------------------------------------- one movement after another
+
+/** What one does, one thing after the other, as [clip, seconds]: a list of moments. Every place comes from orca.json, as the game would do it. phase: s into its first clip. */
+function route(w, does, { x = 0, z = 0, speed, phase = 0, long } = {}) {
+  const dt = 1 / 30, out = [], C = info.clips, R = Math.PI / 180, size = w.size; let y = -info.depth * size, tip = 0;
+  for (const [n, secs] of does) {
+    const c = C[n], k = w.rate(n, speed), T = secs ?? c.seconds / k;
+    if (n === 'swim' || n === 'porpoise' || n === 'rest') {
+      const V = c.speed * size * k, tip0 = tip, y0 = y, level = n === 'swim' ? -info.depth * size : 0;
+      for (let t = 0; t < T - 1e-6; t += dt) {
+        out.push([n, t * k + phase, x, n === 'swim' ? y : 0, z, tip]);
+        const q = THREE.MathUtils.smoothstep(t, 0, Math.min(T, 6)); tip = tip0 * (1 - q);
+        if (Math.abs(tip0) < 0.02) y = y0 + (level - y0) * q; else y += Math.sin(tip) * V * dt;
+        z -= Math.cos(tip) * V * dt;
+      }
+      phase = 0; if (n !== 'swim') y = level;
+    } else {
+      for (let t = 0; t < T - 1e-6; t += dt) out.push([n, t * k, x, 0, z, 0]);
+      z -= c.end.on * size; y = c.end.up * size; tip = c.end.tip * R;
+    }
+  }
+  if (long) while (out.length > long / dt) out.pop();
+  return { out, long: out.length * dt };
+}
+/** Put a whale where its route has it, smoothly between two moments. */
+function follow(w, r, t) {
+  const dt = 1 / 30, i = Math.min(Math.floor(t / dt), r.out.length - 1), a = r.out[i], b = r.out[Math.min(i + 1, r.out.length - 1)], q = Math.min(t / dt - i, 1), on = b[0] === a[0] && b[1] > a[1] && Math.abs(b[4] - a[4]) < 1;
+  const m = (k) => (on ? a[k] + (b[k] - a[k]) * q : a[k]);
+  w.group.position.set(m(2), m(3), m(4)); w.group.rotation.set(m(5), 0, 0, 'YXZ'); w.hold([[a[0], m(1)]]);
+  return [a[0], m(1)];
+}
+
+const GOING = { breathe: 'Breathing on the way', pop: 'A calf’s breath', dive: 'Going under for long', rise: 'Coming up to blow', rush: 'Speeding up', porpoise: 'Leaping along', slow: 'Slowing down', swim: 'Under water' };
+const TOP = { rest: 'Resting', spyhop: 'Looking about', lobtail: 'Slapping its tail', breach: 'Breaching' };
+const ALL = { pass: 'Passing by', line: 'Resting in a line', fast: 'In a hurry', play: 'One looks, one slaps, one breaches', sizes: 'Side by side, with a hiker, the boat and a humpback' };
+const F = info.family, five = info.whales.map((w) => w.name), blowIn = (n) => info.clips[n].blows[0];
+const wobble = (i, k) => Math.sin(i * 12.9898 + k * 78.233) * 0.999;                  // the same every time: nobody breathes in perfect step with another
+const TRIPS = {
+  // three breaths, some 14 s apart, and down: each a little after the old mother, never by the same
+  pass: () => cast5(five, (w, i) => {
+    const at = [7, 21, 36, 51], p = F.places[w.name], does = [], say = w.name === 'calf' ? 'pop' : 'breathe'; let now = 0;
+    at.forEach((b, k) => { const n = k === 3 ? 'dive' : say, r = w.rate(n), from = b + p.late + p.vary * wobble(i + 1, k) - blowIn(n) / r; does.push(['swim', Math.max(from - now, 0.5)], [n]); now = Math.max(from, now + 0.5) + info.clips[n].seconds / r; });
+    does.push(['swim', 74 - now]);
+    return route(w, does, { x: p.right, z: p.behind + 55, long: 73, phase: i * 0.7 });
+  }),
+  line: () => cast5(five, (w) => { const p = F.line[w.name]; return route(w, [['rest', 60]], { x: p.right - 2, z: p.behind, long: 60, phase: 11.2 - p.late }); }),
+  fast: () => cast5(F.rushes, (w, i) => { const p = F.places[w.name], T = info.clips.porpoise.seconds / w.rate('porpoise', F.rush); return route(w, [['porpoise', T * Math.round(34 / T)]], { x: p.right * 0.8, z: p.behind * 0.6 + 100, speed: F.rush, long: 31, phase: i * 0.83 }); }),
+  play: () => cast5(['mother', 'young', 'daughter'], (w, i) => route(w, i === 0 ? [['rest', 9], ['spyhop'], ['rest', 20]] : i === 1 ? [['rest', 14], ['lobtail'], ['rest', 16]] : [['swim', 14], ['breach'], ['swim', 20]], { x: [0, 2.5, 9][i], z: [0, -6.5, 52][i], long: 34, phase: i * 3 })),
+};
+const cast5 = (names, make) => names.map((n, i) => { const w = lead.name === n ? lead : others.find((o) => o.name === n); return [w, make(w, i)]; });
+
+// ---------------------------------------------------------------- the hiker and the boat, for size
+
+class Kit extends HikerKit {
+  async ready() { return (this.info ??= await fetch('../assets/models/hikers.json').then((r) => r.json())); }
+  model(body) { if (!this.models.has(body)) this.models.set(body, loader.loadAsync(`../assets/models/hiker_${body}.glb`)); return this.models.get(body); }
+}
+const figure = await new Kit().figure({ body: 'b', skin: 3, hair: 0, hat: 'none', pack: 1, color: JACKETS.find((o) => o.name === 'Mustard').id });
+const person = figure.root; figure.update(1 / 60, 0, 'walk', null, null);
+const boat = (await loader.loadAsync('../assets/models/boat.glb')).scene;
+boat.traverse((o) => { if (o.isMesh) { o.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide }); o.castShadow = o.receiveShadow = true; } });
+const party = new THREE.Group(); person.position.set(0, 0.10, 0.1); person.rotation.y = -Math.PI / 2; party.add(boat, person); party.rotation.y = 0.25; scene.add(party);
+
+// ---------------------------------------------------------------- side by side, out of the water: a page from a field guide
+
+const plate = new THREE.Group(); plate.visible = false; scene.add(plate);
+let humpback = null;
+async function lineUp() {
+  if (humpback) return; humpback = {};
+  const [g, h] = await Promise.all([loader.loadAsync('../assets/models/humpback.glb'), fetch('../assets/models/humpback.json').then((r) => r.json())]), want = /^(body|fluke_wings|fin_hook)$/;
+  for (const o of g.scene.getObjectByName('rig').children) if (/^(body|fluke|fin)(Far)?(_|$)/.test(o.name)) o.visible = want.test(o.name);
+  g.scene.traverse((o) => { if (o.isMesh) { o.material = MATS[o.material.name]; o.frustumCulled = false; } });
+  const m = new THREE.AnimationMixer(g.scene), a = m.clipAction(g.animations.find((c) => c.name === 'swim')); a.play();
+  Object.assign(humpback, { root: g.scene, mixer: m, info: h }); plate.add(g.scene); g.scene.position.set(0, -4.4, -0.6);
+}
+const PLATE = { bull: [2.6, -7.0], mother: [2.6, 0.9], daughter: [-0.75, -7.7], young: [-0.75, -1.5], calf: [-0.75, 3.0] };          // how high, and how far along
+
+// ---------------------------------------------------------------- what's shown
+
+const lead = new Whale('mother'), others = five.slice(1).map((n) => new Whale(n));
+let move = 'breathe', view = 'Whole', time = 0, cast = [], last = null;
+const mid = new THREE.Vector3(), trailed = new THREE.Vector3(), v3 = new THREE.Vector3();
+const PAUSE = 2;                                                                      // s between two of a movement that plays once
+// where the camera is, and what it looks at, from the whale (or, `still`, from where it does what it does)
+const VIEWS = {
+  Whole: { at: [-7.4, 2.5, -6.4], to: [0, 0.1, 0] }, Side: { at: [-10.5, 1.6, 0], to: [0, 0.2, 0] }, Front: { at: [-1.5, 1.6, -11.5], to: [0, 0.2, 0] }, Behind: { at: [2.5, 2.2, 12.5], to: [0, 0.4, 0] }, Above: { at: [-0.01, 17, 0.02], to: [0, 0, 0] },
+  Head: { at: [-3.6, 1.1, -4.6], to: [0, 0.1, -2.0] }, Beside: { at: [-15, 3.6, -11], to: [-2, 0.3, 0] }, Boat: { at: [-58, 1.7, 18], to: [0, 0.8, 0], still: true }, Beach: { at: [-248, 3.4, 40], to: [0, 1.2, 0], still: true, fov: 14 }, Height: { at: [-260, 90, 70], to: [0, 0, 0], still: true, fov: 16 },
+};
+const VIEW_NAMES = { Beside: 'Beside a hiker in the boat', Boat: 'From a boat, 60 m', Beach: 'From a beach, 250 m', Height: 'From a height, 280 m' };
+
+function go(name) {
+  move = name; time = 0; wash.clear(); last = null; const sizes = name === 'sizes', c = info.clips[name];
+  plate.visible = sizes; sea.visible = dome.visible = !sizes; scene.background = sizes ? new THREE.Color(0x7d98a3) : null;
+  for (const w of [lead, ...others]) { w.group.rotation.set(0, 0, 0); w.group.position.set(0, 0, 0); }
+  if (sizes) { lineUp(); cast = five.map((n) => [lead.name === n ? lead : others.find((o) => o.name === n), null]); }
+  else if (TRIPS[name]) cast = TRIPS[name]();
+  else { cast = [[lead, null]]; lead.group.position.y = name === 'swim' ? -info.depth * lead.size : 0; }
+  for (const w of [lead, ...others]) { w.group.visible = cast.some((q) => q[0] === w); w.wash.jumped(); }
+  step(0); look(view);
+}
+function step(dt) {
+  time += dt;
+  if (move === 'sizes') {
+    for (const [w] of cast) { const [y, z] = PLATE[w.name]; w.group.position.set(0, y, z); w.hold([['swim', time * w.rate('swim')]]); }
+    humpback?.mixer?.setTime(time); return;
+  }
+  const trip = !!cast[0][1], long = trip ? Math.min(...cast.map((o) => o[1].long)) : 0, q = trip ? time % long : 0;
+  if (trip) { if (last !== null && q < last) { wash.clear(); for (const [w] of cast) w.wash.jumped(); } last = q; }
+  for (const [w, r] of cast) {
+    let clip, t;
+    if (r) [clip, t] = follow(w, r, q);
+    else {
+      const c = info.clips[move], k = w.rate(move), T = c.seconds / k + (c.once ? PAUSE : 0); clip = move; t = c.once ? Math.min((time % T) * k, c.seconds) : (time * k) % c.seconds;
+      if (c.once && last !== null && time % T < last) { w.wash.jumped(); if (!VIEWS[view].still) wash.clear(); }
+      last = time % T; w.hold([[move, t]]);
+      if (!c.once && move !== 'swim') w.group.position.z -= c.speed * w.size * k * dt;
+    }
+    w.group.updateMatrixWorld(true);
+    if (dt) w.wash.update(dt, clip, t, w.turn, w.size * info.stir, 0);
+  }
+  wash.update();
+}
+const chief = () => cast.find((o) => o[0].name === 'mother')?.[0] ?? cast[0][0];
+/** The middle of what happens, for a camera that stays put. */
+function scenePlace(v) {
+  if (cast[0][1]) { const r = cast.find((o) => o[0] === chief())[1]; return v.set(3, 0, (r.out[0][4] + r.out[r.out.length - 1][4]) / 2); }
+  const c = info.clips[move], s = c.splashes?.[0]?.at; return v.set(0, 0, (s && c.once ? s[2] : -(c.end?.on ?? 0) * 0.55) * lead.size);
+}
+function look(n) {
+  view = n; const k = VIEWS[n], far = !!k.still; party.visible = n === 'Beside' || move === 'sizes'; camera.fov = k.fov ?? 35;
+  if (move === 'sizes') {
+    party.position.set(0, 2.3, 7.7); party.rotation.y = 0; person.rotation.y = Math.PI / 2; camera.fov = 27;
+    camera.position.set(n === 'Behind' || n === 'Front' ? 40 : -40, 1.2, 0); orbit.target.set(0, -1.6, -0.6); orbit.update(); return;
+  }
+  party.rotation.y = 0.25; person.rotation.y = -Math.PI / 2;
+  if (far) scenePlace(mid); else { chief().middle(mid); mid.y = 0; if (move === 'swim') mid.y = -info.depth * lead.size; }
+  const s = far ? 1 : cast.length > 1 ? { line: 1.35, play: 2.1, fast: 2.1 }[move] ?? 1.9 : (0.35 + 0.65 * lead.size) * (move === 'breach' ? 1.55 : 1);
+  if (!far && cast.length > 1) mid.x += 2.5;
+  camera.position.set(...k.at).multiplyScalar(s).add(mid); orbit.target.set(...k.to).multiplyScalar(s).add(mid);
+  if (move === 'breach' && !far) orbit.target.y += 1.6;
+  if (far && cast[0][1]) { chief().middle(trailed); orbit.target.x = trailed.x + 4; orbit.target.z = trailed.z + 3; }
+  if (camera.position.y < 1) camera.position.y = 1;
+  chief().middle(trailed); orbit.update();
+}
+function frame(dt) {                                                                  // the camera goes along with it
+  step(dt); if (move === 'sizes') return;
+  const d = chief().middle(mid).sub(trailed); trailed.add(d);
+  if (!VIEWS[view].still) { camera.position.x += d.x; camera.position.z += d.z; }
+  if (!VIEWS[view].still || cast[0][1]) { orbit.target.x += d.x; orbit.target.z += d.z; }              // (from afar one stands still, and turns to follow the family)
+  if (party.visible) { chief().middle(mid); party.position.set(mid.x - 4.2, 0.03 * Math.sin(air.uTime.value * 1.1), mid.z - 0.5); }
+}
+/** Run on to a moment, with all the water it has thrown up by then. */
+function moment(at) { time = Math.max(at - 14, 0); last = null; wash.clear(); for (const [w] of cast) w.wash.jumped(); while (time < at - 1e-6) { const dt = Math.min(1 / 30, at - time); air.uTime.value += dt; step(dt); } }
+
+function buttons(rows, pick) {
+  const all = {}, press = (k, quiet) => { for (const n in all) all[n].setAttribute('aria-pressed', String(n === k)); if (!quiet) pick(k); };
+  for (const id in rows) for (const k in rows[id]) {
+    all[k] = Object.assign(document.createElement('button'), { className: 'ui-button', type: 'button', textContent: rows[id][k] });
+    all[k].onclick = () => press(k); document.getElementById(id).append(all[k]);
+  }
+  return press;
+}
+const plain = (o) => Object.fromEntries(Object.keys(o).map((k) => [k, k]));
+const cased = (n, names) => Object.keys(names).find((x) => x.toLowerCase() === (n || '').toLowerCase());
+const lit = buttons({ lights: plain(LIGHTS) }, (n) => {
+  const l = LIGHTS[n]; air.uLightDir.value.set(...l.from).normalize();
+  sun.color.set(l.sun[0]); sun.intensity = l.sun[1]; sky.color.set(l.sky[0]); sky.groundColor.set(l.sky[1]); sky.intensity = l.sky[2];
+  air.uSunColor.value.set(l.sun[0]).multiplyScalar(l.sun[1] * 0.42); air.uAmbient.value.setRGB(...l.amb, THREE.LinearSRGBColorSpace);
+  for (const [u, c] of [['uZenith', l.zenith], ['uHorizon', l.horizon], ['uGlow', l.glow]]) air[u].value.setRGB(...c, THREE.LinearSRGBColorSpace);
+});
+const watered = buttons({ waters: { Sea: 'As at sea', Clear: 'See through' } }, (n) => { sea.material.uniforms.uClear.value = n === 'Clear' ? 1 : 0; });
+const whom = buttons({ who: Object.fromEntries(info.whales.map((w) => [w.name, `${NAMES[w.name]}, ${(w.size * info.long).toFixed(1)} m`])) }, (n) => {
+  const o = others.find((w) => w.name === n); if (o) { o.be(lead.name); lead.be(n); }
+  if (TRIPS[move] || move === 'sizes') moved('breathe'); else go(move);
+});
+const seen = buttons({ views: { ...plain(VIEWS), ...VIEW_NAMES } }, look);
+const moved = buttons({ all: ALL, going: GOING, top: TOP }, (n) => { watered(n === 'swim' || n === 'rush' || n === 'slow' ? 'Clear' : 'Sea'); go(n); });
+lit(cased(ask.get('light'), LIGHTS) ?? 'Day'); if (ask.has('far')) for (const w of [lead, ...others]) w.far = true;
+view = cased(ask.get('view'), VIEWS) ?? 'Whole'; whom(ask.get('whale') ?? 'mother');
+moved(cased(ask.get('clip'), { ...GOING, ...TOP, ...ALL }) ?? 'pass'); seen(view);
+if (ask.has('water')) watered(cased(ask.get('water'), { Sea: 1, Clear: 1 }) ?? 'Sea');
+if (ask.has('far')) for (const w of [lead, ...others]) w.dress();
+const held = ask.has('at') ? Number(ask.get('at')) : null;
+if (held !== null) { moment(held); look(view); }
+
+const clock = new THREE.Clock(), bar = document.getElementById('bar');
+function shade() { if (move === 'sizes') mid.set(0, 0, 0); else chief().middle(mid); mid.y = Math.max(mid.y, -3); sun.target.position.copy(mid); sun.position.copy(air.uLightDir.value).multiplyScalar(70).add(mid); dome.position.copy(camera.position); }
+function draw() {
+  const dt = Math.min(clock.getDelta(), 0.1), w = innerWidth, h = innerHeight, size = renderer.getSize(new THREE.Vector2());
+  if (size.x !== w || size.y !== h) renderer.setSize(w, h, false);
+  camera.setViewOffset(w, h, 0, Math.min(bar.offsetHeight, h * 0.5) / 2, w, h);             // centered in what the buttons leave free
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+  if (held === null) { air.uTime.value += dt; frame(dt); } else if (party.visible && move !== 'sizes') { chief().middle(mid); party.position.set(mid.x - 4.2, 0, mid.z - 0.5); }
+  orbit.update(); if (camera.position.y < 0.6) camera.position.y = 0.6;
+  shade(); renderer.render(scene, camera);
+}
+renderer.setAnimationLoop(draw);
+
+// for checks: a sheet of moments, as one picture: look.sheet([{ clip, at, view, whale, far, light, water, zoom }], w, h, columns)
+window.look = { THREE, scene, camera, renderer, gltf, info, lead, others, wash, air, orbit, frame, go,
+  sheet(shots, w = 480, h = 300, cols = 3) {
+    renderer.setAnimationLoop(null);
+    const out = Object.assign(document.createElement('canvas'), { width: w * cols, height: h * Math.ceil(shots.length / cols) }), x = out.getContext('2d');
+    renderer.setPixelRatio(1); renderer.setSize(w, h, false); camera.clearViewOffset();
+    shots.forEach((s, i) => {
+      if (s.light) lit(s.light); if (s.whale) whom(s.whale); for (const o of [lead, ...others]) { o.far = !!s.far; o.dress(); }
+      moved(s.clip || 'pass'); if (s.water) watered(s.water); view = s.view || 'Whole'; moment(s.at || 0); look(view); if (s.zoom) camera.fov /= s.zoom; frame(0); if (s.cam) { camera.position.add(v3.set(...s.cam)); camera.lookAt(orbit.target); } camera.aspect = w / h; camera.updateProjectionMatrix();
+      shade(); renderer.render(scene, camera);
+      x.drawImage(renderer.domElement, (i % cols) * w, Math.floor(i / cols) * h);
+    });
+    bar.style.display = 'none'; renderer.domElement.style.display = 'none';
+    document.querySelector('#sheet')?.remove(); out.id = 'sheet'; out.style.cssText = 'width:100%;height:auto'; document.body.prepend(out);
+  } };
+document.body.dataset.ready = 'yes';
+</script>
+</body>
+</html>

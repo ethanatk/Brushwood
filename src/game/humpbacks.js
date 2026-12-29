@@ -37,6 +37,10 @@ const BREACHES = 0.04, AGAIN = 0.45;    // how often one comes up in a breach; a
 const LULL = 0.6;                       // how often they stop for a while
 const TURN = 0.17;                      // rad/s, at the most, in the middle of a stroke
 
+/** What the way past and the wariness of a kind of whale depend on; the orcas (orcas.js) have their own. deep, fair, least: m of water where they come nearest, for most of the way, anywhere on it.
+ *  like: m from who sees them, and from the shore, that suits best. */
+const KIND = { days: TODAY, salt: 1901, hours: HOURS, off: OFF, like: [230, 190], deep: 23, fair: 21, least: 13, back: BACK, on: ON, keeps: KEEPS };
+
 const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
 const turnTo = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -57,9 +61,9 @@ export function middle(d) {
 export const showing = (d) => (ACTS[d.act] === 'swim' ? d.y > -3.2 * d.size : true);
 
 export class Humpbacks {
-  /** net: as for the other parts (loose.js). people(): everyone here, [{ id, x, y, z, yaw, mode }], y at their eyes. hour(), day(): of the day, and days gone by. rough(): a storm? */
-  constructor({ island, net, people, hour = () => 12, day = () => 0, rough = () => false, rand = Math.random, clock = () => performance.now() }) {
-    Object.assign(this, { island, net, people, hour, day, rough, rand, clock });
+  /** net: as for the other parts (loose.js). people(): everyone here, [{ id, x, y, z, yaw, mode }], y at their eyes. hour(), day(): of the day, and days gone by. rough(): a storm? kept(): is something about that keeps them away (the orcas)? */
+  constructor({ island, net, people, hour = () => 12, day = () => 0, rough = () => false, kept = () => false, rand = Math.random, clock = () => performance.now() }) {
+    Object.assign(this, { island, net, people, hour, day, rough, kept, rand, clock, kind: KIND });
     this.pod = null;                    // host: those passing: { whales, way, … }
     this.came = null;                   // the day they last came on
     this.pace = new Map();              // id → { x, z, v, vx, vz }: how fast everyone is going
@@ -71,22 +75,22 @@ export class Humpbacks {
   /** How deep the sea is there, or -1 where it isn't the sea. */
   deep(x, z) { const s = this.island.sample(x, z); return s.h < 0 && !(s.water.depth > 0) ? -s.h : -1; }
   /** Do they come today? */
-  today() { return this.island.hash(this.day() | 0, 5, 1901) < TODAY; }
+  today() { return this.island.hash(this.day() | 0, 5, this.kind.salt) < this.kind.days; }
 
   // ------------------------------------------------------------ their way past
   /** How good a place (x, z) would be for them to pass, for somebody at p to see: more is better, null if it won't do. */
   passing(p, x, z) {
-    const off = -this.island.inland(x, z);
-    if (off < OFF[0] || off > OFF[1] || this.deep(x, z) < 23) return null;
+    const off = -this.island.inland(x, z), K = this.kind;
+    if (off < K.off[0] || off > K.off[1] || this.deep(x, z) < K.deep) return null;
     const d = Math.hypot(x - p.x, z - p.z), y = p.y ?? 2;
     let shut = 0;                       // a headland or a wood before it
     for (let m = 12; m < d - 40; m += 12) if (this.island.height(p.x + ((x - p.x) * m) / d, p.z + ((z - p.z) * m) / d) > y + ((1 - y) * m) / d) shut++;
-    return -Math.abs(d - 230) / 160 - Math.abs(off - 190) / 220 - Math.min(shut, 6);
+    return -Math.abs(d - K.like[0]) / 160 - Math.abs(off - K.like[1]) / 220 - Math.min(shut, 6);
   }
 
   /** Their way through the nearest place, `at`: [{ x, z }], STEP m apart, along the coast and further out before and after; null if there isn't the water for it. */
   plan(at, side = this.rand() < 0.5 ? 1 : -1) {
-    const I = this.island, g = 12, gx = I.inland(at.x + g, at.z) - I.inland(at.x - g, at.z), gz = I.inland(at.x, at.z + g) - I.inland(at.x, at.z - g), l = Math.hypot(gx, gz) || 1, from = -I.inland(at.x, at.z);
+    const I = this.island, K = this.kind, g = 12, gx = I.inland(at.x + g, at.z) - I.inland(at.x - g, at.z), gz = I.inland(at.x, at.z + g) - I.inland(at.x, at.z - g), l = Math.hypot(gx, gz) || 1, from = -I.inland(at.x, at.z);
     const along = Math.atan2(-(-gz / l) * side, -(gx / l) * side);          // the way they'd face, the shore on one hand
     const walk = (yaw, long) => {
       const out = []; let x = at.x, z = at.z;
@@ -96,23 +100,23 @@ export class Humpbacks {
         for (let k = -3; k <= 3; k++) {
           const a = yaw + k * 0.2, fx = -Math.sin(a), fz = -Math.cos(a), nx = x + fx * STEP, nz = z + fz * STEP, off = -I.inland(nx + fx * 40, nz + fz * 40);
           let least = 99; for (const [u, v] of [[0, 0], [45, 0], [0, 28], [0, -28]]) least = Math.min(least, this.deep(nx + fx * u - fz * v, nz + fz * u + fx * v));
-          const good = -Math.abs(off - want) / 90 - Math.abs(k) * 0.16 - Math.max(24 - least, 0) / 3;
+          const good = -Math.abs(off - want) / 90 - Math.abs(k) * 0.16 - Math.max(K.deep + 1 - least, 0) / 3;
           if (good > most) { most = good; best = [a, nx, nz]; }
         }
         [yaw, x, z] = best; out.push({ x, z });
       }
       return out;
     };
-    const way = [...walk(along + Math.PI, BACK).reverse(), { x: at.x, z: at.z }, ...walk(along, ON)], ok = way.filter((p) => this.deep(p.x, p.z) >= 21).length;
-    if (ok < way.length * 0.88 || way.some((p) => this.deep(p.x, p.z) < 13)) return null;
+    const way = [...walk(along + Math.PI, K.back).reverse(), { x: at.x, z: at.z }, ...walk(along, K.on)], ok = way.filter((p) => this.deep(p.x, p.z) >= K.fair).length;
+    if (ok < way.length * 0.88 || way.some((p) => this.deep(p.x, p.z) < K.least)) return null;
     // which hand the open sea is on: 1 the right, -1 the left
-    return { way, near: Math.round(BACK / STEP), sea: Math.sign((gx / l) * Math.cos(along) - (gz / l) * Math.sin(along)) < 0 ? 1 : -1 };
+    return { way, near: Math.round(K.back / STEP), sea: Math.sign((gx / l) * Math.cos(along) - (gz / l) * Math.sin(along)) < 0 ? 1 : -1 };
   }
 
   /** Is it time? One place looked at each time, so that it's never felt; then the best of them. */
   watch() {
-    const h = this.hour();
-    if (this.came === this.day() || h < HOURS[0] || h > HOURS[1] || !this.today()) { this.best = null; this.tries = 0; return; }
+    const h = this.hour(), H = this.kind.hours;
+    if (this.came === this.day() || h < H[0] || h > H[1] || !this.today() || this.kept()) { this.best = null; this.tries = 0; return; }
     const all = this.people().filter((p) => !['fly', 'cave', 'tent', 'bed'].includes(p.mode));
     if (!all.length) return;
     const p = all[Math.floor(this.rand() * all.length)], a = this.rand() * 6.2832, r = this.between(110, 560), x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r, good = this.passing(p, x, z);
@@ -144,7 +148,7 @@ export class Humpbacks {
   /** For trying them out: have them come past the coast nearest (x, z), now. Gives the place they'll pass, or null if there's none within 3 km. */
   call(x, z) {
     const all = [];
-    for (let k = 0; k < 9000; k++) { const r = 60 + k / 3, a = k * 2.39996, q = { x: x + Math.cos(a) * r, z: z + Math.sin(a) * r }, off = -this.island.inland(q.x, q.z); if (off > OFF[0] && off < 360 && this.deep(q.x, q.z) >= 26) all.push(q); if (all.length >= 40) break; }
+    for (let k = 0; k < 9000; k++) { const r = 60 + k / 3, a = k * 2.39996, q = { x: x + Math.cos(a) * r, z: z + Math.sin(a) * r }, off = -this.island.inland(q.x, q.z); if (off > this.kind.off[0] && off < 360 && this.deep(q.x, q.z) >= this.kind.deep + 3) all.push(q); if (all.length >= 40) break; }
     for (const q of all) if (this.begin(q, true, 1) || this.begin(q, true, -1)) return q;
     return null;
   }
@@ -156,6 +160,11 @@ export class Humpbacks {
     if (d.mood === 'down' && ACTS[d.act] === 'swim') { d.next = 'breach'; d.air = Math.min(d.air, 1); } else { d.leaps = Math.max(d.leaps, 1); d.blows = 0; if (this.pod.lull === 'on') this.pod.lull = 'over'; }
     return true;
   }
+
+  middle(d) { return middle(d); }
+  showing(d) { return showing(d); }
+  /** They leave: out to sea, and gone. */
+  leave() { if (this.pod) { this.pod.gone = true; if (this.pod.lull === 'on') this.pod.lull = 'over'; } }
 
   // ------------------------------------------------------------ every step
   passed() { this.pod = null; }
@@ -184,11 +193,15 @@ export class Humpbacks {
       this.now = all.filter((p) => p.mode !== 'fly' && p.mode !== 'tent' && p.mode !== 'bed').map((p) => { const w = this.pace.get(p.id); return { x: p.x, z: p.z, vx: w?.vx ?? 0, vz: w?.vz ?? 0, how: this.manner(p) }; });
       this.sense(pod);
       if (this.t - pod.from > 1500) pod.gone = true;
-      if (!pod.whales.length || !all.some((p) => pod.whales.some((d) => far(p, middle(d)) < GONE))) { this.pod = null; return; }
+      if (!pod.whales.length || !all.some((p) => pod.whales.some((d) => far(p, this.middle(d)) < GONE))) { this.pod = null; return; }
     }
+    this.lead(pod, dt);
     for (const d of pod.whales) this.live(pod, d, dt);
     if (pod.whales.some((d) => d.left)) pod.whales = pod.whales.filter((d) => !d.left);
   }
+
+  /** What they do together, if anything (orcas.js). */
+  lead() {}
 
   /** How somebody goes about: as the seals have it, but a boat drifting with its motor still is only a boat. */
   manner(p) {
@@ -201,14 +214,18 @@ export class Humpbacks {
   sense(pod) {
     let who = null;
     for (const d of pod.whales) {
-      if (!showing(d) || d.scared) continue;
-      const m = middle(d);
+      if (!this.showing(d) || d.scared) continue;
+      const m = this.middle(d);
       for (const p of this.now) {
         const e = far(p, m), at = p.how === 'engine' && e > 1 ? ((m.x - p.x) * p.vx + (m.z - p.z) * p.vz) / e : 0;          // (a boat coming straight at them, sooner)
-        if (e < KEEPS[p.how] + clamp(at * 6, 0, 70)) who = p;
+        if (e < this.kind.keeps[p.how] + clamp(at * 6, 0, 70)) who = p;
       }
     }
-    if (!who) return;
+    if (who) this.flee(pod);
+  }
+
+  /** Away from there, all of them. */
+  flee(pod) {
     for (const d of pod.whales) d.scared = true;
     if (pod.lull === 'on') pod.lull = 'over';
     if (this.t - (pod.fled ?? -99) < 20) return;
@@ -306,7 +323,7 @@ export class Humpbacks {
 
   /** How far along their way it is, m. */
   along(pod, d) {
-    const W = pod.way, m = middle(d);
+    const W = pod.way, m = this.middle(d);
     for (; d.k < W.length - 1; d.k++) { const a = W[d.k - 1], b = W[d.k]; if ((m.x - b.x) * (b.x - a.x) + (m.z - b.z) * (b.z - a.z) < 0) break; }
     const a = W[d.k - 1], b = W[d.k];
     return (d.k - 1) * STEP + ((m.x - a.x) * (b.x - a.x) + (m.z - a.z) * (b.z - a.z)) / STEP;

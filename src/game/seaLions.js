@@ -7,7 +7,10 @@
 // leave, and when it's too much all of them go at once, over the edge or down the slab. In the water they're bold: they porpoise off, stop in a bunch
 // and look back, and come nearer to somebody who keeps still. Later they haul out again.
 //
+// When the orcas pass (dread.js) those in the water hurry back to the rock, and those on it move up it, watch, and roar.
+//
 // The host moves them. y: the ground under it on the rock; afloat, 0 at the surface; under water, the depth of its middle.
+import { afraid } from './dread.js';
 import { Seals } from './seals.js';
 import { LION_SIZE, LION_WEARS, lionsOf, ROCKS as CELL } from './skerryHomes.js';
 
@@ -89,17 +92,19 @@ export class SeaLions extends Seals {
 
   /** Off its place and to the sea: in a hurry, or in its own time. */
   leave(g, d, fled) {
-    // from wherever it is, on by the way it would go anyhow
+    // from wherever it is, on by the way it would go anyhow (from higher up the rock, by its own place first)
     const W = fled ? d.spot.quick : d.spot.calm;
     let k = 0, m = 1e9;
     if (d.mood === 'go') W.forEach(([x, z], n) => { const e = Math.hypot(x - d.x, z - d.z); if (e < m) { m = e; k = n; } });
-    this.begin(d, 'go'); Object.assign(d, { up: false, fled, way: W, leg: Math.min(k + 1, W.length - 1), wait: 0, spat: null, want: null, edge: fled ? d.spot.edge : null });
+    const own = d.high && k === 0; d.high = null;
+    this.begin(d, 'go'); Object.assign(d, { up: false, fled, way: W, leg: own ? 0 : Math.min(k + 1, W.length - 1), wait: 0, spat: null, want: null, edge: fled ? d.spot.edge : null });
   }
 
   /** Now and then one comes ashore, or goes for a swim, or two fall out over their places. */
   turnover(g, dt) {
     g.wary = Math.max(g.wary - dt, 0);
-    if ((g.spat -= dt) < 0) { g.spat = this.between(7, 26); if (g.worry < HEAD) this.quarrel(g); }
+    if ((g.spat -= dt) < 0) { g.spat = this.between(7, 26); if (g.worry < HEAD && !afraid(g)) this.quarrel(g); }
+    if (afraid(g)) return;
     if ((g.next -= dt) > 0) return;
     g.next = this.between(6, 20);
     const share = this.ashore();
@@ -123,6 +128,7 @@ export class SeaLions extends Seals {
   // ------------------------------------------------------------ one of them
   live(g, d, dt) {
     d.since += dt; d.t += dt;
+    if (afraid(g)) this.haste(g, d);
     switch (d.mood) {
       case 'rest': this.resting(g, d, dt); break;
       case 'go': this.walking(g, d, dt); break;
@@ -134,6 +140,28 @@ export class SeaLions extends Seals {
       case 'up': this.carry(d, dt, ACT.surface, UNDER * d.size); if (d.since >= LONG.surface) { d.y = 0; d.speed = 1; if (d.dash > 0) { this.begin(d, 'dash'); this.do(d, ACT.porpoise); d.to = this.somewhere(g, d) ?? d.to; } else { this.begin(d, 'cruise'); this.do(d, ACT.cruise); d.to = null; d.left = this.between(1.5, 4); } } break;
     }
   }
+
+  /** Orcas about: back to the rock. */
+  haste(g, d) {
+    if (d.mood === 'under' && !(d.dash > 0)) d.air = Math.min(d.air, 0);
+    if ((d.mood !== 'hang' && (d.mood !== 'cruise' || d.out)) || d.t < 1 + 3 * d.bold || !this.free(d.spot) || g.worry > 0.8 || g.seals.filter((o) => o.mood === 'go' && o.up).length > 3) return;
+    this.begin(d, 'home'); d.last = false; d.to = this.open(d, d.spot.off, 0.9) ? d.spot.off : null; this.do(d, ACT.cruise);
+  }
+
+  /** A place a little higher up the rock than its own, that nobody has: [x, z], or null. */
+  higher(g, d) {
+    const H = this.island.height, h0 = H(d.spot.x, d.spot.z);
+    let best = null, top = h0 + 0.12;
+    for (let k = 0; k < 24; k++) {
+      const a = (k / 12) * TAU, r = k < 12 ? 1.4 : 2.3, x = d.spot.x + Math.cos(a) * r, z = d.spot.z + Math.sin(a) * r, h = H(x, z);
+      if (h <= top || h - h0 > 0.5 * r || Math.abs(H((x + d.spot.x) / 2, (z + d.spot.z) / 2) - (h + h0) / 2) > 0.25 || [0, 1, 2, 3].some((q) => Math.abs(H(x + Math.cos(q * 1.571) * 0.7, z + Math.sin(q * 1.571) * 0.7) - h) > 0.45)) continue;
+      if (g.seals.some((o) => o !== d && [o.high, [o.spot.x, o.spot.z], this.lying(o) ? [o.x, o.z] : null].some((p) => p && Math.hypot(p[0] - x, p[1] - z) < 0.62 * (o.size + d.size)))) continue;
+      top = h; best = [x, z];
+    }
+    return best;
+  }
+  /** Up there, or back to its own place. */
+  move(d, to) { const [x, z] = to ?? [d.spot.x, d.spot.z]; d.high = to; this.begin(d, 'go'); Object.assign(d, { up: true, fled: false, edge: null, way: [[x, z]], leg: 0, wait: 0, spat: null, want: null }); }
 
   /** What it would like to do next, left to itself. */
   fancy(d) {
@@ -164,6 +192,19 @@ export class SeaLions extends Seals {
       if (d.act === ACT.roar && d.since > 8) this.do(d, ACT.prop);
       return;
     }
+    if (afraid(g)) {
+      if ((d.wait -= dt) > 0) return;
+      d.spat = null; d.left = this.between(5, 40);
+      if (LOW.has(d.act)) { this.turn(d, ACT.prop); return; }
+      if (d.act === ACT.roar && d.since < 7.9) return;
+      if (d.high === undefined || (d.high === null && !d.tried)) { d.tried = true; const to = this.higher(g, d); if (to) { this.move(d, to); return; } d.high = null; }
+      const off = g.whale ? turnTo(toward(d, g.whale) - d.yaw) : 0;
+      if (Math.abs(off) > (d.act === ACT.walk ? 0.1 : 0.8)) { this.shift(d, d.yaw + off, dt); return; }
+      this.do(d, d.kind !== 'young' && this.rand() < dt * 0.025 ? ACT.roar : ACT.prop);
+      return;
+    }
+    d.tried = false;
+    if (d.high) { if (LOW.has(d.act)) this.turn(d, ACT.prop); else this.move(d, null); return; }
     d.wait = this.between(0.1, 1.6);
     if (d.spat) { this.quarrelling(g, d, dt); return; }
     const off = turnTo(d.spot.yaw - d.yaw);
@@ -297,9 +338,9 @@ export class SeaLions extends Seals {
     if (!d.to) d.to = home ? (this.open(d, d.spot.off, 0.9) ? d.spot.off : (this.somewhere(g, d) ?? g.home.bay)) : (this.somewhere(g, d) ?? g.home.bay);
     const m = far(d, d.to), leap = dash && deep > 1.5 * d.size;
     if (dash) { d.dash -= dt; if (d.since > 0.5) this.do(d, leap ? ACT.porpoise : ACT.cruise); }
-    this.on(d, d.act === ACT.porpoise ? DASH * Math.sqrt(d.size) : dash ? 2 : d.out ? 1.5 : CRUISE, dash ? 2 : 1.5, d.out || home ? 0.3 : 0.9, dt);
+    this.on(d, d.act === ACT.porpoise ? DASH * Math.sqrt(d.size) : dash ? 2 : d.out ? 1.5 : home && afraid(g) ? 1.9 : CRUISE, dash ? 2 : 1.5, d.out || home ? 0.3 : 0.9, dt);
     if (home) {
-      if (g.worry > 0.3 || g.wary > 0) { this.off(g, d); return; }
+      if (afraid(g) ? g.worry > 0.9 : g.worry > 0.3 || g.wary > 0) { this.off(g, d); return; }
       const [lx, lz] = d.spot.calm.at(-1);
       if (d.to !== d.spot.off && !d.last) { if (m < 3) d.to = null; }
       else if (!d.last) { if (m < 2) { d.last = true; d.to = { x: lx, z: lz }; } }

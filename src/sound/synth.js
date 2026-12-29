@@ -599,6 +599,18 @@ function spout(r) {
   return [fade(filt(o, 'hp', 45), 0.2)];
 }
 
+/** An orca breathes: a hard, short "kwoof" that starts all at once, and a quick breath in right after it. */
+function kwoof(r) {
+  const n = len(1.9), out = between(r, 0.13, 0.18), f = between(r, 0.92, 1.08), at = out + between(r, 0.3, 0.38), T = between(r, 0.38, 0.5);
+  const blow = (t) => smooth(0, 0.012, t) * Math.exp(-Math.max(t - 0.07, 0) / out), draw = (t) => smooth(at, at + 0.1, t) * (1 - smooth(at + T * 0.55, at + T, t));
+  const o = mul(sweep(white(n, r), 'bp', (i) => f * (560 + 980 * Math.exp(-(i / RATE) / 0.10)), 0.8), (i) => blow(i / RATE));            // the rush of it
+  add(o, mul(filt(pink(n, r), 'lp', 420), (i) => blow(i / RATE)), 0.8);
+  add(o, mul(filt(filt(white(n, r), 'hp', 2200), 'lp', 7500), (i) => { const t = i / RATE; return blow(t) * (0.72 + 0.28 * Math.sin(TAU * 43 * t)); }), 0.22);       // wet
+  add(o, mul(filt(filt(white(n, r), 'hp', 3000), 'lp', 8500), (i) => { const t = i / RATE; return smooth(0.15, 0.4, t) * Math.exp(-Math.max(t - 0.4, 0) / 0.3); }), 0.025);                 // the mist falling
+  add(o, mul(sweep(white(n, r), 'bp', (i) => f * (620 + 420 * smooth(at, at + T, i / RATE)), 2.2), (i) => draw(i / RATE)), 0.36);
+  return [fade(filt(o, 'hp', 70), 0.12)];
+}
+
 /** Tons of it coming down flat on the water: a crack, a boom under it, and the spray raining back. Played higher for a flipper, much lower for the whole whale. */
 function smack(r) {
   const n = len(3.6), hz = between(r, 62, 76), tail = between(r, 0.5, 0.75);
@@ -1154,6 +1166,7 @@ export const SOUNDS = {
   bellow: H('AMB-26', 'A sea lion roars', 6, bellow, 0.85),
   grouch: H('AMB-26', 'A sea lion growls', 5, grouch, 0.7),
   spout: H('AMB-27', 'A humpback blows', 5, spout, 0.8),
+  kwoof: H('AMB-28', 'An orca blows', 6, kwoof, 0.8),
   smack: H('AMB-27', 'A humpback’s flukes strike the water', 4, smack, 0.9),
   chatter: H('AMB-10', 'A bald eagle’s call', 4, chatter, 0.7),
   croaks: H('AMB-08', 'A raven croaks', 4, croaks, 0.75),

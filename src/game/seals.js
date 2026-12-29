@@ -9,11 +9,14 @@
 // curious: a while later round heads come up, look at whoever is on the shore or in a boat, and sink again; and for somebody who
 // keeps still they come up nearer and nearer. Left alone long enough, they haul out again.
 //
+// When the orcas pass (dread.js) it's the other way about: whoever is swimming makes for the beach, and those ashore stay there, heads up and facing the sea, until they're gone.
+//
 // Only companies within reach of a player exist. The host's game moves them, and tells everyone else where they are (net.js).
 // They face (-sin yaw, -cos yaw), as players do. y: the ground under it, or, afloat, how high over the sea's usual level (the waves are
 // added where it's drawn, render/sealView.js).
 import { Net, push } from '../net/net.js';
 import { seems } from './canoe.js';
+import { afraid, dreads } from './dread.js';
 import { ROCKS, sealsOf } from './skerryHomes.js';
 
 // where they live
@@ -57,9 +60,9 @@ export const SEAL = { CELL, WAKE, SLEEP, NEAR, RISES, FALLS, SETTLES, UNEASY, DU
 
 export class Seals {
   /** net: as for the other parts (loose.js). people(): everyone here, [{ id, x, y, z, yaw, mode }], y at their eyes. blocks(): [{ x, z, r }]
-   *  fires, tents and the like: none lies down by one. others(): [{ x, z }] what else they fear. hour(): of the day. rough(): too bad a sea to lie by? */
-  constructor({ island, net, people, blocks = () => [], others = () => [], hour = () => 12, rough = () => false, rand = Math.random, clock = () => performance.now() }, K = SEAL) {
-    Object.assign(this, { island, net, people, blocks, others, hour, rough, rand, clock, K });
+   *  fires, tents and the like: none lies down by one. others(): [{ x, z }] what else they fear. hour(): of the day. rough(): too bad a sea to lie by? dread(): [{ x, z }] where the orcas are. */
+  constructor({ island, net, people, blocks = () => [], others = () => [], hour = () => 12, rough = () => false, dread = () => [], rand = Math.random, clock = () => performance.now() }, K = SEAL) {
+    Object.assign(this, { island, net, people, blocks, others, hour, rough, dread, rand, clock, K });
     this.homes = new Map();             // "i,j" → the company that lives there, or null
     this.onRocks = new Map();           // the same for each skerry, by its own square
     this.looking = null;                // the skerry being looked over: { key, work }
@@ -221,7 +224,7 @@ export class Seals {
     const look = (this.lookIn -= dt) <= 0;
     if (look) { this.lookIn = 0.2; this.gather(); this.now = all.map((p) => ({ ...p, how: this.manner(p) })).filter((p) => p.how); }
     for (const g of this.groups.values()) {
-      if (look) this.sense(g, 0.2);
+      if (look) { this.sense(g, 0.2); dreads(g, g.home.at, this.dread(), 0.2); }
       this.turnover(g, dt);
       for (const d of g.seals) this.live(g, d, dt);
     }
@@ -297,7 +300,7 @@ export class Seals {
     g.worry = clamp(g.worry + (rise > 0 ? rise : -(quiet ? this.K.SETTLES : this.K.FALLS)) * dt, 0, 1);
     if (bolt) g.worry = 1;
     if (!land.length || !who) return;
-    for (const d of land) if (g.worry >= 1 || g.worry > d.nerve) this.flee(g, d, bolt ?? who);
+    for (const d of land) if (g.worry >= 1 || (g.worry > d.nerve && !afraid(g))) this.flee(g, d, bolt ?? who);          // (not into the sea for a trifle, with orcas there)
   }
 
   /** A sudden noise at (x, z), heard this far, m: a tree coming down, say. */
@@ -327,6 +330,7 @@ export class Seals {
     g.wary = Math.max(g.wary - dt, 0);
     if ((g.next -= dt) > 0) return;
     g.next = this.between(6, 22);
+    if (afraid(g)) return;
     const share = this.ashore();
     let off = g.seals.find((d) => d.mood === 'rest' && (d.spot.keen > share + 0.06 || !this.free(d.spot)));
     if (!off && g.worry < 0.1 && g.seals.every((d) => d.mood === 'rest')) off = g.seals[Math.floor(this.rand() * g.seals.length)];        // there's always one out swimming
@@ -350,6 +354,7 @@ export class Seals {
   // ------------------------------------------------------------ one of them
   live(g, d, dt) {
     d.since += dt; d.t += dt;
+    if (afraid(g)) this.haste(g, d, dt);
     switch (d.mood) {
       case 'rest': this.resting(g, d, dt); break;
       case 'down': this.down(g, d, dt); break;
@@ -358,6 +363,15 @@ export class Seals {
       case 'dive': if (d.since >= DIVE.long) this.under(g, d); else this.diving(d, dt); break;
       case 'home': case 'under': this.swimming(g, d, dt); break;
     }
+  }
+
+  /** Orcas about: out of the water, or at least into the shallows. */
+  haste(g, d, dt) {
+    if (d.mood === 'under' && d.after !== 'home') { d.legs = 1; d.air = Math.min(d.air, 0); d.dash = Math.max(d.dash, 0.5); }
+    if (d.mood === 'home') d.dash = Math.max(d.dash, 0.5);
+    if (d.mood !== 'hang' || d.y < -0.12 || !this.free(d.spot) || this.now.some((p) => far(p, d.spot) < (p.how === 'still' ? 8 : 20))) return;
+    if ((d.hastes = (d.hastes ?? d.nerve * 5 - 2.5) - dt) > 0) return;             // not all at the same moment
+    d.hastes = undefined; this.dive(d); d.after = 'home';
   }
 
   diving(d, dt) {
@@ -371,6 +385,13 @@ export class Seals {
     if (g.worry > LOOK) {
       if ((d.wait -= dt) <= 0) this.do(d, ACT.watch);
       d.left = this.between(4, 14);
+      return;
+    }
+    if (afraid(g)) {                                           // heads up, and round to face the sea
+      if ((d.wait -= dt) > 0) return;
+      const [ox, oz] = g.home.rock ? d.spot.out : g.home.out, want = turnTo(Math.atan2(-ox, -oz) + (d.nerve - 0.8) * 1.6), off = turnTo(want - d.yaw);
+      d.turns = Math.abs(off) > (d.turns ? 0.15 : 0.7); d.left = this.between(4, 30);
+      this.do(d, d.turns ? ACT.hump : ACT.watch); if (d.turns) this.creep(g, d, want, 0.05, dt); else d.speed = 0;
       return;
     }
     d.wait = this.between(0.1, 1.4);
@@ -433,8 +454,8 @@ export class Seals {
   up(g, d, dt) {
     const m = far(d, d.spot), off = turnTo(d.spot.yaw - d.yaw);
     this.do(d, ACT.hump);
-    if (g.home.rock && m > 0.35 && !d.there && d.t < 90) { if (!d.way) this.setOut(d, d.spot.up ??= [...d.spot.calm].reverse()); this.along(g, d, Math.min(HUMP, 0.2 + m), dt); return; }
-    if (m > 0.35 && !d.there && d.t < 45) { this.creep(g, d, toward(d, d.spot), Math.min(HUMP, 0.2 + m), dt); return; }
+    if (g.home.rock && m > 0.35 && !d.there && d.t < 90) { if (!d.way) this.setOut(d, d.spot.up ??= [...d.spot.calm].reverse()); this.along(g, d, Math.min(afraid(g) ? 1.1 : HUMP, 0.2 + m), dt); return; }
+    if (m > 0.35 && !d.there && d.t < 45) { this.creep(g, d, toward(d, d.spot), Math.min(afraid(g) ? 1.1 : HUMP, 0.2 + m), dt); return; }
     d.there = true;
     if (Math.abs(off) > 0.12 && d.t < (g.home.rock ? 110 : 60)) { this.creep(g, d, d.spot.yaw, 0.05, dt); return; }
     this.rest(d);
@@ -468,7 +489,7 @@ export class Seals {
   under(g, d) {
     const { after, dash, from } = d;
     this.do(d, ACT.swim); d.speed = 1.2;
-    if (after === 'home' && g.worry < 0.2 && g.wary <= 0) {
+    if (after === 'home' && ((g.worry < 0.2 && g.wary <= 0) || (afraid(g) && g.worry < 0.9))) {
       const [ox, oz] = g.home.out, near = { x: d.spot.x, z: d.spot.z };
       if (g.home.rock) { const p = d.spot.calm.find(([x, z]) => this.deep(x, z) >= 0.48); if (p) [near.x, near.z] = p; if (!this.open(d, near, 0.38) && this.open(d, d.spot.off, 0.75) && far(d, d.spot.off) > 3) { this.begin(d, 'under'); d.after = 'home'; d.air = 0; d.legs = 1; d.to = { ...d.spot.off }; return; } }        // (round the rock first, to where it can go ashore)
       else for (let k = 0; k < 40 && this.deep(near.x, near.z) < 0.48; k++) { near.x += ox * 0.5; near.z += oz * 0.5; }
@@ -495,6 +516,7 @@ export class Seals {
       if (w < 1.4 || Math.hypot(x - b.x, z - b.z) > 115) continue;
       if (all.some((p) => Math.hypot(p.x - x, p.z - z) < this.K.DUCKS[p.how] + 2)) continue;
       if (d.from) good += clamp(Math.hypot(x - d.from.x, z - d.from.z) / 30, 0, 1.6);
+      if (afraid(g)) good -= Math.min(w, 12) / 3;               // the shallows
       if (g.seals.some((o) => o !== d && Math.hypot((o.to ?? o).x - x, (o.to ?? o).z - z) < 3)) good -= 1;
       good -= Math.abs(m - 18) / 40;
       if (good > most && this.open(d, { x, z }, 0.75)) { most = good; best = { x, z }; }
@@ -519,7 +541,7 @@ export class Seals {
     const to = clamp(want, Math.min(-deep + 0.1, -0.3), -0.3), v = clamp((to - d.y) * 1.2, -0.75 * d.speed - 0.15, 0.75 * d.speed + 0.2);
     d.y = Math.max(d.y + v * dt, Math.min(-deep + 0.05, -0.25, d.y + 1.8 * dt));
     if (home) {
-      if (g.worry > 0.3 || g.wary > 0) { this.begin(d, 'under'); d.air = 20; d.legs = 1; d.to = this.out(g, d); return; }
+      if (afraid(g) ? g.worry > 0.9 : g.worry > 0.3 || g.wary > 0) { this.begin(d, 'under'); d.air = 20; d.legs = 1; d.to = this.out(g, d); return; }
       if (m < 0.7 || (deep < 0.52 && deep > 0)) { this.begin(d, 'up'); d.there = false; this.do(d, ACT.hump); }
       else if (d.t > 60 && d.y > -1.15) this.hang(d);
       return;
