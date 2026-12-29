@@ -26,6 +26,7 @@ import { atmos, haze, lighting } from './atmosphere.js';
 import { LAMPS, LIT, fireUniforms } from './fireLight.js';
 import { lens } from './lens.js';
 import { whales } from './motion.js';
+import { MILT_GLSL, miltBlots, miltUniforms } from './milt.js';
 
 const INKS = 20;                  // the look's 18, and two for grey weather (GREY_INKS)
 const FIRE_INKS = ['#8e1f10', '#d9481c', '#f5862a', '#ffc04a', '#fff0bd'];   // flames, whatever the hour
@@ -52,24 +53,28 @@ const LOOKS = {
     inks: ['#1f3b33', '#2e5a43', '#5f8048', '#a3b07a', '#d9a648', '#e8d3a2', '#b48a66', '#a39282',
       '#4f6f8f', '#8cb7d1', '#cfe3e6', '#f4ecd6', '#34405e', '#2f6f78', '#c4c9c6', '#f7f5ee', '#8f9aa5', '#5b86a6'],
     haze: [['#7fa3a6', 0.16], ['#a5c2c9', 0.45], ['#cfe0e2', 0.82]],
+    milt: ['#3c7480', '#629fa5', '#8cbfbc', '#b1d5ce', '#d9e9e1'],
     gain: [1.0, 1.1],
   },
   golden: {
     inks: ['#243530', '#36503a', '#6b7a3e', '#d39a42', '#e88a4a', '#f2b88a', '#b85a3c', '#7a4a3a',
       '#5a3f5e', '#8a7aa6', '#e6a39a', '#f8dcb4', '#2f2f52', '#2f5f68', '#d6c4b8', '#fbeee0', '#9a8f9c', '#6f86a0'],
     haze: [['#b38a80', 0.16], ['#d9a08e', 0.42], ['#f3c79e', 0.75]],
+    milt: ['#3f7672', '#6f9f92', '#a3bfa8', '#cfd6b8', '#f0e6cc'],
     gain: [1.15, 1.35],
   },
   dusk: {
     inks: ['#1f2238', '#2f3550', '#4a4a6a', '#6f5a7a', '#a0607a', '#d9806a', '#f0a070', '#f6d0a0',
       '#3a4f6a', '#6a7fa0', '#2a2a40', '#8f6f8f', '#c7a6b8', '#2d4a55', '#b9aab6', '#f3e3dc', '#8a7f95', '#58607e'],
     haze: [['#5f5577', 0.2], ['#9a7890', 0.5], ['#e09a88', 0.82]],
+    milt: ['#34505f', '#54758a', '#7f9aa6', '#a9b9bc', '#d2d2ca'],
     gain: [1.15, 1.3],
   },
   night: {
     inks: ['#0f1626', '#18233a', '#22324f', '#2f4466', '#3f5a80', '#5a7aa0', '#8aa6c6', '#c8d6e6',
       '#1a2a2a', '#26403f', '#e8d8a8', '#f0a860', '#334a5a', '#101c1c', '#9fb0c0', '#dfe6ee', '#56657a', '#2c3e58'],
     haze: [['#1c2a44', 0.22], ['#2a3d5e', 0.5], ['#3d5478', 0.8]],
+    milt: ['#152530', '#223a48', '#345565', '#527888', '#86a8b2'],
     gain: [1.05, 1.15],
   },
 };
@@ -81,7 +86,7 @@ const GREY_INKS = {
   dusk: [['#2a2a40', '#33343f'], ['#3a4f6a', '#555463']],
   night: [['#18233a', '#151a20'], ['#2f4466', '#272e37']],
 };
-for (const [k, L] of Object.entries(LOOKS)) { L.inks = L.inks.map(hex); L.haze = L.haze.map(([c, a]) => [hex(c), a]); L.grey = GREY_INKS[k].map(([a, b]) => [hex(a), hex(b)]); }
+for (const [k, L] of Object.entries(LOOKS)) { L.inks = L.inks.map(hex); L.milt = L.milt.map(hex); L.haze = L.haze.map(([c, a]) => [hex(c), a]); L.grey = GREY_INKS[k].map(([a, b]) => [hex(a), hex(b)]); }
 const mix3 = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 const smooth = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
 
@@ -98,6 +103,7 @@ export class PaintPass extends Pass {
       uniforms: {
         tColor: { value: null }, tDepth: { value: null },
         uLogFar: { value: 1 }, uSize: { value: new THREE.Vector2(1, 1) },
+        ...miltUniforms, tBlots: miltBlots, uTime: atmos.uTime, uMiltInk: { value: Array.from({ length: 5 }, () => new THREE.Vector3()) },
         uBrush: { value: 1 }, uHaze: { value: 1 }, uTones: { value: 1 }, uInkMix: { value: 1 }, uLines: { value: 0.5 }, uPaper: { value: 1 },
         uInk: { value: Array.from({ length: INKS }, () => new THREE.Vector3()) },
         uHazeCol: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
@@ -129,6 +135,8 @@ export class PaintPass extends Pass {
         }
         uniform vec3 uCaveInk[${CAVE_INKS.length}]; uniform mat4 uCamWorld;
         ${CAVE_GLSL}
+        uniform float uTime; uniform vec3 uMiltInk[5];
+        ${MILT_GLSL}
         // Oklab (Björn Ottosson): equal steps look equal, so lightness steps and "nearest ink" behave
         // as the eye expects
         vec3 toLinear(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
@@ -274,6 +282,15 @@ export class PaintPass extends Pass {
               for (int k = 0; k < ${CAVE_INKS.length}; k++) { float w = exp((cd - cn[k]) / 0.005); cb += uCaveInk[k] * w; cw += w; }
               best = mix(best, cb / cw, caved);
             }
+            // the herring spawn's milt (milt.js) has inks of its own: the water where the cloud is (the sea marks it: ocean.js), but no animal and no sand
+            if (uMilt.w > 0.0 && !sky && spot.y < 1.1) {
+              float cloud = smoothstep(0.08, 0.5, miltAt(spot.xz, uTime).x) * max(step(0.5, texture2D(tMotion, vUv).b), smoothstep(-0.05, -0.25, spot.y)) * step(texture2D(tMotion, vUv).a - texture2D(tMotion, vUv).b, 0.5) * (1.0 - fire) * (1.0 - torch);
+              if (cloud > 0.0) {
+                vec3 mb = vec3(0.0); float mw = 0.0;
+                for (int k = 0; k < 5; k++) { vec3 d = uMiltInk[k] - lab; float w = exp(-(d.x * d.x * 0.9 + dot(d.yz, d.yz)) / 0.004) + 1e-6; mb += uMiltInk[k] * w; mw += w; }
+                best = mix(best, mb / mw, cloud);
+              }
+            }
             // a whale far out is a line or two of pixels, black on the sea. The picture has been evened out over many frames (taa.js), the marks are this one's alone: a pixel its edge
             // runs through is marked in one frame and not in the next, and was given the land's inks then, the nearest of them tan. So whatever is beside a mark keeps its own color
             float beside = 0.0;
@@ -367,6 +384,7 @@ export class PaintPass extends Pass {
     for (let i = 0; i < 18; i++) oklab(mix3(A.inks[i], B.inks[i], t), u.uInk.value[i]);
     const grey = smooth(0.55, 0.85, atmos.uCloudCover.value);
     for (let i = 0; i < 2; i++) oklab(mix3(mix3(A.grey[i][0], A.grey[i][1], grey), mix3(B.grey[i][0], B.grey[i][1], grey), t), u.uInk.value[18 + i]);
+    for (let i = 0; i < 5; i++) { const c = mix3(A.milt[i], B.milt[i], t), g = c[0] * 0.3 + c[1] * 0.55 + c[2] * 0.15; oklab(mix3(c, [g * 0.97, g, g * 0.99], 0.35 * grey), u.uMiltInk.value[i]); }
     for (let i = 0; i < 3; i++) {
       const c = mix3(A.haze[i][0], B.haze[i][0], t);
       u.uHazeCol.value[i].set(c[0], c[1], c[2], A.haze[i][1] + (B.haze[i][1] - A.haze[i][1]) * t);

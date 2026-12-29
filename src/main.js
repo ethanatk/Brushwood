@@ -86,6 +86,9 @@ import { LOW as LION_LOW, SeaLions } from './game/seaLions.js';
 import { Humpbacks, middle as whaleAt, showing } from './game/humpbacks.js';
 import { Bears } from './game/bears.js';
 import { Orcas, middle as orcaAt, showing as orcaShowing } from './game/orcas.js';
+import { HerringSpawn, begun, course } from './game/herringSpawn.js';
+import { HerringCrowd } from './game/herringCrowd.js';
+import { HerringView } from './render/herringView.js';
 import { air } from './game/flight.js';
 import { Eagles } from './game/eagles.js';
 import { Ravens } from './game/ravens.js';
@@ -507,6 +510,10 @@ const minkView = new MinkView(minks, scene, (x, z) => ground.height(x, z), shado
 const seaOtterView = new SeaOtterView(seaOtters, scene, (x, z) => ground.height(x, z), shadowed, { ...birdsight, lamps: () => [...atvView.lamps, ...(flashlights?.lamps ?? [])] });
 const goatView = new GoatView(scene, (x, z, y) => Math.max(ground.height(x, z), flora?.ledges?.top(x, z, y) ?? -Infinity), shadowed, { ...birdsight, lamps: () => [...atvView.lamps, ...(flashlights?.lamps ?? [])] });
 const birdViews = [[eagleView, eagles], [ravenView, ravens], [gullView, gulls], [thrushView, thrushes], [wrenView, wrens], [chickadeeView, chickadees], [squirrelView, squirrels], [owlView, owls], [loonView, loons], [harlequinView, harlequins], [goldeneyeView, goldeneyes], [heronView, herons], [grouseView, grouse], [otterView, otters], [minkView, minks], [seaOtterView, seaOtters], [goatView, goats]];
+const herring = new HerringSpawn({ island }), herringView = new HerringView(scene, island, herring, { ground: (x, z) => ground.height(x, z), level: seaLevel, shadowed });       // (a trial: only from the testing panel)
+const crowd = new HerringCrowd({ island, spawn: herring, lunge: humpbackView.kind.acts.length });
+humpbackView.kind = { ...humpbackView.kind, acts: [...humpbackView.kind.acts, 'lunge'], long: { ...humpbackView.kind.long, lunge: 18 } };
+let gathered = null;                      // who is at the herring just now, by kind
 const ufoView = new UfoView(scene, ufo, shadowed, compile);
 const ufoPass = new UfoPass(camera, ufo, ufoView, () => scenePass.depth, () => (taa.jittered ? taa.cleanProj : camera.projectionMatrix));
 composer.insertPass(ufoPass, composer.passes.indexOf(firePass) + 1);
@@ -1091,6 +1098,16 @@ function inSightOf(rocks, low = false, wider = 0.28) {
   return best;
 }
 
+/** From the panel, on trial (WILDLIFE.md, "The herring spawn"): the spawn at its height, and you on its beach, out on the water or up on the ridge. at: hours since the midnight it began. */
+function tryHerring(where = 'beach', at = 20) {
+  const b = herring.place;
+  if (!b) { ui.toast('There’s no bay on this island that would suit them.'); return; }
+  herring.on = where !== 'stop'; herring.at = at;
+  if (!herring.on) { ui.toast('The herring have gone.'); return; }
+  const v = herring.lookout(where, (x, z) => ground.height(x, z), crowd.rafts);
+  controls.place(new THREE.Vector3(v.x, v.y, v.z), new THREE.Vector3(...v.to), v.mode);
+  ui.toast('The herring are spawning in this bay. (On trial: nothing here is finished.)', { time: 6000 });
+}
 /** From the panel: where the humpback whales are (or the orcas), if any are passing; or have some come past, and to a place on the shore to see them from. */
 const WHALES = {
   humpback: { herd: () => humpbacks, other: () => orcas, at: whaleAt, up: showing, none: 'No whales are passing. They come by on about one day in three.', they: 'whales', look: 'a spout comes first. They go down for two minutes at a time.' },
@@ -1246,6 +1263,9 @@ function buildPanel() {
   whales.add({ go: () => findWhales(false) }, 'go').name('Are any passing?');
   whales.add({ go: () => findWhales(true) }, 'go').name('Have them come, and take me there');
   whales.add({ go: () => haveItBreach() }, 'go').name('Have one breach');
+  const spawn = gui.addFolder('Herring spawn (on trial)');
+  spawn.add({ go: () => tryHerring() }, 'go').name('Start it, and take me there');
+  for (const [name, where] of [['…out on the water', 'water'], ['…up on the ridge', 'ridge'], ['End it', 'stop']]) spawn.add({ go: () => tryHerring(where) }, 'go').name(name);
   const family = gui.addFolder('Orcas (to find them)');
   family.add({ go: () => findWhales(false, 'orca') }, 'go').name('Are any passing?');
   family.add({ go: () => findWhales(true, 'orca') }, 'go').name('Have them come, and take me there');
@@ -1396,6 +1416,21 @@ const pace = {
   sent(dt) { this.usual += (dt - this.usual) * 0.05; const gl = renderer.getContext(), s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); if (s) { this.queue.push(s); gl.flush(); } },
 };
 
+/** The herring spawn, while it's being tried out: the water, the fish, and who has come (the nearest gulls with all their feathers, the rest as flecks). */
+function gatherHerring() {
+  const now = herring.on ? course(herring.at) : null, c = camera.position;
+  gathered = now && herring.place ? crowd.at(time, now.crowd, { gull: gullView.B.K, eagle: eagleView.B.K, raven: ravenView.B.K }) : null;
+  let far = [];
+  if (gathered) {
+    for (const [who, m] of [['eagles', 240], ['ducks', 90], ['ravens', 80], ['seals', 170], ['lions', 240]]) gathered[who] = gathered[who].filter((g) => (g.x - c.x) ** 2 + (g.z - c.z) ** 2 < m * m);      // (further off they'd be a speck, at full price)
+    const by = gathered.gulls.map((g) => [g, (g.x - c.x) ** 2 + (g.z - c.z) ** 2]).sort((a, b) => a[1] - b[1]), n = by.findIndex(([, d], i) => i >= herring.most || d > 60 * 60);
+    gathered.gulls = by.slice(0, n < 0 ? by.length : n).map(([g]) => g); far = by.slice(gathered.gulls.length).map(([g]) => ({ ...g, flaps: g.act === gullView.B.K.ACT.flap }));
+  }
+  herringView.update(camera, now, time, birdsight.people(), far);
+}
+/** Those a view is to draw: the ones that live here, and any that have come for the herring. */
+const besides = (all, come) => (come?.length ? [...all, ...come] : all);
+
 /** One frame, dt seconds after the last. */
 function frame(dt) {
   time += dt;
@@ -1410,14 +1445,16 @@ function frame(dt) {
   if (started) ufo.step(dt, net.role !== 'client');
   swimView.update(dt, time, net.players);
   const him = bigfoot.where(net.role === 'client', net.renderTime());
+  gatherHerring();
   bigfootView.update(camera, dt, him);
   deerView.update(camera, dt, deer.where(net.role === 'client', net.renderTime()));
-  sealView.update(camera, dt, seals.where(net.role === 'client', net.renderTime()));
-  seaLionView.update(camera, dt, seaLions.where(net.role === 'client', net.renderTime()));
+  sealView.update(camera, dt, besides(seals.where(net.role === 'client', net.renderTime()), gathered?.seals));
+  seaLionView.update(camera, dt, besides(seaLions.where(net.role === 'client', net.renderTime()), gathered?.lions));
   orcaView.update(camera, dt, orcas.where(net.role === 'client', net.renderTime()));          // (before the humpbacks', whose water it stirs)
   bearView.update(camera, dt, bears.where(net.role === 'client', net.renderTime()));
-  humpbackView.update(camera, dt, humpbacks.where(net.role === 'client', net.renderTime()));
-  for (const [view, kind] of birdViews) view.update(camera, dt, kind.where(net.role === 'client', net.renderTime()));
+  humpbackView.update(camera, dt, gathered?.whales.length ? gathered.whales : humpbacks.where(net.role === 'client', net.renderTime()));
+  const guests = gathered && new Map([[gullView, gathered.gulls], [eagleView, gathered.eagles], [ravenView, gathered.ravens], [harlequinView, gathered.ducks.filter((d) => !d.golden).map((d) => ({ ...d, act: harlequinView.B.K.ACT.float, y: harlequinView.B.K.AFLOAT }))], [goldeneyeView, gathered.ducks.filter((d) => d.golden).map((d) => ({ ...d, act: goldeneyeView.B.K.ACT.float, y: goldeneyeView.B.K.AFLOAT }))]]);
+  for (const [view, kind] of birdViews) view.update(camera, dt, besides(kind.where(net.role === 'client', net.renderTime()), guests?.get(view)));
   eyeShine.update(sealView.sparks.length || seaLionView.sparks.length || owlView.sparks.length || otterView.sparks.length || minkView.sparks.length || seaOtterView.sparks.length || goatView.sparks.length || bearView.sparks.length ? [...deerView.sparks, ...sealView.sparks, ...seaLionView.sparks, ...owlView.sparks, ...otterView.sparks, ...minkView.sparks, ...seaOtterView.sparks, ...goatView.sparks, ...bearView.sparks] : deerView.sparks);
   weather.bigfoot = him ? Math.hypot(him.x - camera.position.x, him.z - camera.position.z) : Infinity;   // fog near him is not like other fog
 
@@ -1540,4 +1577,4 @@ function bench(n = 40) {
 function play(s) { for (let i = 0; i < s * 30; i++) { tick(1 / 30); frame(1 / 30); } }
 
 // for checking from the console
-Object.assign(window, { app: { bears, bearView, findBear, humpbacks, humpbackView, orcas, orcaView, findWhales, waterViews: { loon: loonView, harlequin: harlequinView, goldeneye: goldeneyeView }, waterbirds, herons, heronView, grouse, grouseView, otters, otterView, minks, minkView, seaOtters, seaOtterView, goats, goatView, findBird, findGoats, bench, play, pace, shadowTurns, csm, lighting, renderer, scene, camera, composer, atmosPass, taa, controls, state, weather, rainfall, island, ground, caving, get caves() { return caves; }, get caveView() { return caveView; }, net, ui, saves, minimap, pack, loose, fires, cooking, get cook() { return cook; }, get cookView() { return cookView; }, felling, tents, sleep, tentView, get tentHands() { return tentHands; }, vehicles, atvView, boatView, canoeView, bigfoot, bigfootView, deer, deerView, seals, sealView, seaLions, seaLionView, findSeaLions, findRockSeals, eagles, eagleView, ravens, ravenView, gulls, gullView, thrushes, thrushView, wrens, wrenView, chickadees, chickadeeView, squirrels, squirrelView, owls, owlView, eyeShine, ufo, ufoView, ufoPass, get rideHands() { return rideHands; }, Net, looseView, get snagView() { return snagView; }, get axe() { return axe; }, get swimView() { return swimView; }, get fishing() { return fishing; }, get fishingView() { return fishingView; }, get flashlights() { return flashlights; }, get glass() { return glass; }, fireView, firePass, get fireShadows() { return fireShadows; }, get hands() { return hands; }, get avatars() { return avatars; }, get terrain() { return terrain; }, get flora() { return flora; }, get waterfalls() { return waterfalls; }, paint, sound, theme, soundscape, get doings() { return doings; }, setLook, goTo, bring, weatherClock, HALF } });
+Object.assign(window, { app: { herring, herringView, crowd, tryHerring, course, bears, bearView, findBear, humpbacks, humpbackView, orcas, orcaView, findWhales, waterViews: { loon: loonView, harlequin: harlequinView, goldeneye: goldeneyeView }, waterbirds, herons, heronView, grouse, grouseView, otters, otterView, minks, minkView, seaOtters, seaOtterView, goats, goatView, findBird, findGoats, bench, play, pace, shadowTurns, csm, lighting, renderer, scene, camera, composer, atmosPass, taa, controls, state, weather, rainfall, island, ground, caving, get caves() { return caves; }, get caveView() { return caveView; }, net, ui, saves, minimap, pack, loose, fires, cooking, get cook() { return cook; }, get cookView() { return cookView; }, felling, tents, sleep, tentView, get tentHands() { return tentHands; }, vehicles, atvView, boatView, canoeView, bigfoot, bigfootView, deer, deerView, seals, sealView, seaLions, seaLionView, findSeaLions, findRockSeals, eagles, eagleView, ravens, ravenView, gulls, gullView, thrushes, thrushView, wrens, wrenView, chickadees, chickadeeView, squirrels, squirrelView, owls, owlView, eyeShine, ufo, ufoView, ufoPass, get rideHands() { return rideHands; }, Net, looseView, get snagView() { return snagView; }, get axe() { return axe; }, get swimView() { return swimView; }, get fishing() { return fishing; }, get fishingView() { return fishingView; }, get flashlights() { return flashlights; }, get glass() { return glass; }, fireView, firePass, get fireShadows() { return fireShadows; }, get hands() { return hands; }, get avatars() { return avatars; }, get terrain() { return terrain; }, get flora() { return flora; }, get waterfalls() { return waterfalls; }, paint, sound, theme, soundscape, get doings() { return doings; }, setLook, goTo, bring, weatherClock, HALF } });

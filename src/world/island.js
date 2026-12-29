@@ -168,5 +168,5 @@ export function createIsland(seed = 1701) {
 
   const height = (x, z) => sample(x, z).h;
 
-  return { seed, sample, height, inland, skerries, hash, noise, fbm, planWater, useWater, get waterPlan() { return waterPlan; } };
+  return { seed, sample, height, inland, cliffiness, skerries, hash, noise, fbm, planWater, useWater, get waterPlan() { return waterPlan; } };
 }

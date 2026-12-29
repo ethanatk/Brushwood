@@ -933,3 +933,47 @@ They could pass 100 to 250 m off, closer than the humpbacks, which suits them: B
 - `node tools/checkOrcas.mjs` checks it all without the game: `made`, `ways`, `alone`, `near`, `days`, `friends`, `dread`.
 - **Seen in the game** on seed 1701, by day in clear weather: breathing, resting in a line, a breach, a tail slap; from the shore by eye and through the binoculars, and close by; the sea lions, the harbor seals and the sea otters as they passed; a humpback at 150 m with its new number. A picture took about 26 ms to draw with the family in view and about 27 without, so they cost nothing that could be measured.
 - **Not done or not known:** nobody has watched them long at full speed (the pane was hidden), listened to them, or tried them with a second player (only in the check). Only the check has seen them leaping along or getting away from a boat. Not looked at in the game: dusk, night, fog, rain, a windstorm.
+
+## The herring spawn (design approved by Ethan 29DEC2026; being built)
+
+A rough trial is in the game behind the testing tools (`;`, "Herring spawn (on trial)": start it and take me there, out on the water, up on the ridge, end it). It never starts by itself and is not shared with friends. The herring on its own: `design/herring.html`.
+
+**What it is.** One bay turns milky turquoise along its shore. Dark shoals wait just outside the cloud, fish dimple and flash silver at the top, and hundreds of gulls work over it with eagles, sea lions, seals and ducks, and humpbacks lunging in the deep water at the mouth. When it's over, pale eggs lie on the weed and stones and in a thin line up the beach.
+
+**Where** (src/world/spawnBay.js). The rule for any island: water 45 to 105 m off the shore that is sheltered from at least half of the open sea, a shore mostly of low beach (so it can be walked to), at least a fifth of it shallow; then marks for high ground near it to look from, and for deep water close by for the whales. On 1701 that is the hooked bay in the south, about 500 m across, near x 420, z 2700, with an open lookout at 220 m on the slope to the northwest. Four other seeds (7, 42, 99, 2024) each had at least one such bay, by calculation only.
+
+**When** (src/game/herringSpawn.js). One begins on about one day in five. It builds from the beach outward from first light, is at its height from the early afternoon until the next morning, and pales away by the second evening: about 40 minutes of real time. The eggs stay a day longer. There is some milt on about one day in three. All of it follows from the seed and the clock, so friends see the same bay on the same day and nothing has to be sent. On 1701 the first would come only on day 9, more than three hours into a game, so the building step should make sure of one on the second or third day.
+
+**The water** (src/render/milt.js). A cloud, not a stain: it follows the shoreline, is drawn out in streaks along it, drifts, is thick and nearly white in places and thin in others, hides the bottom, and flattens the ripples a little. In the painted look it has five inks of its own for each light, since the nearest ink the day had was a sky blue. The shoals are dark shapes in the same water, and open round anyone wading, swimming or in a boat.
+
+**The fish and the eggs** (src/render/herringView.js). A herring of 24 cm: 680 triangles close up, and a simple one of which 1,500 are drawn at once, moved wholly by the graphics card. Eelgrass, rockweed and stones in the shallows carry the eggs; the line on the beach is drawn on the sand.
+
+**Who comes** (src/game/herringCrowd.js): 640 gulls, 14 eagles (9 in the firs along the beach, 5 circling), 10 sea lions, 8 harbor seals, 16 ducks, 4 ravens, 2 humpbacks. Only approved models and movements are used, the humpback's `lunge` for the first time. In the trial they are placed by the clock and mind nobody.
+
+- **Recommended: extra ones come,** and leave when it's over; the island's own animals live on as they do. The locals alone would be a handful of gulls and an eagle or two, no crowd, and sending them there would empty the rest of the island. It costs more drawing, only in and near the bay.
+- **No new movement is needed.** Two would make it richer, for Ethan to decide: a gull dropping from the air onto the water, and gulls squabbling over a fish.
+
+**What players could do** (ideas only): fish for herring from the beach or a boat, easily, for the logbook and the pan; wade in and have the shoal part round you; paddle through the cloud; watch from the ridge with the binoculars; eat eggs off the kelp, as people there have always done. Nothing man-made is added.
+
+**What it costs,** measured on this computer (GTX 980, 1600x900), the middle of 24 frames each, twice over:
+
+| | Drawing without | With | Script without | With |
+|---|---|---|---|---|
+| On the beach | 33 ms | 39 ms | 8 ms | 15 ms |
+| On the water, 30 m from the gulls | 43.5 ms | 49 ms | 27 ms | 38 ms |
+| On the ridge | 40 to 44 ms | 44 to 45 ms | 11 ms | 12.5 ms |
+
+(The two overlap, so they don't add up to one frame.) The cloud, the shoals, the fish and the eggs are too cheap to measure; the animals drawn in full are what costs. To keep it smooth: only the 26 nearest gulls within 60 m are drawn in full, all others as one drawing of simple birds; eagles, seals, sea lions, ducks and ravens are left out beyond 80 to 240 m. The building step should bring the script under 3 ms by giving far eagles and ducks simple shapes too, and moving the full ones every second frame beyond 25 m.
+
+**What the building step needs**
+- The event on the clock, begun by itself, with one early on; the same for friends (everything but the animals' reactions is already a matter of seed and clock; the reactions are the host's, sent as for the others).
+- The visitors as timid as their kinds are: gulls lifting off before a walker or a boat, seals and sea lions going under, eagles leaving their trees. Arriving in the morning and leaving at the end, instead of appearing. What the bear and the orcas do about it all.
+- Sounds: the gull crowd as one loud bed of noise, eagles, sea lions, the patter of fish, the lunge. Not begun.
+- Better weed: close to, in the painted look, the rockweed and its eggs are gray and stiff, the weakest part of the trial. And gulls that float in thin milt show their legs through it.
+- A check tool like the others', the cost brought down, and a look at rain, fog, a windstorm and night.
+
+**Facts used:** first spawn at Sitka Sound on March 23 in 2024 and first seen March 26 in 2023, the main event March 26 to April 3 and its peak March 29 in 2024, milt measured from the air in miles (Alaska Department of Fish and Game, season summaries and the 2023 stock assessment); spawning between the tides and just below on kelp, eelgrass and other things, in sheltered bays and inlets (NOAA Fisheries, Pacific herring); mostly shallower than 9 m, sticky eggs a few layers deep (California Department of Fish and Game); milt in clouds along the shore, seldom clear again within a day (U.S. Fish and Wildlife Service, SSRF 321, 1959); a school may be seen for days before and after, a large run may last a week (Brady 1987, for ADF&G); water milky and opaque, bright white clumps nearer the shore (U.S. Geological Survey, picture captions); "milky turquoise", eagles in great numbers in the trees along the shore, seals and sea lions diving in and out of the school (U.S. Fish and Wildlife Service, Pacific herring); sea lions and harbor seals turning to spawning herring, sea ducks round the spawning (National Park Service); glaucous-winged gulls the commonest bird at the spawn (Exxon Valdez trustees' study of Montague Island, 1994 to 1996); humpbacks lunging near Sitka at this season (KCAW); silver sides, blue-green back, eggs 1.2 to 1.5 mm, up to 20,000 to a fish, hatching in two to three weeks (Wikipedia, ADF&G); the female turning on her side to lay (FishBase); eggs cast ashore in windrows, in one spawn about a quarter of them, looking like pale sand from afar (Canadian fisheries reports).
+
+**Judged by eye, or changed on purpose:** the exact colors and how far out the cloud reaches; its length, shortened from days to one and a half; how often it comes; how many of each animal (in life thousands of gulls); how the shoals move; the far gulls, drawn up to 2.3 times life size, or the painted look's brush wipes them out.
+
+**Checked in the game** on seed 1701 in the painted look: from the beach, the water and the ridge, in sun and at dusk, and overcast; building and fading, from the ridge; the shoal opening round a (pretend) swimmer; each animal but the ravens up close; no errors, and the bay as before when it's ended. The checks of birds, eagles, seals, sea lions, humpbacks, orcas, waterbirds and islands still pass (the waterbirds' has a stopwatch in it, and failed once while the game was running beside it). **Not checked:** a second player, other seeds in the game, rain, fog, wind and night, the look without paint, sounds (there are none), and long play at full speed.

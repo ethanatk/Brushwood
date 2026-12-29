@@ -9,6 +9,7 @@ import { HALF } from '../world/island.js';
 import { RIPPLE_GLSL, rippleUniforms } from './ripples.js';
 import { SHORE_GLSL, shoreLevel, shoreUniforms } from './shore.js';
 import { FROTH_GLSL, PATCH_GLSL, patchUniforms } from './whaleWater.js';
+import { MILT_GLSL, SHOAL_GLSL, miltBlots, miltUniforms } from './milt.js';
 
 export const oceanUniforms = {
   tNormal: { value: null },
@@ -119,7 +120,7 @@ export class Ocean {
   constructor(scene) {
     const waveDefs = WAVES.map(([x, z, s, l]) => `vec4(${x.toFixed(3)}, ${z.toFixed(3)}, ${s.toFixed(3)}, ${l.toFixed(2)})`).join(',');
     this.material = new THREE.ShaderMaterial({
-      uniforms: { ...atmos, ...oceanUniforms, ...shoreUniforms, ...rippleUniforms, ...patchUniforms, uViewProjNow: motion.uViewProjNow, uViewProjPrev: motion.uViewProjPrev },
+      uniforms: { ...atmos, ...oceanUniforms, ...shoreUniforms, ...rippleUniforms, ...patchUniforms, ...miltUniforms, tBlots: miltBlots, uViewProjNow: motion.uViewProjNow, uViewProjPrev: motion.uViewProjPrev },
       transparent: true,
       depthWrite: true,
       vertexShader: /* glsl */ `
@@ -173,6 +174,8 @@ export class Ocean {
         ${RIPPLE_GLSL}
         ${PATCH_GLSL}
         ${FROTH_GLSL}
+        ${MILT_GLSL}
+        ${SHOAL_GLSL}
         varying vec3 vWPos; varying vec3 vWNorm; varying float vCrest;
 
         void main() {
@@ -202,7 +205,9 @@ export class Ocean {
           N = normalize(mix(N, vec3(0.0, 1.0, 0.0), smoothstep(250.0, 2500.0, dist) * 0.6));
           vec3 stirred = ripplesAt(vWPos.xz, uTime);                         // someone in the water (ripples.js)
           vec4 whale = patchesAt(vWPos.xz, uTime);                           // where one has been at the surface: smooth, or white (whaleWater.js)
-          N = normalize(mix(N, vec3(0.0, 1.0, 0.0), whale.x * 0.86) + vec3(stirred.x + whale.z, 0.0, stirred.y + whale.w));
+          vec2 milt = miltAt(vWPos.xz, uTime);                               // the herring spawn (milt.js)
+          vec4 shoal = uMilt.w > 0.0 ? shoalsAt(vWPos.xz, uTime, dist, milt.x) : vec4(0.0);
+          N = normalize(mix(N, vec3(0.0, 1.0, 0.0), max(whale.x * 0.86, milt.x * 0.45)) + vec3(stirred.x + whale.z + shoal.y, 0.0, stirred.y + whale.w + shoal.z));
           float slick = smoothstep(0.35, 0.75, texture2D(tNormal, vWPos.xz / 410.0 + 0.3).b);   // calmer, glossier streaks
 
           float NV = max(dot(N, V), 0.0);
@@ -218,10 +223,15 @@ export class Ocean {
           vec3 light = uSunColor * max(uLightDir.y, 0.0) * 0.6 + uAmbient * 0.5;
           vec3 shallow = vec3(0.03, 0.26, 0.25), deep = vec3(0.002, 0.022, 0.05);
           vec3 body = mix(shallow, deep, sqrt(smoothstep(0.2, 16.0, depth))) * light;   // cold northern water: turquoise only in the shallows
+          if (uMilt.w > 0.0) {
+            body = mix(body, vec3(0.004, 0.014, 0.02) * light, shoal.x * 0.8);
+            vec3 cloud = mix(vec3(0.085, 0.235, 0.25), vec3(0.37, 0.585, 0.565), smoothstep(0.42, 1.0, milt.x) * 0.45 + milt.y * 0.55);      // thin: green-blue; thick: chalk
+            body = mix(body, cloud * light, milt.x * 0.94);
+          }
           float sss = pow(max(dot(V, -uLightDir), 0.0), 4.0) * smoothstep(-0.2, 0.6, vCrest);
           body += vec3(0.02, 0.16, 0.13) * sss * uSunColor * 0.6;
 
-          vec3 col = mix(body, refl * 0.8, fres);
+          vec3 col = mix(body, refl * 0.8, fres * (1.0 - 0.35 * milt.x));
 
           // the sun's glitter
           vec3 H = normalize(uLightDir + V);
@@ -233,7 +243,8 @@ export class Ocean {
           vec4 wx = wxAt(vWPos.xz);
           float dull = clamp(smoothstep(0.5, 0.88, wx.b) * 0.85 + smoothstep(0.02, 0.4, wx.r) * 0.15, 0.0, 1.0);
           float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
-          col = mix(col, lum * vec3(0.9, 0.98, 1.03) * (1.0 - 0.18 * smoothstep(0.05, 0.5, wx.r)), dull * 0.9);
+          col = mix(col, lum * vec3(0.9, 0.98, 1.03) * (1.0 - 0.18 * smoothstep(0.05, 0.5, wx.r)), dull * 0.9 * (1.0 - 0.55 * milt.x));
+          col += vec3(0.75, 0.8, 0.78) * (light + uSunColor * 0.35) * shoal.w;      // a flank turned up
 
           // foam: the breakers coming in through the shallows and the churned water behind them,
           // a lacy film in the swash, and caps on the crests when the sea is rough
@@ -254,13 +265,14 @@ export class Ocean {
           // see-through in the shallows; at the very edge it thins to nothing, and the sand (which
           // knows its own height exactly) draws the water's edge and the wet sheen under it
           float alpha = mix(0.22, 1.0, smoothstep(0.2, 6.0, depth));
-          alpha = max(alpha, max(fres, foam));
+          alpha = max(alpha, max(max(fres, foam), max(milt.x * 0.96, max(shoal.x * 0.85 * smoothstep(0.6, 2.5, depth) * smoothstep(12.0, 45.0, dist), shoal.w))));
+          if (shoal.x > 0.0) alpha = mix(alpha, max(min(alpha, 0.42), max(fres, foam)), shoal.x * smoothstep(45.0, 12.0, dist) * (1.0 - milt.x));      // close by, you see into it: the fish themselves (herringView.js)
           alpha *= smoothstep(0.0, 0.06, depth) * (1.0 - smoothstep(0.3, 1.0, fresh));
           gl_FragColor = vec4(col, alpha);
           ${MOTION_NONE}   // the waves move, but too smoothly to need help from TAA
           // but where the water hides what's behind it, it says so (as a thing that stands still): or an animal
           // behind a wave keeps its mark there, and paint.js paints the wave in the animal's inks
-          if (alpha > 0.98) {
+          if (alpha > 0.98 || (milt.x > 0.1 && alpha > 0.35)) {
             vec4 seaNow = uViewProjNow * vec4(vWPos, 1.0), seaPrev = uViewProjPrev * vec4(vWPos, 1.0);
             if (seaPrev.w > 0.0) pc_motion = vec4((seaNow.xy / seaNow.w - seaPrev.xy / seaPrev.w) * 0.5, 1.0, 1.0);
           }

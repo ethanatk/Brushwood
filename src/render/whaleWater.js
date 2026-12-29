@@ -19,7 +19,7 @@ export const patchUniforms = { uPatches: { value: Array.from({ length: PATCHES }
 
 let NOISE = null;
 /** Soft blotches, the same at both edges: r broad, g finer, b finest. */
-function noiseTexture(n = 128) {
+export function noiseTexture(n = 128) {
   const d = new Uint8Array(n * n * 4), rnd = (i, j, s) => { const v = Math.sin(i * 127.1 + j * 311.7 + s * 74.7) * 43758.5453; return v - Math.floor(v); };
   const at = (x, y, f, s) => { const X = x * f, Y = y * f, i = Math.floor(X), j = Math.floor(Y), u = X - i, v = Y - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v), r = (p, q) => rnd((i + p) % f, (j + q) % f, s);
     return (r(0, 0) * (1 - a) + r(1, 0) * a) * (1 - b) + (r(0, 1) * (1 - a) + r(1, 1) * a) * b; };

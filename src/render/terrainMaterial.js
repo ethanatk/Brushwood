@@ -1,6 +1,7 @@
 // The ground's material: a physically based material whose colour, normal and roughness are
 // blended per pixel from baked layers (rock, grass, forest floor, sand, shingle, snow, and the broken rock
 // of cliff faces), by slope, height and the surface hints each vertex carries (forest, shingle, dryness).
+import { miltUniforms } from './milt.js';
 import * as THREE from 'three';
 import { atmos } from './atmosphere.js';
 import { SHORE_GLSL, shoreUniforms } from './shore.js';
@@ -94,6 +95,7 @@ bool caveCut(vec3 p) {
 /** GLSL: the layers sampled and blended for one spot. Shared by the ground and the boulders. */
 export const GROUND_GLSL = /* glsl */ `
 uniform highp sampler2DArray tAlb;
+uniform sampler2D tShore; uniform vec4 uMilt; uniform float uEggs;     // the herring's eggs (milt.js)
 uniform highp sampler2DArray tDat;
 uniform float uSnowLine, uWet, uSnowCover, uTime;
 uniform vec2 uCanopy;
@@ -395,6 +397,25 @@ Ground ground(vec3 p, vec3 N, vec4 surf, vec4 wetHint, float turf, float dist, f
     alb = mix(alb, vec3(0.8, 0.82, 0.82), froth * 0.85);
     rgh = mix(rgh, 0.75, froth);
   }
+  // the herring's eggs, washed up in a pale line as high as the waves have reached, with bits of torn weed in it
+  vec3 ddx = dFdx(p), ddy = dFdy(p);
+  if (uEggs > 0.0 && h > 0.3 && h < 1.5) {
+    vec2 at = (p.xz - uMilt.xy) / uMilt.z;
+    float heavy = at.x > 0.0 && at.y > 0.0 && at.x < 1.0 && at.y < 1.0 ? textureLod(tShore, at, 0.0).g : 0.0;
+    if (heavy > 0.05) {
+      float a = 0.5 + 0.5 * sin(p.x * 0.11 + 1.7 * sin(p.z * 0.07)) * sin(p.z * 0.13 + 1.3 * sin(p.x * 0.05)), b = 0.5 + 0.5 * sin(p.x * 0.73 + 2.1 * sin(p.z * 0.31)) * sin(p.z * 0.67 + 1.9 * sin(p.x * 0.27)), c = textureGrad(tDat, vec3(p.xz / 0.9, 1.0), ddx.xz / 0.9, ddy.xz / 0.9).b;
+      float line = 0.70 + 0.16 * (a - 0.5) + 0.05 * (b - 0.5), steep = max(length(N.xz) / max(N.y, 0.3), 0.03), off = (h - line) / steep;      // m up the beach from it
+      float wide = (0.05 + 0.17 * smoothstep(0.25, 0.9, b)) * heavy * uEggs;
+      vec2 q = p.xz / 0.13; vec2 q0 = floor(q), q1 = fract(q); float near = 9.0;      // it lies in clumps, some run together
+      for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 g = vec2(float(i), float(j)), r_ = fract(sin(vec2(dot(q0 + g, vec2(127.1, 311.7)), dot(q0 + g, vec2(269.5, 183.3)))) * 43758.5453); near = min(near, length(g + r_ - q1) / (0.45 + 0.6 * r_.x)); }
+      float far_ = smoothstep(0.03, 0.16, length(ddx) + length(ddy)), clump = mix(smoothstep(0.85, 0.55, near), 0.6, far_);
+      float pile = smoothstep(wide, wide * 0.5, abs(off) + 0.2 * (c - 0.5)) * mix(clump, 1.0, 0.25), thin_ = clump * smoothstep(0.7, 0.1, abs(off + 0.3)) * 0.4 * uEggs * smoothstep(0.3, 0.7, heavy) * smoothstep(0.35, 0.7, a);
+      float weed = smoothstep(0.52, 0.62, textureGrad(tDat, vec3(p.xz / 0.55, 2.0), ddx.xz / 0.55, ddy.xz / 0.55).b) * smoothstep(wide + 0.35, wide * 0.7, abs(off - 0.18)) * heavy * uEggs;
+      alb = mix(alb, vec3(0.115, 0.095, 0.035), weed * 0.85);
+      float lay = max(pile * (1.0 - 0.6 * weed), thin_);
+      alb = mix(alb, vec3(0.70, 0.64, 0.47), lay * 0.85); rgh = mix(rgh, 0.45, lay);
+    }
+  }
   if (h < 0.0) alb *= mix(vec3(1.0), vec3(0.32, 0.62, 0.6), smoothstep(0.0, 4.0, -h)) * (1.0 - 0.6 * smoothstep(2.0, 20.0, -h));
   // under fresh water: wet, brown-green with algae, darker with depth; damp just above the edge
   if (fresh > 0.0) {
@@ -449,7 +470,7 @@ export function makeTerrainMaterial() {
 
 /** Turns a MeshStandardMaterial's shader into the ground's. `terrain`: vertices carry surface hints. */
 export function patchGround(shader, terrain) {
-  Object.assign(shader.uniforms, terrainUniforms, shoreUniforms, { uTime: atmos.uTime, uToLight: atmos.uLightDir }, terrain ? { ...mouthUniforms, ...caveUniforms } : {});
+  Object.assign(shader.uniforms, terrainUniforms, shoreUniforms, { tShore: miltUniforms.tShore, uMilt: miltUniforms.uMilt, uEggs: miltUniforms.uEggs }, { uTime: atmos.uTime, uToLight: atmos.uLightDir }, terrain ? { ...mouthUniforms, ...caveUniforms } : {});
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', `#include <common>
       ${terrain ? 'attribute vec4 aSurf; attribute vec4 aWet; attribute float aTurf, aSkirt; varying float vSkirt;' : ''}
