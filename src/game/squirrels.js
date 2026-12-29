@@ -6,6 +6,8 @@
 // its whole body. Step up to the tree and it slips round the trunk again. It has said enough after a minute; and for somebody who sits still it comes down and
 // goes about its business close by. By night and in heavy rain it's in its nest, up in the thick of a fir.
 //
+// A brown bear going by (bears.js) gets the same from further off, for longer, and from higher up; so its scolding tells of him before he's out of the trees.
+//
 // The places it can be: on the ground; on the bark of a trunk (bark.js); on a fir's bough. A way from one to another is made whole before it sets out, of pieces:
 // flat (over the ground, or along a bough), bark, a step (round the corner from the one to the other), a leap.
 //
@@ -28,6 +30,7 @@ export const BARKS = Array.from({ length: 9 }, (_, i) => 3 * (0.03 + i / 9));
 const LEAP = { long: 0.7, off: 0.1, on: 0.62 };           // s: the clip, and when in it it's in the air
 const CALM = { ground: 2.4, bough: 0.9, bark: 1.0 }, QUICK = { ground: 4.2, bough: 1.9, bark: 2.4 }, HOP = 0.8;                         // m/s
 const REACH = { still: 1.7, walk: 5.8, run: 10, engine: 15 };                 // m: it runs from someone this near
+const BEAR = { near: 11, minds: 32, scolds: 42, foot: 4.5 };          // m: it goes up a tree from a bear this near; has something to say to him from so far; and goes on while he's within this; and he's at the foot of its tree
 const RANGE = 26;                       // m from the middle of its woods that it goes
 const SCOLDS = 27;                      // m: whoever is nearer than this is worth scolding
 const NESTS = 8.5;                      // m up its fir
@@ -95,28 +98,31 @@ export class Squirrels extends Flyers {
     d.mood = 'flee'; d.goal = to; d.act = -1; d.route = [this.leaping(d, to)]; d.from = { x: d.x, z: d.z };
   }
 
+  /** Those round the bear are about too, if he's near enough to anybody for them to be heard. */
+  gather(all, dt) { const b = this.beast(); super.gather(b && all.some((p) => far(p, b) < 320) ? [...all, b] : all, dt); }
+
   // ------------------------------------------------------------ people
   /** Who's nearest, and what it makes of them. */
   sense(d, f, dt) {
     let who = null, m = 60, fear = 0;
     for (const p of this.near) {
       if (p.mode === 'tent' || p.mode === 'bed') continue;
-      const e = far(p, d), v = seems(p.mode, this.pace.get(p.id)?.v ?? 0), motor = (p.mode === 'atv' || p.mode === 'boat' || p.mode === 'aboard') && v > 1, walk = v < 3.6 ? REACH.still + (REACH.walk - REACH.still) * clamp((v - 0.3) / 3.3) : REACH.walk + (REACH.run - REACH.walk) * clamp((v - 3.6) / 2), r = (motor ? REACH.engine : walk) * (1 - 0.4 * d.used);
+      const e = far(p, d), beast = p.mode === 'beast', v = Math.max(seems(p.mode, this.pace.get(p.id)?.v ?? 0), beast ? 2.5 : 0), motor = (p.mode === 'atv' || p.mode === 'boat' || p.mode === 'aboard') && v > 1, walk = v < 3.6 ? REACH.still + (REACH.walk - REACH.still) * clamp((v - 0.3) / 3.3) : REACH.walk + (REACH.run - REACH.walk) * clamp((v - 3.6) / 2), r = (motor ? REACH.engine : beast ? BEAR.near : walk) * (1 - 0.4 * d.used);
       if (e < r && r / e > fear) { fear = r / e; d.from = { x: p.x, z: p.z }; }
-      if (e < m) { m = e; who = { p, m, v }; }
+      if (e < m) { m = e; who = { p, m, v, beast }; }
     }
-    d.who = who;
+    d.who = who; d.loud = !!who?.beast && (d.mood === 'scold' || d.mood === 'hide');
     d.used = clamp(d.used + (who && who.v < 0.5 && m < 20 ? dt / 70 : -dt / 260));
     if (d.mood === 'nest' && !(fear > 1.6)) return;
-    const up = d.route ? null : d.at.k !== 'ground', high = who ? d.y - who.p.y + 1.7 > 1.8 : false;
+    const up = d.route ? null : d.at.k !== 'ground', safe = up && who?.beast && who.m > BEAR.foot, high = safe || (who ? d.y - who.p.y + 1.7 > 1.8 : false);          // (safe: from a bear that isn't at its tree)
     if (fear && !high) { if (d.mood !== 'flee' && d.route?.[0].k !== 'leap' && this.t > d.busy) this.flee(d, f); return; }
     if (!who || d.route) return;
-    if (up && d.mood !== 'hide' && fear > 1.35 && who.v > 0.5) { this.slip(d); return; }         // right up to its tree
-    if (d.mood === 'hide' && who.m < 11 && who.v > 0.5 && d.at.k === 'bark' && this.t > d.busy && Math.abs(turnTo(d.at.a - this.side(d.at.t, who.p))) < 1.5) { this.slip(d); return; }          // whoever goes round the tree goes round after it
+    if (up && !safe && d.mood !== 'hide' && fear > 1.35 && who.v > 0.5) { this.slip(d); return; }         // right up to its tree
+    if (d.mood === 'hide' && who.m < 11 && !safe && who.v > 0.5 && d.at.k === 'bark' && this.t > d.busy && Math.abs(turnTo(d.at.a - this.side(d.at.t, who.p))) < 1.5) { this.slip(d); return; }          // whoever goes round the tree goes round after it
     // somebody coming: it stands and looks, or has something to say
-    if (d.mood !== 'calm' || this.t < d.alert || who.v < 0.6 || who.m > (9 + 2.6 * Math.min(who.v, 5)) * (1 - 0.5 * d.used)) return;
+    if (d.mood !== 'calm' || this.t < d.alert || who.v < 0.6 || who.m > (who.beast ? BEAR.minds : (9 + 2.6 * Math.min(who.v, 5)) * (1 - 0.5 * d.used))) return;
     d.alert = this.t + this.any(7, 16);
-    if (up) { if (this.t > d.cool) { d.mood = 'scold'; d.bouts = 1 + Math.floor(this.rand() * 3); d.left = Math.min(d.left, 0.3); } return; }
+    if (up) { if (this.t > d.cool) { d.mood = 'scold'; d.bouts = (who.beast ? 4 : 1) + Math.floor(this.rand() * 3); d.left = Math.min(d.left, 0.3); } return; }
     d.mood = 'watch'; d.then = ACT.stand; this.start(d, ACT.stand); d.left = this.any(0.7, 2); d.face = Math.atan2(d.x - who.p.x, d.z - who.p.z) + (this.rand() < 0.5 ? 1 : -1) * this.any(0.3, 0.8);          // (its eyes are at the sides of its head)
   }
   /** Which side of a tree someone is on. */
@@ -137,7 +143,7 @@ export class Squirrels extends Flyers {
     d.busy = this.t + 0.6;
     const o = d.from ?? d, all = this.trees(d.x, d.z, 16).filter((t) => t !== not), here = d.at?.t, was = far(o, d);
     const worth = (t) => { const m = far(t, d), dx = t.x - d.x, dz = t.z - d.z, on = m > 0.5 && was > 0.1 ? (dx * (o.x - d.x) + dz * (o.z - d.z)) / (m * was) : 0; return -m - 7 * Math.max(on, 0) * Math.min(m, 6) / 6 + 0.35 * far(t, o) + (t.kind > 1 ? 3 : 0); };          // near, not past whoever it is, and rather one with a bare trunk
-    const list = here && here !== not && d.at.k !== 'ground' ? [here] : all.map((t) => [worth(t), t]).sort((p, q) => q[0] - p[0]).slice(0, 8).map(([w, t]) => [w + 6 * this.stage(t, o), t]).sort((p, q) => q[0] - p[0]).slice(0, 4).map((q) => q[1]);
+    const list = here && here !== not && d.at.k !== 'ground' ? [here] : all.map((t) => [worth(t), t]).sort((p, q) => q[0] - p[0]).slice(0, 8).map(([w, t]) => [w + (d.who?.beast ? 0 : 6 * this.stage(t, o)), t]).sort((p, q) => q[0] - p[0]).slice(0, 4).map((q) => q[1]);
     for (const t of list) if (this.set(d, this.behind(t, o, this.any(2.4, 3.8)), 'flee', true)) return;
     const a = Math.atan2(d.z - o.z, d.x - o.x);                                   // no tree: away over the ground
     if (d.at?.k !== 'ground') return;
@@ -203,7 +209,7 @@ export class Squirrels extends Flyers {
     return out.sort((p, q) => q.w - p.w).slice(0, most);
   }
   /** Someone who might see it: near by, or farther off with binoculars. */
-  eyes(d) { return this.near?.find((p) => Math.hypot(p.x - d.x, p.z - d.z) < (p.glass ? 90 : 45)) ?? null; }
+  eyes(d) { return this.near?.find((p) => p.mode !== 'beast' && Math.hypot(p.x - d.x, p.z - d.z) < (p.glass ? 90 : 45)) ?? null; }
 
   /** Places on a fir's boughs, close in and far out: [{ k: 'bough', t, x, y, z, h, a: where on the trunk one steps out to it, line, … }]. */
   boughs(t) {
@@ -413,18 +419,18 @@ export class Squirrels extends Flyers {
     const w = d.who;
     if (d.mood === 'watch') {
       d.mood = 'calm'; d.left = 0;
-      if (w && w.v > 0.6 && this.t > d.cool && this.rand() < 0.85 * clamp((12 - w.m) / 6)) { d.from = { x: w.p.x, z: w.p.z }; this.flee(d, f); }
+      if (w && w.v > 0.6 && this.t > d.cool && this.rand() < (w.beast ? 1 : 0.85 * clamp((12 - w.m) / 6))) { d.from = { x: w.p.x, z: w.p.z }; this.flee(d, f); }
       return;
     }
     if (d.mood === 'hide') {
       if (w && w.m < 3.2 && w.v > 0.4) { d.left = 0.6; return; }                 // not with someone right at the foot of the tree
-      if (w && w.m < SCOLDS && d.bouts > 0 && this.night === false) { if (this.scolds(d)) return; d.left = 1; d.bouts--; return; }
+      if (w && w.m < (w.beast ? BEAR.scolds : SCOLDS) && d.bouts > 0 && this.night === false) { if (this.scolds(d)) return; d.left = 1; d.bouts--; return; }
       d.mood = 'calm'; d.rest = this.any(1, 6); d.left = this.any(1, 4);
       return;
     }
     if (d.mood === 'scold') {
-      if (!w || w.m > SCOLDS + 6 || (d.bouts -= 1) <= 0) { d.mood = 'calm'; d.cool = this.t + this.any(50, 130); d.used = Math.min(d.used + 0.15, 1); d.then = d.at.k === 'bark' ? ACT.cling : ACT.stand; d.left = this.any(1, 4); d.rest = this.any(1, 7); return; }
-      if ((this.rand() < 0.4 || (d.at.t && this.woods.shown(this.spot(d), w.p) < 0.5 && this.rand() < 0.85)) && this.scolds(d)) return;          // from somewhere else
+      if (!w || w.m > (w.beast ? BEAR.scolds : SCOLDS) + 6 || (d.bouts -= 1) <= 0) { d.mood = 'calm'; d.cool = this.t + (w?.beast ? this.any(12, 35) : this.any(50, 130)); d.used = Math.min(d.used + 0.15, 1); d.then = d.at.k === 'bark' ? ACT.cling : ACT.stand; d.left = this.any(1, 4); d.rest = this.any(1, 7); return; }
+      if ((this.rand() < 0.4 || (d.at.t && !w.beast && this.woods.shown(this.spot(d), w.p) < 0.5 && this.rand() < 0.85)) && this.scolds(d)) return;          // from somewhere else
       if (d.then === ACT.scoldDown || d.then === ACT.scold) { d.then = d.at.k === 'bark' ? ACT.cling : ACT.stand; d.left = this.any(0.8, 2.6); d.bouts += 1; if (d.at.k === 'bark') d.face = Math.PI; } else this.tells(d);
       return;
     }
@@ -442,6 +448,10 @@ export class Squirrels extends Flyers {
   scolds(d) {
     const p = d.who?.p, t = d.at.t;
     if (!p || !t) { if (d.at.k === 'ground') { this.tells(d); return true; } return false; }
+    if (d.who.beast) {                                                             // (how well he can see it needn't be worked out: that takes long, and nobody's looking)
+      const base = this.island.height(t.x, t.z), at = this.free(t, (Math.max(base + this.any(2.4, 4.6), p.y + 0.6) - t.y) / t.scale, this.side(t, p) + this.any(-0.8, 0.8));
+      return this.set(d, at, 'scold', true);
+    }
     const here = this.pulpit(t, p);
     if (!here.seen && this.t > (d.moved ?? 0)) {
       d.moved = this.t + 12;

@@ -4,6 +4,9 @@
 // They want to know what you're up to. Make camp, or sit still a while, and before long there's one in a tree nearby with its head
 // on one side; then on the ground a few yards off, hopping about, looking you over. They touch nothing and want nothing. Go up
 // to one and it hops away; go nearer and it flies, though not far. After a while they've seen enough, and go home.
+//
+// What a brown bear digs up they want to see as well (bears.js): they come down a few yards off while he's at it, hop out of his way, and when he has moved on
+// look the place over. They don't trail him about; it's the digging that brings them.
 import { DEAD, TREE_CELL } from '../world/trees.js';
 import { TAU, air } from './flight.js';
 import { Walkers, clipsOf, level } from './walkers.js';
@@ -22,8 +25,8 @@ export const K = {
 };
 
 export class Ravens extends Walkers {
-  /** camps(): [{ x, z, fire }], the burning fires and tents; the rest as for all (flight.js). */
-  constructor(game) { super(K, game); this.camps = game.camps ?? (() => []); this.still = new Map(); this.seen = new Map(); this.wonderIn = 0; this.scouting = null; }
+  /** finds(): where the bear has been digging, { x, z } or null. camps(): [{ x, z, fire }], the burning fires and tents; the rest as for all (flight.js). */
+  constructor(game) { super(K, game); this.camps = game.camps ?? (() => []); this.finds = game.finds ?? (() => null); this.still = new Map(); this.seen = new Map(); this.wonderIn = 0; this.scouting = null; }
 
   // ------------------------------------------------------------ their ground
   * seek(i, j) {
@@ -87,8 +90,10 @@ export class Ravens extends Walkers {
 
   /** What there is to look at: camps with someone there, and whoever has been still a while. */
   sights() {
-    const out = [], camps = this.camps();
+    const out = [], camps = this.camps(), dug = this.finds();
+    if (dug) out.push({ x: dug.x, z: dug.z, dug: true });
     for (const p of this.near) {
+      if (p.mode === 'beast') continue;
       const c = camps.filter((q) => Math.hypot(q.x - p.x, q.z - p.z) < 40).sort((a, b) => (b.fire ? 1 : 0) - (a.fire ? 1 : 0))[0], v = this.pace.get(p.id)?.v ?? 0;
       const s = v < 0.25 && p.mode !== 'tent' ? (this.still.get(p.id) ?? 0) + 1 : 0;
       this.still.set(p.id, s);
@@ -100,25 +105,28 @@ export class Ravens extends Walkers {
   wonder(f, what) {
     f.oddIn -= 1;
     if (f.odd) {
-      const o = f.odd;
+      const o = f.odd, bear = o.dug ? this.beast() : null;
+      if (o.dug && !o.left && o.told && !(bear && Math.hypot(bear.x - o.x, bear.z - o.z) < 14)) {                // he has moved on: now to see what he left
+        o.left = true; o.spots = null; o.told = false; o.key += ':left'; o.until = Math.max(o.until, this.t + this.any(45, 80));
+      }
       o.spots ??= this.seen.get(o.key) ?? null;
-      if (!o.spots && !this.scouting) this.scouting = { key: o.key, g: this.scout(o.x, o.z) };
+      if (!o.spots && !this.scouting) this.scouting = { key: o.key, g: this.scout(o.x, o.z, o.left) };
       if (this.t > o.until || this.night || this.bad || !what.some((w) => Math.hypot(w.x - o.x, w.z - o.z) < 25)) {
-        f.odd = null; f.oddIn = o.met ? this.any(120, 300) : this.any(3, 12);      // they've seen enough; or it was gone before they got there
+        f.odd = null; f.oddIn = o.met ? (o.dug ? this.any(10, 40) : this.any(120, 300)) : this.any(3, 12);      // they've seen enough; or it was gone before they got there
         for (const d of f.birds) if (d.perch?.look) d.rest = Math.min(d.rest, this.any(2, 25));
       } else if (o.spots && !o.told) { o.told = true; f.birds.forEach((d, k) => { if (d.perch) d.rest = Math.min(d.rest, this.any(0, 5) + 12 * k); }); }
       return;
     }
     if (f.oddIn > 0 || this.night || this.bad) return;
     const o = what.filter((w) => Math.hypot(w.x - f.home.x, w.z - f.home.z) < NOTICE && ![...this.flocks.values()].some((g) => g.odd && Math.hypot(g.odd.x - w.x, g.odd.z - w.z) < 60))[0];
-    if (o) f.odd = { x: o.x, z: o.z, key: `${Math.round(o.x / 8)},${Math.round(o.z / 8)}`, until: this.t + this.any(110, 230), spots: null };
+    if (o) f.odd = { x: o.x, z: o.z, key: `${Math.round(o.x / 8)},${Math.round(o.z / 8)}`, until: this.t + this.any(110, 230), spots: null, dug: o.dug };
   }
 
-  /** From where one can look at (x, z): { trees, ground }. */
-  * scout(x, z) {
+  /** From where one can look at (x, z): { trees, ground }. close: right by it. */
+  * scout(x, z, close = false) {
     const A = air(this.island), trees = [], ground = [];
     yield* this.trees(A, x, z, 13, 52, 4, 22, trees, (p, t, m) => -Math.abs(m - 24) - 0.5 * Math.max(p.y - this.island.height(x, z) - 14, 0) + (t.kind === DEAD ? 25 : 0));
-    for (let k = 0; k < 44 && ground.length < 4; k++) { const a = k * 2.4, r = 8.5 + 6.5 * (k / 44); this.open(A, x + Math.cos(a) * r, z + Math.sin(a) * r, ground, 4); yield; }
+    for (let k = 0; k < 44 && ground.length < 4; k++) { const a = k * 2.4, r = close ? 1.6 + 5 * (k / 44) : 8.5 + 6.5 * (k / 44); this.open(A, x + Math.cos(a) * r, z + Math.sin(a) * r, ground, 4); yield; }
     for (const p of trees.concat(ground)) p.look = true;
     return { trees, ground };
   }
@@ -134,10 +142,10 @@ export class Ravens extends Walkers {
     if (this.night) { d.left = this.any(8, 20); return; }
     if (flat) {
       if (r < 0.5) {                                                             // nearer, for a better look; or just about
-        const close = at !== null && this.off(d.x, d.z) > 6.5 && Math.hypot(d.x - o.x, d.z - o.z) > 4;
+        const close = at !== null && this.off(d.x, d.z) > 6.5 && Math.hypot(d.x - o.x, d.z - o.z) > (o.left ? 0.7 : 4);
         d.face = close && this.rand() < 0.6 ? at + this.any(-0.5, 0.5) : this.any(0, TAU);
         const hops = this.rand() < 0.55; d.left = hops ? 0.5 * Math.ceil(this.any(0.5, 4)) : this.any(0.8, 2.6); this.start(d, hops ? ACT.hop : ACT.walk);
-      } else if (r < 0.72) { d.left = LASTS.peck; this.start(d, ACT.peck); }
+      } else if (r < (o?.left ? 0.86 : 0.72)) { d.left = LASTS.peck; this.start(d, ACT.peck); }
       else if (r < 0.82 && this.t - d.said > 12) this.say(d, ACT.tok);
       else { if (at !== null) d.face = at + this.any(-0.4, 0.4); d.left = this.any(1.5, 4); }
       return;
@@ -153,7 +161,11 @@ export class Ravens extends Walkers {
     let g = null;
     if (O && (!fled || this.rand() < 0.7)) {
       const down = !fled && d.sat === f.odd && this.rand() < 0.88, t = mix(O.trees, shy), s = mix(O.ground, shy);
-      g = this.toPlace(d, from, down || !t.length ? s.concat(t) : t.concat(fled ? [] : s));
+      const list = down || !t.length ? s.concat(t) : t.concat(fled ? [] : s);
+      if (f.odd.dug) {                                                           // (one place at a time, and none twice that can't be flown to: he digs on steep slopes too, and a flight takes long to plan)
+        const p = list.find((q) => !q.lost);
+        if (p && !(g = this.toPlace(d, from, [p]))) p.lost = true;
+      } else g = this.toPlace(d, from, list);
       if (g) return g;
     }
     const r = this.rand(), soar = !late && r < 0.3 * this.fair() + (fled ? 0.1 : 0);

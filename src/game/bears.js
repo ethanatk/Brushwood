@@ -20,6 +20,7 @@ const HIGH = 330;                       // m: none above this
 const COMES = [130, 340], LIKES = 190;  // m from the nearest player that he comes out, and what suits best
 const STAYS = [280, 520];               // s, if nobody disturbs him
 export const GONE = 480;                // m from everyone: he's no longer there (bearView.js draws him this far)
+const LEFT = 100;                       // s that what he dug up is worth a look, to a raven
 const SHUT = 38;                        // m of woods in between that hide him altogether
 
 /** As bear.json has them (tools/checkBears.mjs compares): how long those movements last that are done once, s. */
@@ -230,7 +231,13 @@ export class Bears {
   }
 
   // ------------------------------------------------------------ every step
-  passed() { this.bear = null; this.stones = []; }
+  passed() { this.bear = null; this.stones = []; this.dug = null; }
+
+  // ------------------------------------------------------------ what the others go by (deer.js, seals.js, squirrels.js, ravens.js); he takes no notice of them
+  /** He, as one of those they look out for: { id, mode: 'beast', x, y, z }, y at his eyes; or null. */
+  beast() { const d = this.bear; return d && { id: 'bear', mode: 'beast', x: d.x, y: this.island.height(d.x, d.z) + 1.2, z: d.z }; }
+  /** Where he's digging or turning a stone, or was until a little while ago: { x, z }, or null. */
+  finds() { return this.dug && this.t - this.dug.t < LEFT ? this.dug : null; }
 
   /** A sudden noise at (x, z), heard this far, m. */
   startle(x, z, reach) {
@@ -260,6 +267,7 @@ export class Bears {
       else { this.watch(all); if (this.stones.length && all.every((p) => far(p, this.stones[0]) > 240)) this.stones = []; }
     }
     if (d) this.live(d, all, dt);
+    if (this.bear && (this.bear.act === ACT.dig || this.bear.act === ACT.turnstone)) this.dug = { ...ahead(this.bear, this.bear.yaw, STONE.at[1]), t: this.t };
   }
 
   /** How someone is taken: 'still', 'walk', 'run' or 'engine'; null: not at all. */
@@ -491,8 +499,8 @@ export class Bears {
     d.speed += clamp(want - d.speed, -(d.speed > 2.5 ? 5 : 1.8) * dt, (want > 3 ? 5.5 : 1.3) * dt);
     if (!want && d.speed < 0.03) { d.speed = 0; if (this.is(d, 'go')) this.put(d, 'stand'); return !to; }
     this.put(d, 'go');
-    const n = ahead(d, d.yaw, d.speed * dt), s = this.island.sample(n.x, n.z);
-    if ((s.h < 0.4 || s.water.depth > 0.6) && s.h < this.island.height(d.x, d.z)) { d.speed = Math.min(d.speed, 0.3); d.stuck += dt * 2; d.way = turnTo(d.yaw + d.side * 1.6); d.wayIn = 0.5; return false; }          // no further into the water than his knees
+    const n = ahead(d, d.yaw, d.speed * dt), s = this.island.sample(n.x, n.z), low = s.h, deep = s.water.depth;                  // (sample() always gives the same object: what's wanted of it is kept)
+    if (deep > 0.6 ? deep >= this.island.sample(d.x, d.z).water.depth : low < 0.4 && low < this.island.height(d.x, d.z)) { d.speed = Math.min(d.speed, 0.3); d.stuck += dt * 2; d.way = turnTo(d.yaw + d.side * 1.6); d.wayIn = 0.5; return false; }          // no further into the water than his knees
     d.x = n.x; d.z = n.z;
     for (const t of this.treesBy(d.x, d.z, 1.6)) { const e = Math.hypot(t.x - d.x, t.z - d.z), r = trunk(t) + 0.34; if (e < r && e > 1e-3) { d.x += ((d.x - t.x) / e) * (r - e); d.z += ((d.z - t.z) / e) * (r - e); } }      // not through a trunk
     return false;

@@ -8,6 +8,9 @@
 // close to by going a few steps while their heads are down and stopping when they look; and sitting quietly for a while
 // wins some trust, and lets you closer still.
 //
+// A brown bear in sight (bears.js) is watched, from a good way off: heads up, a hoof stamped now and then, and between looks they feed on. If he comes nearer they drift off
+// at a walk, and they only run from him close by. It's by sight they know him: his scent alone makes black-tailed deer sniff, not watch (WILDLIFE.md).
+//
 // Only bands within reach of a player exist: the rest are only places. The host's game moves them, and tells everyone else
 // where they are (net.js), and this, as it happens:
 //   event   { t: 'snort', x, z }      the alarm, as they go
@@ -38,6 +41,7 @@ const UNAWARE = 6.5;                    // m: ... by a band at ease, from someon
 const UNEASY = 8;                       // m: nearer than this even someone sitting still makes them edge away
 const RISES = { still: 0, walk: 0.27, run: 0.42, engine: 0.75 };          // how fast worry grows, a second, close by
 const FALLS = 0.055, SETTLES = 0.095;   // how fast it goes, a second; and with someone near who is keeping still
+const BEAR = { seen: 125, heard: 40, shifts: 58, flee: 22 };                // m: a bear is watched from so near, in sight and out of it; they move off from him; and run
 const TRUST = 70, FORGET = 240;         // s of someone's stillness close by that wins them over as far as it goes; and s for that to be lost
 export const LOOK = 0.2, SHIFT = 0.62;  // worry at which they look up, and move off
 const SAFE = 95, HID = 55;              // m: far enough, in the open and out of sight
@@ -56,9 +60,9 @@ const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 export class Deer {
   /** net: as for the other parts (loose.js). people(): everyone here, [{ id, x, y, z, yaw, mode, light }], y at their eyes; light: their
    *  flashlight's [yaw, pitch], or null. blocks(): [{ x, z, r }] fires, tents and the like, to go round. others(): [{ x, z }] what else they
-   *  fear. hour(): of the day. rough(): is the weather so bad that they stay in the trees? dark(): is it night? */
-  constructor({ island, net, people, blocks = () => [], others = () => [], hour = () => 12, rough = () => false, dark = () => false, rand = Math.random, clock = () => performance.now() }) {
-    Object.assign(this, { island, net, people, blocks, others, hour, rough, dark, rand, clock });
+   *  fear. hour(): of the day. rough(): is the weather so bad that they stay in the trees? dark(): is it night? beast(): the bear, or null (bears.js). */
+  constructor({ island, net, people, beast = () => null, blocks = () => [], others = () => [], hour = () => 12, rough = () => false, dark = () => false, rand = Math.random, clock = () => performance.now() }) {
+    Object.assign(this, { island, net, people, beast, blocks, others, hour, rough, dark, rand, clock });
     this.homes = new Map();             // "i,j" → the band that lives there, or null
     this.herds = new Map();             // host: "i,j" → those about now
     this.scared = new Map();            // "i,j" → { until, x, z }: put to flight, then left behind by everyone
@@ -254,11 +258,31 @@ export class Deer {
       const heads = h.deer.filter((o) => o.act === ACT.graze && o.speed < 0.1).length / h.deer.length;     // with their heads down they see less
       rise = Math.max(rise, RISES[p.how] * ((notice - d) / (notice - flee)) ** 0.8 * (0.45 + 0.55 * clamp(toward, 0, 1)) * (1 - 0.45 * heads) * (h.dazzled ? 0.45 : 1));
     }
+    const b = this.beast();
+    let want = 0;
+    if (b) {
+      let d = 1e9, one = null;
+      for (const o of h.deer) { const m = far(o, b); if (m < d) { d = m; one = o; } }
+      if (d < BEAR.seen) want = this.minds(h, d, d < BEAR.heard || !this.hidden(b, one.x, one.z), dt);
+      if (want && (!rise || d < nearest)) { who = b; nearest = Math.min(nearest, d); }
+      if (d < BEAR.flee) bolt ??= b;
+    }
     h.near = nearest; h.who = who;
     h.trust = clamp(h.trust + (quiet && nearest < 60 ? dt / TRUST : -dt / FORGET), 0, 1);
     if (h.mood === 'flee') return;
     h.worry = clamp(h.worry + (rise > 0 ? rise : -(quiet ? SETTLES : FALLS)) * dt, 0, 1);
+    if (h.worry < want) h.worry = Math.min(h.worry + 0.25 * dt + (rise > 0 ? 0 : FALLS * dt), want);
     if (bolt || h.worry >= 1) this.bolt(h, bolt ?? who);
+  }
+
+  /** How worried a bear d m off makes them. While he keeps his distance they look up, feed a little, and look again. */
+  minds(h, d, seen, dt) {
+    if (!seen) return 0;
+    if (d < BEAR.shifts) return SHIFT + 0.1;
+    if (this.t - (h.bearAt ?? -1e9) > 30) { h.up = true; h.eyeIn = this.between(14, 28); }        // the first they've seen of him
+    h.bearAt = this.t;
+    if ((h.eyeIn -= dt) < 0) { h.up = !h.up; h.eyeIn = h.up ? this.between(8, 18) : this.between(12, 26); }
+    return h.up ? 0.36 : 0;
   }
 
   /** A sudden noise at (x, z), heard this far, m: a tree coming down, say. */
@@ -393,7 +417,7 @@ export class Deer {
       const home = this.spot(h.home), d = far(h.at, home);
       if (h.wary <= 0 && d > 30) {                          // back to their own ground, or from one part of it to the other: a stretch at a time
         const k = Math.min(1, 38 / d), x = h.at.x + (home.x - h.at.x) * k, z = h.at.z + (home.z - h.at.z) * k;
-        if (!all0(this.people(), x, z)) { h.at = k < 1 ? { x: x + this.between(-5, 5), z: z + this.between(-5, 5) } : { ...home }; h.moveIn = this.between(3, 8); h.travel = true; }
+        if (!all0(this.people(), x, z) && !(this.beast() && Math.hypot(this.beast().x - x, this.beast().z - z) < BEAR.shifts + 25)) { h.at = k < 1 ? { x: x + this.between(-5, 5), z: z + this.between(-5, 5) } : { ...home }; h.moveIn = this.between(3, 8); h.travel = true; }
       } else {
         h.travel = false;
         if (feeding) for (let k = 0; k < 6; k++) {              // feeding along

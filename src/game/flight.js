@@ -97,9 +97,9 @@ export function air(isl) {
 
 export class Flyers {
   /** K: what sets this kind apart (see eagles.js, by its class). people(): everyone, [{ id, x, y, z, mode }] · hour(): the time of day · dark(), rough(): is it night, is the
-   *  weather bad? · fair(): 0..1, how good the air is for soaring · wind(): [x, z] m/s · standing(id): is that dead tree still up? */
-  constructor(K, { island, net, people, hour = () => 12, dark = () => false, rough = () => false, fair = () => 1, wind = () => [0, 0], standing = () => true, rand = Math.random, clock = () => performance.now() }) {
-    Object.assign(this, { K, island, net, people, hour, dark, rough, fair, wind, standing, rand, clock });
+   *  weather bad? · fair(): 0..1, how good the air is for soaring · wind(): [x, z] m/s · standing(id): is that dead tree still up? · beast(): the brown bear, for those that mind him, or null (bears.js) */
+  constructor(K, { island, net, people, beast = () => null, hour = () => 12, dark = () => false, rough = () => false, fair = () => 1, wind = () => [0, 0], standing = () => true, rand = Math.random, clock = () => performance.now() }) {
+    Object.assign(this, { K, island, net, people, beast, hour, dark, rough, fair, wind, standing, rand, clock });
     this.homes = new Map();             // 'i,j' → that square's home, or null
     this.flocks = new Map();            // 'i,j' → { home, birds } those about
     this.tracks = new Map();            // when joined: id → { kind, track }
@@ -139,6 +139,8 @@ export class Flyers {
     this.t += dt;
     const all = this.people();
     this.near = all.filter((p) => p.mode !== 'fly' && p.mode !== 'cave');
+    const bear = this.beast();
+    if (bear) this.near.push(bear);
     for (const p of this.near) {
       const w = this.pace.get(p.id), k = 1 - Math.exp(-dt * 5);
       if (!w || Math.hypot(p.x - w.x, p.z - w.z) > 60 * dt + 2) { this.pace.set(p.id, { x: p.x, z: p.z, vx: 0, vz: 0, v: 0 }); continue; }
@@ -324,7 +326,7 @@ export class Flyers {
     if (all) { this.told.clear(); this.toldAll = now; this.tellAll = 1; }
     const friends = this.K.TELL ? this.people().filter((p) => p.id !== 'host') : null;
     for (const f of this.flocks.values()) for (const d of f.birds) {
-      if (friends && !friends.some((p) => Math.hypot(p.x - d.x, p.z - d.z) < this.K.TELL * (p.glass ? 2 : 1))) continue;
+      if (friends && !friends.some((p) => Math.hypot(p.x - d.x, p.z - d.z) < this.K.TELL * (p.glass || d.loud ? 2 : 1))) continue;
       const s = [d.id, this.K.KINDS.indexOf(d.kind), d.size, r(d.x), r(d.y), r(d.z), r(d.yaw), r(d.pitch), r(d.bank), d.act, r(d.fish)], is = s.join();
       if (this.told.get(d.id) === is) continue;
       this.told.set(d.id, is); s.push(r(d.since)); out.push(s);

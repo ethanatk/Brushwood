@@ -37,13 +37,14 @@ export const diving = (t) => { const k = Math.min(Math.max(t / DIVE.long, 0), 1)
 const HANGS = 0.4;                      // (swimming, its y is that of its belly: this far under the water it's just covered, but for the back)
 
 // how near someone may come to them ashore: [they're noticed, they're fled from], m
-const NEAR = { still: [16, 3], walk: [44, 13], run: [66, 24], engine: [92, 34], swim: [34, 8] };
-const RISES = { still: 0, walk: 0.20, run: 0.38, engine: 0.4, swim: 0.16 };              // how fast worry grows, a second, close by
+const NEAR = { still: [16, 3], walk: [44, 13], run: [66, 24], engine: [92, 34], swim: [34, 8], bear: [115, 46] };
+const RISES = { still: 0, walk: 0.20, run: 0.38, engine: 0.4, swim: 0.16, bear: 0.085 };              // how fast worry grows, a second, close by
 const FALLS = 0.05, SETTLES = 0.09;     // how fast it goes, a second; and with someone near who is keeping still
 const UNEASY = 8;                       // m: nearer than this even someone sitting still worries them
 const TRUST = 80, FORGET = 260;         // s of someone's stillness that wins them over as far as it goes; and s for that to be lost
 export const LOOK = 0.2;                // worry at which heads come up
 const DUCKS = { still: 3.5, walk: 8, run: 15, engine: 24, swim: 6 };                     // m: afloat, they dive from whoever is this near
+const BEAR = 90;                        // m: none comes ashore with a brown bear this near its beach, and those afloat watch him
 const NOSY = 95;                        // m: they come and look at people within this
 const WARY = [70, 170];                 // s before any think of coming ashore again
 // going about, m/s
@@ -60,9 +61,9 @@ export const SEAL = { CELL, WAKE, SLEEP, NEAR, RISES, FALLS, SETTLES, UNEASY, DU
 
 export class Seals {
   /** net: as for the other parts (loose.js). people(): everyone here, [{ id, x, y, z, yaw, mode }], y at their eyes. blocks(): [{ x, z, r }]
-   *  fires, tents and the like: none lies down by one. others(): [{ x, z }] what else they fear. hour(): of the day. rough(): too bad a sea to lie by? dread(): [{ x, z }] where the orcas are. */
-  constructor({ island, net, people, blocks = () => [], others = () => [], hour = () => 12, rough = () => false, dread = () => [], rand = Math.random, clock = () => performance.now() }, K = SEAL) {
-    Object.assign(this, { island, net, people, blocks, others, hour, rough, dread, rand, clock, K });
+   *  fires, tents and the like: none lies down by one. others(): [{ x, z }] what else they fear. hour(): of the day. rough(): too bad a sea to lie by? dread(): [{ x, z }] where the orcas are. beast(): the brown bear, or null (bears.js). */
+  constructor({ island, net, people, beast = () => null, blocks = () => [], others = () => [], hour = () => 12, rough = () => false, dread = () => [], rand = Math.random, clock = () => performance.now() }, K = SEAL) {
+    Object.assign(this, { island, net, people, beast, blocks, others, hour, rough, dread, rand, clock, K });
     this.homes = new Map();             // "i,j" → the company that lives there, or null
     this.onRocks = new Map();           // the same for each skerry, by its own square
     this.looking = null;                // the skerry being looked over: { key, work }
@@ -280,7 +281,9 @@ export class Seals {
   sense(g, dt) {
     const land = g.seals.filter((d) => this.lying(d)), at = land.length ? land : [g.home.at];
     let rise = 0, bolt = null, quiet = false, nearest = 1e9, who = null;
-    for (const p of [...this.now, ...this.others().map((o) => ({ ...o, how: 'run', y: this.island.height(o.x, o.z) + 2 }))]) {
+    const bear = this.beast();
+    g.bear = bear && far(bear, g.home.at) < BEAR ? bear : null;
+    for (const p of [...this.now, ...this.others().map((o) => ({ ...o, how: 'run', y: this.island.height(o.x, o.z) + 2 })), ...(bear ? [{ ...bear, how: 'bear' }] : [])]) {
       let d = 1e9, one = null;
       for (const o of at) { const m = far(o, p); if (m < d) { d = m; one = o; } }
       if (d < nearest) { nearest = d; who = p; }
@@ -335,7 +338,7 @@ export class Seals {
     let off = g.seals.find((d) => d.mood === 'rest' && (d.spot.keen > share + 0.06 || !this.free(d.spot)));
     if (!off && g.worry < 0.1 && g.seals.every((d) => d.mood === 'rest')) off = g.seals[Math.floor(this.rand() * g.seals.length)];        // there's always one out swimming
     if (off) { this.begin(off, 'down'); off.fled = false; off.wait = 0; off.swims = this.t + this.between(100, 260); return; }
-    if (g.wary > 0 || g.worry > 0.12 || this.now.some((p) => far(p, g.home.at) < (p.how === 'still' ? 15 : 48))) return;
+    if (g.bear || g.wary > 0 || g.worry > 0.12 || this.now.some((p) => far(p, g.home.at) < (p.how === 'still' ? 15 : 48))) return;
     const on = g.seals.filter((d) => d.mood === 'hang' && d.y > -0.12 && d.spot.keen < share && !(d.swims > this.t) && this.free(d.spot));
     if (on.length && !g.seals.some((d) => d.mood === 'home')) { const d = on[Math.floor(this.rand() * on.length)]; this.dive(d); d.after = 'home'; }
   }
@@ -474,6 +477,7 @@ export class Seals {
       if (e < m) { m = e; n = p; }
     }
     d.speed += (0.1 - d.speed) * (1 - Math.exp(-dt * 1.2));
+    n ??= g.bear;                                               // (from the water they watch the bear, but don't go to him)
     const face = n ? toward(d, n) : d.drift + 0.5 * Math.sin(d.t * 0.23);
     d.yaw = turnTo(d.yaw + clamp(turnTo(face - d.yaw) * 1.6, -1.3, 1.3) * dt);
     const x = d.x - Math.sin(d.drift) * d.speed * dt, z = d.z - Math.cos(d.drift) * d.speed * dt;

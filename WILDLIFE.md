@@ -710,7 +710,29 @@ What it shares with the otters, the shore and going in and out of the water, is 
 
 **Tried in the game** on seed 1701, in the painted look: all he does, up close on a beach; walking up to him until he left; at an amble, a lope and a run, and through a stream; his eyes at night with a made-up lamp. **Not tried:** a real shared game with two players, his sounds by ear, snow and heavy rain, moving pictures at full speed (the browser pane was hidden, so frames were stepped one at a time).
 
-**Not done:** deer and other animals take no notice of him; no tracks or droppings; no sand thrown up as he digs.
+**Not done:** no tracks or droppings; no sand thrown up as he digs.
+
+### What the others make of him (not reviewed by Ethan yet)
+
+Ethan asked for these four (29DEC2026). He takes no notice of any of them, nothing is ever chased or caught, and no animal is put near him for it: they react if they happen to be there.
+
+- **Deer** (`deer.js`) watch him from up to 125 m, if they can see him: heads up, a hoof stamped now and then. While he keeps his distance they feed and look up by turns, about half and half. At about 55 m they drift off at a walk, and only run at 22 m. Calm again some seconds after he's out of sight. This can show you where he is before you see him.
+- **Red squirrels** (`squirrels.js`) go up a tree and scold him, first from about 25 m, and on and off for as long as he's near. At him it carries 240 m (at you, 85), so it can be heard before he's out of the woods.
+- **Ravens** (`ravens.js`) come when he digs or turns a stone, if there's a pair within 480 m: after about 45 s, down to the ground a few yards off, hopping out of his way, never nearer than about 4 m in the checks. When he has moved on they look the place over. It's the digging that brings them, not he: they don't trail after him.
+- **Harbor seals** on a beach (`seals.js`) raise their heads at about 95 m, the first goes into the sea at about 75 m, and soon all; they watch him from the water, and come ashore again a minute or two after he has gone.
+- Left as they were: gulls, ducks, herons, grouse, otters, minks, goats, eagles, owls, songbirds, sea otters, sea lions and whales.
+
+On 29 simulated visits the ravens came on 23, deer minded him on 8, a squirrel scolded him on 4, seals left on 1; something happened on 25. While he's about there's about one more slow step (over 8 ms) a minute than without him, mostly from the squirrels and ravens. `node tools/checkBears.mjs` has two parts for it: `others` and `together`.
+
+**Facts used:**
+
+- Black-tailed deer on Haida Gwaii sniffed at black bear scent, but it didn't make them more watchful, unlike a wolf's ([Chamaillé-Jammes et al., Oecologia](https://link.springer.com/article/10.1007/s00442-013-2843-0)). So here they go by sight, not by his scent. Brown bears don't often take deer in this part of Alaska ([ADF&G, Unit 4](https://www.adfg.alaska.gov/static/hunting/deerhunting/pdfs/unit-4-sitka-area-guide-hunting-trapping-opportunities-abc-islands.pdf)): so they're wary, not in a panic.
+- Ravens often scavenge near bears and wolves, and are playful with them ([ADF&G](https://www.adfg.alaska.gov/index.cfm?adfg=commonraven.main)); but in Yellowstone they seldom followed wolves far ([Max Planck Society](https://www.mpg.de/26220626/wolves-kill-and-ravens-remember-where)).
+- Brown bears do try for harbor seals hauled out at Katmai, mostly in vain: 1 of 12 tries ([USGS](https://pubs.usgs.gov/publication/70238157)).
+- Red squirrels bark at intruders of every kind, perhaps to tell them they've been seen (Digweed and Rendall 2009).
+- **Not found, so judged:** all the distances, and how squirrels take to bears in particular.
+
+**Tried in the game** on seed 1701, one animal at a time with him led to them: all four did as above, and looked right. Not heard: how loud the scolding is.
 
 ## The Steller sea lion (design approved by Ethan 28DEC2026; in the game the same day)
 

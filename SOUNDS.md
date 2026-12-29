@@ -211,7 +211,7 @@ priorities count only within this group. Wildlife should go quiet in heavy rain 
 | [x] | AMB-15 | Deer: the alarm snort | As a band bolts | Hit ×4 | Place | 1 |
 | [x] | AMB-16 | Deer: hooves and the stamp (the footstep recordings) | Running, or uneasy | Hit | Place | 2 |
 | [x] | AMB-17 | Harbor seals: a blown breath as one comes up, grunts on the beach, the slap of humping along (thud and footstep recordings), and splashes (swimming recordings) | Along the shore and on offshore rocks | Hit | Place | 1 |
-| [x] | AMB-18 | Red squirrel: barks at whoever is near its tree, its long rattle, a squeak as it bolts, claws on bark, and light feet on the ground (footstep recordings) | Conifer woods by day | Hit | Place | 1 |
+| [x] | AMB-18 | Red squirrel: barks at whoever is near its tree (at the brown bear so that it carries 240 m), its long rattle, a squeak as it bolts, claws on bark, and light feet on the ground (footstep recordings) | Conifer woods by day | Hit | Place | 1 |
 | [x] | AMB-19 | Sea ducks: harlequins' squeaks, the goldeneye drake's double buzz and their whistling wings, a croak when put up, with splashes and wingbeats (swimming and cloth recordings) | Along the shore and on lakes by day | Hit ×4 or 5 each | Place | 2 |
 | [x] | AMB-20 | Great blue heron: two deep, harsh croaks as it stands, one as it's put up, with heavy wingbeats and splashes (swimming and cloth recordings) | Still water's edge, some days | Hit ×4 or 5 each | Place | 2 |
 | [x] | AMB-21 | Sooty grouse: his six low hoots from a tree, one soft hoot as he struts, and the roar of wings when one bursts up, with a rustle as it lands (cloth recording) | Woods by day in spring, most at first light and toward evening | Hit ×5, 3 and 5 | Place | 2 |

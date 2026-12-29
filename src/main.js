@@ -398,7 +398,7 @@ const ufo = new Ufo({
 });
 const withLights = () => bigfoot.people().map((p) => ({ ...p, light: p.id === 'host' ? flashlights?.aim() ?? null : lastOf(p.id)?.light ?? null }));      // everyone, and where their flashlights point
 const deer = new Deer({
-  island, net: lineFor('deer'), hour: () => state.hour, people: withLights,
+  island, beast, net: lineFor('deer'), hour: () => state.hour, people: withLights,
   blocks: () => [...outFires().map((f) => ({ x: f.x, z: f.z, r: 1.6 })), ...tents.spots().map((t) => ({ ...t, r: 1.5 })), ...[...vehicles.all.values()].map((v) => ({ x: v.x, z: v.z, r: 1.7 }))],
   others: () => (bigfoot.at ? [bigfoot.at] : []),
   rough: () => weather.now.rain > 0.6, dark: () => (state.hour - NIGHT.start + 24) % 24 < NIGHT.length,
@@ -412,17 +412,19 @@ const birdlife = {                                                              
   standing: (id) => !felling.down.has(id),
 };
 const eagles = new Eagles({ ...birdlife, net: lineFor('eagles') });
-const ravens = new Ravens({ ...birdlife, net: lineFor('ravens'), camps: () => bigfoot.camps() });
+const ravens = new Ravens({ ...birdlife, net: lineFor('ravens'), beast, finds: () => bears.finds(), camps: () => bigfoot.camps() });
 const gulls = new Gulls({ ...birdlife, net: lineFor('gulls') });
 const inTheWay = () => [...outFires().map((f) => ({ x: f.x, z: f.z, r: 1.4 })), ...tents.spots().map((t) => ({ x: t.x, z: t.z, r: 1.7 })), ...[...vehicles.all.values()].map((v) => ({ x: v.x, z: v.z, r: 1.7 }))];
+/** The brown bear, for those who mind him, or null (bears.js). */
+function beast() { return bears.beast(); }
 /** Where the orcas are, for those who fear them (dread.js). */
 function dread() { return orcas.pod ? orcas.pod.whales.map(orcaAt) : []; }
 const seals = new Seals({
-  island, dread, net: lineFor('seals'), people: () => bigfoot.people(), hour: () => state.hour, blocks: inTheWay,
+  island, dread, beast, net: lineFor('seals'), people: () => bigfoot.people(), hour: () => state.hour, blocks: inTheWay,
   others: () => (bigfoot.at ? [bigfoot.at] : []), rough: () => weather.now.rain > 0.75 || weather.now.wind > 2.3,
 });
 const [thrushes, wrens, chickadees] = [['thrushes', Thrushes], ['wrens', Wrens], ['chickadees', Chickadees]].map(([name, Kind]) => new Kind({ ...birdlife, net: lineFor(name), blocks: inTheWay }));
-const squirrels = new Squirrels({ ...birdlife, net: lineFor('squirrels'), blocks: inTheWay });
+const squirrels = new Squirrels({ ...birdlife, net: lineFor('squirrels'), beast, blocks: inTheWay });
 const owls = new Owls({ ...birdlife, net: lineFor('owls'), people: withLights });
 const [loons, harlequins, goldeneyes] = [['loons', Loons], ['harlequins', Harlequins], ['goldeneyes', Goldeneyes]].map(([name, Kind]) => new Kind({ ...birdlife, net: lineFor(name) }));
 const herons = new Herons({ ...birdlife, net: lineFor('herons'), day: () => state.day });

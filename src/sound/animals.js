@@ -35,7 +35,7 @@ import { underfoot } from './underfoot.js';
 import { also, GROUND } from './doings.js';
 
 const any = (a, b) => a + (b - a) * Math.random(), clamp = (x, a = 0, b = 1) => Math.min(Math.max(x, a), b);
-const FAR = { whoof: 115, snuffle: 38, tread: 20, gallop: 95, turning: 55, spout: 1500, slam: 1900, kwoof: 850, tail: 1200, bellow: 440, grouch: 130, blow: 95, dash: 170, puff: 48, grunt: 85, slap: 34, dip: 60, snort: 170, stamp: 45, step: 16, run: 75, chatter: 480, wings: 45, strike: 150, croak: 420, tok: 130, gull: 330, kek: 90, settle: 40, thrush: 215, wren: 125, dee: 75, tsip: 42, scold: 45, flutter: 11, bark: 85, rattle: 150, squeak: 40, claws: 15, hoot: 640, wail: 760, laugh: 420, hoo: 60, squeal: 75, peent: 95, growl: 60, whistler: 130, dive: 38, fraank: 420, booms: 520, boom: 90, burst: 85, huff: 75, chirp: 130, chuckle: 32, plop: 42, paws: 17, crunch: 20, hiss: 26, screech: 80, patter: 12, pebble: 14, whee: 280, coo: 34, knock: 150, bleat: 95, hoof: 26, leap: 85 };               // m
+const FAR = { whoof: 115, snuffle: 38, tread: 20, gallop: 95, turning: 55, spout: 1500, slam: 1900, kwoof: 850, tail: 1200, bellow: 440, grouch: 130, blow: 95, dash: 170, puff: 48, grunt: 85, slap: 34, dip: 60, snort: 170, stamp: 45, step: 16, run: 75, chatter: 480, wings: 45, strike: 150, croak: 420, tok: 130, gull: 330, kek: 90, settle: 40, thrush: 215, wren: 125, dee: 75, tsip: 42, scold: 45, flutter: 11, bark: 85, rattle: 150, alarm: 240, squeak: 40, claws: 15, hoot: 640, wail: 760, laugh: 420, hoo: 60, squeal: 75, peent: 95, growl: 60, whistler: 130, dive: 38, fraank: 420, booms: 520, boom: 90, burst: 85, huff: 75, chirp: 130, chuckle: 32, plop: 42, paws: 17, crunch: 20, hiss: 26, screech: 80, patter: 12, pebble: 14, whee: 280, coo: 34, knock: 150, bleat: 95, hoof: 26, leap: 85 };               // m
 const STAMP = 1.65;                     // s into the clip that the foot comes down (blender/deer_moves.py)
 /** When hooves land in each gait, as shares of a stride: those that come down as good as together are one sound. */
 const LANDS = { walk: [0, 0.25, 0.5, 0.75], trot: [0, 0.5], bound: [0.02], gallop: [0, 0.14, 0.42, 0.55] };
@@ -348,16 +348,19 @@ export class AnimalSounds {
     }
   }
 
+  /** Is it the bear it's scolding? That carries: it's meant for the whole wood. */
+  bearNear(q) { for (const r of this.bearView.rigs.values()) if (Math.hypot(r.root.position.x - q.x, r.root.position.z - q.z) < 50) return true; return false; }
+
   /** The red squirrels: from where the game has them, as the birds of the woods. */
   chatterers() {
     const D = this.doings, S = this.scape, now = new Map(), barks = (s) => BARKS.length * Math.floor(s / 3) + BARKS.filter((t) => t <= s % 3).length;
     for (const q of this.squirrelView.about) {
       const d = Math.hypot(q.x - S.x, q.y - S.y, q.z - S.z), was = this.squirrels.get(q.id), n = { act: q.act, since: q.since, x: q.x, y: q.y, z: q.z, run: 0 };
       now.set(q.id, n);
-      if (!was || d > FAR.rattle) continue;
+      if (!was || d > FAR.alarm) continue;
       const say = (name, how) => D.at('squirrel', name, q.x, q.y, q.z, { wait: d / 343, vary: 0.03, ...how }), went = Math.hypot(q.x - was.x, q.y - was.y, q.z - was.z), same = was.act === n.act;
       if (n.act === DOING.rattle && !same && n.since < 0.6) say('rattle', { size: 6, far: FAR.rattle });
-      if (n.act === DOING.scold || n.act === DOING.scoldDown) { const k = barks(n.since); if (k > (same && n.since >= was.since ? barks(was.since) : 0) && k % BARKS.length !== 0) say('chk', { size: 5, far: FAR.bark, vary: 0.05, gain: any(0.75, 1) }); }          // (a breath after each eight)
+      if (n.act === DOING.scold || n.act === DOING.scoldDown) { const k = barks(n.since); if (k > (same && n.since >= was.since ? barks(was.since) : 0) && k % BARKS.length !== 0) say('chk', { ...(this.bearNear(q) ? { size: 11, far: FAR.alarm } : { size: 5, far: FAR.bark }), vary: 0.05, gain: any(0.75, 1) }); }          // (a breath after each eight)
       if ((n.act === DOING.climb || n.act === DOING.bound) && was.act <= DOING.scoldDown && !same && Math.random() < 0.3 && this.squirrelView.squirrels.flocks.size) { const f = [...this.squirrelView.squirrels.flocks.values()].flatMap((g) => g.birds).find((g) => g.id === q.id); if (f?.mood === 'flee') say('squeak', { size: 3, far: FAR.squeak }); }
       if (d > FAR.claws || went > 1) continue;
       n.run = was.run + went;
