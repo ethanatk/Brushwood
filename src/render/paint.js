@@ -25,6 +25,7 @@ import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { atmos, haze, lighting } from './atmosphere.js';
 import { LAMPS, LIT, fireUniforms } from './fireLight.js';
 import { lens } from './lens.js';
+import { whales } from './motion.js';
 
 const INKS = 20;                  // the look's 18, and two for grey weather (GREY_INKS)
 const FIRE_INKS = ['#8e1f10', '#d9481c', '#f5862a', '#ffc04a', '#fff0bd'];   // flames, whatever the hour
@@ -41,6 +42,7 @@ const DUCK_INKS = ['#0f1013', '#2b2238', '#2f3b4e', '#475975', '#6d819b', '#5f62
 const GOAT_INKS = ['#121213', '#25262a', '#3d3f45', '#595c64', '#787b84', '#979aa2', '#b3b6bb', '#ccced0', '#e4e2da', '#f7f3e8', '#7d6b53', '#a8957a', '#cbbb9f', '#e9dfc8'];     // a mountain goat's white, with cool shade and a little cream and yellow in it, on gray rock: any of the others' made it pink, tawny or blue
 const LION_INKS = ['#15110d', '#2b2019', '#463424', '#64492f', '#85633f', '#a67f52', '#c29c6b', '#d8b98a', '#ead5ae', '#f5ead0', '#3a3330', '#6b5d4e', '#8f8270', '#b5a892'];     // a sea lion's buff and tawny (sealion.json `inks`): the deer's and the seal's turned them khaki
 const WHALE_INKS = ['#0e1114', '#1a1f25', '#272e36', '#37414b', '#4c5864', '#677480', '#8795a0', '#a9b5bd', '#c9d1d4', '#e6e9e6', '#f8f8f2', '#5a4a46', '#8a716a', '#b3a596'];     // a humpback's black, and the white of its flippers and flukes (humpback.json `inks`): the seal's and the sea lion's turned its back tan
+const ORCA_INKS = ['#0b0d10', '#14181c', '#20262b', '#2f373d', '#465058', '#68727a', '#8a9399', '#abb3b6', '#cdd2d2', '#e8eae6', '#fbfaf4', '#6b4a34', '#c58a5e', '#eebd92'];     // an orca's black and white, and the pinkish orange of the calf's (orca.json `inks`): the humpback's gave its back a pink sheen
 /** '#rrggbb' → [r, g, b], sRGB 0..1 as written (THREE.Color would turn it linear). */
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
 // Inks and haze for four lights. Haze: [colour, how much] at the mid, far and horizon distances.
@@ -101,7 +103,7 @@ export class PaintPass extends Pass {
         uGain: { value: new THREE.Vector2(1, 1) },
         tFire: { value: null }, uFireOn: { value: 0 }, uDark: { value: 0 }, uFireInk: { value: FIRE_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) },
         uEmberInk: { value: EMBER_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uFireCount: fireUniforms.uFireCount, uFireAt: fireUniforms.uFireAt, uZoom: { value: 1 }, uLens: { value: new THREE.Vector2(1, 1) },
-        uCoatInk: { value: COAT_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uPlumeInk: { value: PLUME_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uSongInk: { value: SONG_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uSealInk: { value: SEAL_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uSquirrelInk: { value: SQUIRREL_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uOwlInk: { value: OWL_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uDuckInk: { value: DUCK_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uGoatInk: { value: GOAT_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uLionInk: { value: LION_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uWhaleInk: { value: WHALE_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uCoat: { value: 0 }, tMotion: { value: null },
+        uCoatInk: { value: COAT_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uPlumeInk: { value: PLUME_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uSongInk: { value: SONG_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uSealInk: { value: SEAL_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uSquirrelInk: { value: SQUIRREL_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uOwlInk: { value: OWL_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uDuckInk: { value: DUCK_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uGoatInk: { value: GOAT_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uLionInk: { value: LION_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uWhaleInk: { value: WHALE_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uOrcaInk: { value: ORCA_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uCoat: { value: 0 }, uWhales: whales.uWhales, tMotion: { value: null },
         uTorchInk: { value: TORCH_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uTorch: { value: 0 }, uCaveInk: { value: CAVE_INKS.map((c) => oklab(hex(c), new THREE.Vector3())) }, uCamWorld: { value: new THREE.Matrix4() }, ...caveUniforms, uLampCount: fireUniforms.uLampCount, uLampAt: fireUniforms.uLampAt, uLampDir: fireUniforms.uLampDir,
       },
       vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
@@ -115,7 +117,7 @@ export class PaintPass extends Pass {
         uniform sampler2D tFire; uniform float uFireOn, uDark; uniform vec3 uFireInk[5];
         uniform vec3 uEmberInk[8]; uniform int uFireCount; uniform vec4 uFireAt[${LIT}]; uniform vec2 uLens; uniform float uZoom;   // zoom: how much binoculars magnify (lens.js); lens: half the view's width and height, 1 m off
         uniform vec3 uTorchInk[${TORCH_INKS.length}]; uniform float uTorch; uniform int uLampCount; uniform vec4 uLampAt[${LAMPS}], uLampDir[${LAMPS}];
-        uniform vec3 uCoatInk[${COAT_INKS.length}], uPlumeInk[${PLUME_INKS.length}], uSongInk[${PLUME_INKS.length}], uSealInk[${PLUME_INKS.length}], uSquirrelInk[${PLUME_INKS.length}], uOwlInk[${PLUME_INKS.length}], uDuckInk[${PLUME_INKS.length}], uGoatInk[${PLUME_INKS.length}], uLionInk[${PLUME_INKS.length}], uWhaleInk[${PLUME_INKS.length}]; uniform float uCoat; uniform sampler2D tMotion;
+        uniform vec3 uCoatInk[${COAT_INKS.length}], uPlumeInk[${PLUME_INKS.length}], uSongInk[${PLUME_INKS.length}], uSealInk[${PLUME_INKS.length}], uSquirrelInk[${PLUME_INKS.length}], uOwlInk[${PLUME_INKS.length}], uDuckInk[${PLUME_INKS.length}], uGoatInk[${PLUME_INKS.length}], uLionInk[${PLUME_INKS.length}], uWhaleInk[${PLUME_INKS.length}], uOrcaInk[${PLUME_INKS.length}]; uniform float uCoat, uWhales; uniform sampler2D tMotion;
         varying vec2 vUv;
 
         float viewZ(vec2 uv) { float d = texture2D(tDepth, uv).x; return d >= 1.0 ? 1e6 : exp2(d * uLogFar) - 1.0; }
@@ -271,13 +273,21 @@ export class PaintPass extends Pass {
               for (int k = 0; k < ${CAVE_INKS.length}; k++) { float w = exp((cd - cn[k]) / 0.005); cb += uCaveInk[k] * w; cw += w; }
               best = mix(best, cb / cw, caved);
             }
-            float coat = 0.0, plume = 0.0, song = 0.0, seal = 0.0, rusty = 0.0, owl = 0.0, duck = 0.0, goat = 0.0, lion = 0.0, whale = 0.0, reef = 0.0;
+            // a whale far out is a line or two of pixels, black on the sea. The picture has been evened out over many frames (taa.js), the marks are this one's alone: a pixel its edge
+            // runs through is marked in one frame and not in the next, and was given the land's inks then, the nearest of them tan. So whatever is beside a mark keeps its own color
+            float beside = 0.0;
+            if (uWhales > 0.5) {
+              for (int k = 0; k < 9; k++) { vec2 at = vec2(float(k % 3) - 1.0, float(k / 3) - 1.0); vec4 q = texture2D(tMotion, vUv + at / uSize); float n = q.a - q.b; if (n > 9.5) beside += (n > 230.0 ? n / 4000.0 : n / 200.0) / (1.0 + dot(at, at)); }
+              beside = clamp(beside * 2.0, 0.0, 1.0); best = mix(best, vec3(lab.x, lab.y - 0.014 * smoothstep(0.35, 0.6, lab.x), lab.z * 0.92), beside);
+            }
+            float coat = 0.0, plume = 0.0, song = 0.0, seal = 0.0, rusty = 0.0, owl = 0.0, duck = 0.0, goat = 0.0, lion = 0.0, whale = 0.0, orca = 0.0, reef = 0.0;
             if (uCoat > 0.0) {
-              vec4 mark = texture2D(tMotion, vUv); float m = mark.a - mark.b, kind = m, whole = m / max(mark.b, 0.05); reef = sky ? 0.0 : (1.0 - step(0.01, mark.b)) * step(m, 1.01);      // (a skerry's rock takes the deer's inks, and stands still)
-              if (m > 0.01 && abs(m - 5.0) > 0.01 && abs(m - 6.0) > 0.01 && abs(m - 7.0) > 0.01 && abs(m - 8.0) > 0.01) for (int k = 0; k < 9; k++) { vec4 q = texture2D(tMotion, vUv + vec2(float(k % 3) - 1.0, float(k / 3) - 1.0) / uSize); kind = max(kind, q.a - q.b); whole = max(whole, (q.a - q.b) / max(q.b, 0.05)); }      // at its edge a pixel is only partly it, and would be taken for another animal's: whose it is, the ones next to it know
-              if (whole > 9.3) kind = 10.0;       // (a whale far out is nowhere more than part of a pixel: worked out from how much of it is animal at all. No other has so high a number)
-              plume = step(1.5, kind); song = step(2.5, kind); seal = step(3.5, kind); whale = step(9.5, kind); lion = step(8.5, kind) - whale; goat = step(7.5, kind) - step(8.5, kind); duck = step(6.5, kind) - step(7.5, kind); owl = step(5.5, kind) - step(6.5, kind); rusty = step(4.5, kind) - step(5.5, kind);
-              coat = clamp(m / max(kind, 1.0), 0.0, 1.0) * uCoat * (1.0 - max(ember, torch * (1.0 - 0.75 * owl))) * (1.0 - caved); }
+              vec4 mark = texture2D(tMotion, vUv); float m = mark.a - mark.b, kind = min(m, 9.0); whale = step(9.5, m); orca = step(230.0, m); reef = sky ? 0.0 : (1.0 - step(0.01, mark.b)) * step(m, 1.01);      // (a skerry's rock takes the deer's inks, and stands still)
+              if (m > 0.01 && whale < 0.5 && abs(m - 5.0) > 0.01 && abs(m - 6.0) > 0.01 && abs(m - 7.0) > 0.01 && abs(m - 8.0) > 0.01) for (int k = 0; k < 9; k++) { vec4 q = texture2D(tMotion, vUv + vec2(float(k % 3) - 1.0, float(k / 3) - 1.0) / uSize); float n = q.a - q.b; if (n < 9.5) kind = max(kind, n); }      // at its edge a pixel is only partly it, and would be taken for another animal's: whose it is, the ones next to it know
+              // (a whale far out is nowhere more than part of a pixel: its number is so high that any part of it is known for what it is, and says how much of the pixel it covers)
+              plume = max(step(1.5, kind), whale); song = step(2.5, kind); seal = step(3.5, kind); lion = step(8.5, kind); goat = step(7.5, kind) - step(8.5, kind); duck = step(6.5, kind) - step(7.5, kind); owl = step(5.5, kind) - step(6.5, kind); rusty = step(4.5, kind) - step(5.5, kind);
+              coat = clamp(whale > 0.5 ? m / (orca > 0.5 ? 4000.0 : 200.0) : m / max(kind, 1.0), 0.0, 1.0) * uCoat * (1.0 - max(ember, torch * (1.0 - 0.75 * owl))) * (1.0 - caved); }
+            if (whale > 0.5) coat *= 1.0 - 0.55 * smoothstep(0.28, 0.45, lab.x) * smoothstep(-0.008, -0.03, lab.z) * smoothstep(40.0, 90.0, zc / uZoom);          // (half sea, half back: gray looks tan on all that blue)
             if (coat > 0.0 && plume > 0.5) {
               if (rusty > 0.5) {                      // in the shade a squirrel's rust and olive are kept apart; the darkest of it, the black in its tail, is left alone
                 float sh = coat * smoothstep(0.60, 0.34, lab.x) * smoothstep(0.20, 0.30, lab.x);
@@ -286,8 +296,8 @@ export class PaintPass extends Pass {
                 lab.x = mix(lab.x, clamp(0.5 + (lab.x - 0.79) * 1.6, 0.05, 0.94), torch * smoothstep(0.35, 0.65, lab.x));
               } else lab.x -= 0.10 * coat * smoothstep(0.60, 0.34, lab.x) * smoothstep(0.06, 0.22, lab.x);      // black is black: the sky's sheen on it isn't gray
               vec3 pb = vec3(0.0); float pw = 0.0, pd = 1e9, pn[${PLUME_INKS.length}];
-              for (int k = 0; k < ${PLUME_INKS.length}; k++) { vec3 d = mix(mix(mix(mix(mix(mix(mix(mix(uPlumeInk[k], uSongInk[k], song), uSealInk[k], seal), uSquirrelInk[k], rusty), uOwlInk[k], owl), uDuckInk[k], duck), uGoatInk[k], goat), uLionInk[k], lion), uWhaleInk[k], whale) - lab; pn[k] = d.x * d.x * 0.8 + dot(d.yz, d.yz) * 1.4; pd = min(pd, pn[k]); }
-              for (int k = 0; k < ${PLUME_INKS.length}; k++) { float w = exp((pd - pn[k]) / 0.003); pb += mix(mix(mix(mix(mix(mix(mix(mix(uPlumeInk[k], uSongInk[k], song), uSealInk[k], seal), uSquirrelInk[k], rusty), uOwlInk[k], owl), uDuckInk[k], duck), uGoatInk[k], goat), uLionInk[k], lion), uWhaleInk[k], whale) * w; pw += w; }
+              for (int k = 0; k < ${PLUME_INKS.length}; k++) { vec3 d = mix(mix(mix(mix(mix(mix(mix(mix(uPlumeInk[k], uSongInk[k], song), uSealInk[k], seal), uSquirrelInk[k], rusty), uOwlInk[k], owl), uDuckInk[k], duck), uGoatInk[k], goat), uLionInk[k], lion), mix(uWhaleInk[k], uOrcaInk[k], orca), whale) - lab; pn[k] = d.x * d.x * 0.8 + dot(d.yz, d.yz) * 1.4; pd = min(pd, pn[k]); }
+              for (int k = 0; k < ${PLUME_INKS.length}; k++) { float w = exp((pd - pn[k]) / 0.003); pb += mix(mix(mix(mix(mix(mix(mix(mix(uPlumeInk[k], uSongInk[k], song), uSealInk[k], seal), uSquirrelInk[k], rusty), uOwlInk[k], owl), uDuckInk[k], duck), uGoatInk[k], goat), uLionInk[k], lion), mix(uWhaleInk[k], uOrcaInk[k], orca), whale) * w; pw += w; }
               best = mix(best, pb / pw, coat);
             } else if (coat > 0.0) {
               vec3 hb = vec3(0.0); float hw = 0.0, hd = 1e9, hn[${COAT_INKS.length}];

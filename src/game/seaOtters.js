@@ -7,11 +7,14 @@
 // What the raft makes of you is one number, its worry (0..1), as with the other animals of the shore. First they wake and look. Then they paddle off, on their backs, faces toward you, all together. And
 // then they roll over, dive, and come up well away. A motor sends them off from far off; somebody sitting still in a canoe they may come to look at.
 //
+// When the orcas pass (dread.js) they leave off feeding and washing, draw together, and lie low until they've gone.
+//
 // A mother with a pup doesn't feed while you're about: she holds it, washes it and paddles with it, and dives with it held to her only if she must.
 //
 // The host moves them and tells the rest, and their bays come from the seed, as with the birds (flight.js). y: the water's surface, afloat; under water, its own middle. pitch: how it's tipped there (diving and coming up have it in their own movement: during those it's only what it is as they end, or begin, so that friends see no jump).
 // fish: how wet it is, 0..1. bank: what it has with it (HAS). On its back, its head is still what points along its yaw, and it looks the other way.
 import { TAU, clamp, smooth, turnTo } from './flight.js';
+import { afraid, dreads } from './dread.js';
 import { Shore, far, toward } from './shore.js';
 
 export const ACTS = ['drift', 'rest', 'doze', 'groom', 'scrub', 'roll', 'eat', 'crack', 'cradle', 'fuss', 'rear', 'backstroke', 'ferry', 'cruise', 'over', 'settle', 'dive', 'under', 'up'];
@@ -45,7 +48,8 @@ const LEAST = 2.4;                      // m deep: enough to dive in
 const RISING = (-STARTS.up.down * Math.PI) / 180;       // how steeply up it swims to the surface
 
 export class SeaOtters extends Shore {
-  constructor(game) { super(SEA_OTTER, game); }
+  /** game.dread(): [{ x, z }] where the orcas are. */
+  constructor(game) { super(SEA_OTTER, game); this.dread = game.dread ?? (() => []); }
 
   // ------------------------------------------------------------ where they live
   /** The sea at (x, z), quiet and between so deep and so deep? */
@@ -133,6 +137,14 @@ export class SeaOtters extends Shore {
     for (const f of this.flocks.values()) {
       f.wary = Math.max(f.wary - dt, 0);
       this.sense(f, dt);
+      dreads(f, f.at, this.dread(), dt);
+      if (afraid(f)) {
+        if (f.phase !== 'rest' || !f.low) { f.phase = 'rest'; f.low = true; for (const d of f.birds) if (d.mood === 'stay') d.left = Math.min(d.left, this.any(0.3, 5)); }
+        f.left = this.any(30, 90);
+        for (const d of f.birds) if (d.mood === 'under' && !(d.dash > 0)) d.air = Math.min(d.air, 2);
+        continue;
+      }
+      f.low = false;
       if (f.phase === 'move' && f.birds.every((d) => far(d, f.at) < 9 && d.mood === 'stay')) f.left = Math.min(f.left, 3);
       if ((f.left -= dt) > 0) continue;
       const was = f.phase;
@@ -234,11 +246,11 @@ export class SeaOtters extends Shore {
   /** What next, lying there? */
   lie(f, d) {
     d.mood = 'stay'; d.v = 0; d.y = 0; d.pitch = 0;
-    const r = this.rand(), s = this.slot(f, d.n), m = far(d, s), worried = f.worry > LOOK, ate = d.act === ACT.eat;
+    const r = this.rand(), s = this.slot(f, d.n), m = far(d, s), worried = f.worry > LOOK || afraid(f), ate = d.act === ACT.eat;
     if (!d.pup && ate && !worried && this.rand() < 0.5) { d.bank = 0; this.rounds(d, 'roll', 1, 2); return; }                       // the scraps off its chest
     if (!d.pup) d.bank = 0;
     const gathers = f.phase !== 'feed' || f.worry > LEAVES;
-    if (gathers && m > (f.worry > LEAVES ? 1.6 : 3)) {                                // to its place among the others
+    if (gathers && m > (f.worry > LEAVES || afraid(f) ? 1.6 : 3)) {                                // to its place among the others
       if (d.pup || (m < 14 && f.phase !== 'move') || f.worry > LEAVES) this.paddle(f, d, s); else this.overTo(f, d, toward(d, s), () => this.swim(d, s, () => this.settle(f, d), f.wary > 0));
       return;
     }
@@ -260,8 +272,8 @@ export class SeaOtters extends Shore {
     const face = turnTo(f.yaw + (d.nerve - 0.5) * 1.1 - d.yaw);
     if (f.phase !== 'feed' && far(d, this.slot(f, d.n)) < 4) d.yaw = turnTo(d.yaw + clamp(face * 0.2, -0.12, 0.12) * dt);                      // they come to lie much the same way
     if (this.frightened(f, d)) return;
-    if (f.worry > LOOK) {
-      const s = this.slot(f, d.n), goes = f.worry > LEAVES && far(d, s) > 1.6, calm = d.act === ACT.drift || d.act === ACT.cradle;
+    if (f.worry > LOOK || afraid(f)) {
+      const s = this.slot(f, d.n), goes = (f.worry > LEAVES || afraid(f)) && far(d, s) > 1.6, calm = d.act === ACT.drift || d.act === ACT.cradle;
       if (goes && (calm || d.act === ACT.fuss || d.since > 1)) { this.paddle(f, d, s); return; }
       if (!calm && d.act !== ACT.eat && d.act !== ACT.crack && (d.wait -= dt) <= 0) { this.set(d, d.pup ? 'cradle' : 'drift', 3, 6); return; }                    // it wakes, and looks
     } else if (!d.fled) d.wait = 0.2 + 2.2 * d.nerve;

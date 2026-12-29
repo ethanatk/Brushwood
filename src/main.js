@@ -43,6 +43,7 @@ import { DeerView } from './render/deerView.js';
 import { SealView } from './render/sealView.js';
 import { SeaLionView } from './render/seaLionView.js';
 import { HumpbackView } from './render/humpbackView.js';
+import { OrcaView } from './render/orcaView.js';
 import { EagleView } from './render/eagleView.js';
 import { RavenView } from './render/ravenView.js';
 import { GullView } from './render/gullView.js';
@@ -82,6 +83,7 @@ import { Deer } from './game/deer.js';
 import { ACTS as SEAL_ACTS, Seals } from './game/seals.js';
 import { LOW as LION_LOW, SeaLions } from './game/seaLions.js';
 import { Humpbacks, middle as whaleAt, showing } from './game/humpbacks.js';
+import { Orcas, middle as orcaAt, showing as orcaShowing } from './game/orcas.js';
 import { air } from './game/flight.js';
 import { Eagles } from './game/eagles.js';
 import { Ravens } from './game/ravens.js';
@@ -411,8 +413,10 @@ const eagles = new Eagles({ ...birdlife, net: lineFor('eagles') });
 const ravens = new Ravens({ ...birdlife, net: lineFor('ravens'), camps: () => bigfoot.camps() });
 const gulls = new Gulls({ ...birdlife, net: lineFor('gulls') });
 const inTheWay = () => [...outFires().map((f) => ({ x: f.x, z: f.z, r: 1.4 })), ...tents.spots().map((t) => ({ x: t.x, z: t.z, r: 1.7 })), ...[...vehicles.all.values()].map((v) => ({ x: v.x, z: v.z, r: 1.7 }))];
+/** Where the orcas are, for those who fear them (dread.js). */
+function dread() { return orcas.pod ? orcas.pod.whales.map(orcaAt) : []; }
 const seals = new Seals({
-  island, net: lineFor('seals'), people: () => bigfoot.people(), hour: () => state.hour, blocks: inTheWay,
+  island, dread, net: lineFor('seals'), people: () => bigfoot.people(), hour: () => state.hour, blocks: inTheWay,
   others: () => (bigfoot.at ? [bigfoot.at] : []), rough: () => weather.now.rain > 0.75 || weather.now.wind > 2.3,
 });
 const [thrushes, wrens, chickadees] = [['thrushes', Thrushes], ['wrens', Wrens], ['chickadees', Chickadees]].map(([name, Kind]) => new Kind({ ...birdlife, net: lineFor(name), blocks: inTheWay }));
@@ -423,9 +427,10 @@ const herons = new Herons({ ...birdlife, net: lineFor('herons'), day: () => stat
 const grouse = new Grouse({ ...birdlife, net: lineFor('grouse') });
 const otters = new Otters({ ...birdlife, net: lineFor('otters'), day: () => state.day, blocks: inTheWay, others: () => (bigfoot.at ? [bigfoot.at] : []), rough: () => weather.now.rain > 0.75 || weather.now.wind > 2.6 });
 const minks = new Minks({ ...birdlife, net: lineFor('minks'), day: () => state.day, blocks: inTheWay, others: () => (bigfoot.at ? [bigfoot.at] : []), rough: () => weather.now.rain > 0.75 || weather.now.wind > 2.6 });
-const seaOtters = new SeaOtters({ ...birdlife, net: lineFor('seaOtters'), day: () => state.day, blocks: inTheWay, others: () => (bigfoot.at ? [bigfoot.at] : []), rough: () => weather.now.rain > 0.75 || weather.now.wind > 2.6 });
-const seaLions = new SeaLions({ island, net: lineFor('seaLions'), people: () => bigfoot.people(), hour: () => state.hour, blocks: inTheWay, others: () => (bigfoot.at ? [bigfoot.at] : []), rough: () => weather.now.rain > 0.85 || weather.now.wind > 2.8 });
-const humpbacks = new Humpbacks({ island, net: lineFor('humpbacks'), people: () => bigfoot.people(), hour: () => state.hour, day: () => state.day, rough: () => weather.now.rain > 0.85 || weather.now.wind > 2.8 });
+const seaOtters = new SeaOtters({ ...birdlife, dread, net: lineFor('seaOtters'), day: () => state.day, blocks: inTheWay, others: () => (bigfoot.at ? [bigfoot.at] : []), rough: () => weather.now.rain > 0.75 || weather.now.wind > 2.6 });
+const seaLions = new SeaLions({ island, dread, net: lineFor('seaLions'), people: () => bigfoot.people(), hour: () => state.hour, blocks: inTheWay, others: () => (bigfoot.at ? [bigfoot.at] : []), rough: () => weather.now.rain > 0.85 || weather.now.wind > 2.8 });
+const humpbacks = new Humpbacks({ island, net: lineFor('humpbacks'), people: () => bigfoot.people(), hour: () => state.hour, day: () => state.day, kept: () => !!orcas.pod, rough: () => weather.now.rain > 0.85 || weather.now.wind > 2.8 });
+const orcas = new Orcas({ island, net: lineFor('orcas'), people: () => bigfoot.people(), hour: () => state.hour, day: () => state.day, kept: () => !!humpbacks.pod || humpbacks.today(), rough: () => weather.now.rain > 0.85 || weather.now.wind > 2.8 });          // (never on a day with humpbacks)
 const goats = new Goats({
   ...birdlife, net: lineFor('goats'), ground, blocks: inTheWay, others: () => (bigfoot.at ? [bigfoot.at] : []), rough: () => weather.now.rain > 0.75 || weather.now.wind > 2.6,
   kit: () => flora?.ledges?.kit ?? null, map: (i, j, now) => pool.run({ type: 'crags', i, j, kit: flora.ledges.kit }, now ? -20 : 6).then((r) => r?.made ?? null),       // (a second's work for one of the workers)
@@ -435,7 +440,7 @@ const sleep = new Sleep({
   net: lineFor('sleep'), me: () => net.myId ?? 'host', here: () => (net.role === 'solo' ? ['host'] : [...net.players.keys()]),
   bed: (id) => [...tents.all.values()].some((t) => t.owner === id && isUp(t)), pass: (hours) => letPass(hours),
 });
-const parts = { ground: loose, fires, cooking, trees: felling, tents, sleep, vehicles, bigfoot, deer, seals, eagles, ravens, gulls, thrushes, wrens, chickadees, squirrels, owls, loons, harlequins, goldeneyes, herons, grouse, otters, minks, seaOtters, seaLions, goats, humpbacks, ufo };     // everything the host decides about: answer, apply, snapshot, restore, save, load
+const parts = { ground: loose, fires, cooking, trees: felling, tents, sleep, vehicles, bigfoot, deer, seals, eagles, ravens, gulls, thrushes, wrens, chickadees, squirrels, owls, loons, harlequins, goldeneyes, herons, grouse, otters, minks, seaOtters, seaLions, goats, humpbacks, orcas, ufo };     // everything the host decides about: answer, apply, snapshot, restore, save, load
 const looseView = new LooseView(scene, pool, loose);
 const fireView = new CampfireView(scene, fires, island);
 const tentView = new TentView(scene, tents, island, shadowed);
@@ -479,6 +484,7 @@ const birdsight = {
 };
 const seaLionView = new SeaLionView(scene, (x, z) => ground.height(x, z), shadowed, { ...birdsight, lamps: () => [...atvView.lamps, ...(flashlights?.lamps ?? [])] });
 const humpbackView = new HumpbackView(scene, shadowed, { ...birdsight, wind: () => weather.now.wind });
+const orcaView = new OrcaView(scene, shadowed, { ...birdsight, sea: humpbackView.sea });
 const sealView = new SealView(scene, (x, z) => ground.height(x, z), shadowed, { ...birdsight, lamps: () => [...atvView.lamps, ...(flashlights?.lamps ?? [])] });
 const [eagleView, ravenView, gullView] = [EagleView, RavenView, GullView].map((View) => new View(scene, (x, z) => ground.height(x, z), shadowed, birdsight));
 const [thrushView, wrenView, chickadeeView] = ['thrush', 'wren', 'chickadee'].map((kind) => new SongbirdView(kind, island, scene, (x, z) => ground.height(x, z), shadowed, birdsight));
@@ -629,11 +635,11 @@ async function start() {
   await comeBack();
   buildPanel();
   listenToNet();
-  doings = new Doings({ engine: sound, scape: soundscape, island, ground: groundAt, weather, controls, avatars, net, ui, pack, loose, fires, cooking, cookView, felling, snags: snagView, tents: tentView, sleep, swimView, steps: STEPS, vehicles, rides: rideHands, atvView, boatView, canoeView, bigfoot, bigfootView, deer, deerView, seals, sealView, eagles, eagleView, ravenView, gullView, thrushView, wrenView, chickadeeView, squirrelView, owlView, loonView, harlequinView, goldeneyeView, heronView, grouseView, otterView, minkView, seaOtterView, seaLionView, humpbackView, goatView, ufo, ufoView, fishing, fishingView, glass });
+  doings = new Doings({ engine: sound, scape: soundscape, island, ground: groundAt, weather, controls, avatars, net, ui, pack, loose, fires, cooking, cookView, felling, snags: snagView, tents: tentView, sleep, swimView, steps: STEPS, vehicles, rides: rideHands, atvView, boatView, canoeView, bigfoot, bigfootView, deer, deerView, seals, sealView, eagles, eagleView, ravenView, gullView, thrushView, wrenView, chickadeeView, squirrelView, owlView, loonView, harlequinView, goldeneyeView, heronView, grouseView, otterView, minkView, seaOtterView, seaLionView, humpbackView, orcaView, goatView, ufo, ufoView, fishing, fishingView, glass });
   also(fishingView, 'onEvent', (who, what, x, y, z) => { if (what === 'landed' && net.role !== 'client' && island.height(x, z) < 0.6) gulls.lure(x, z); });       // a fish: gulls come to see
   // off to the side, while the rest of the island comes in; the title screen waits for them (settle())
   const fetched = (v) => v.load().catch((e) => { console.error(`${v.constructor.name}:`, e); lost.add(v); });
-  for (const v of [deerView, sealView, seaLionView, humpbackView]) fetched(v);
+  for (const v of [deerView, sealView, seaLionView, humpbackView, orcaView]) fetched(v);
   birdViews.reduce((p, [v]) => p.then(() => fetched(v)), Promise.resolve()).then(() => { for (const v of [bigfootView, ufoView]) if (v.state === 'away') fetched(v); });       // (those two rarely come, but when they do there's no time to lose)
   sound.load().catch(() => {});
   say('Raising the island…');
@@ -735,7 +741,7 @@ const minimap = new Minimap({ ui, pool, me: () => ({ x: camera.position.x, z: ca
 // ---------------------------------------------------------------- playing together
 let avatars;
 const net = new Net({
-  seed: SEED, key: playerKey, bigfoot, deer, seals, eagles, ravens, gulls, thrushes, wrens, chickadees, squirrels, owls, loons, harlequins, goldeneyes, herons, grouse, otters, minks, seaOtters, seaLions, goats, humpbacks,
+  seed: SEED, key: playerKey, bigfoot, deer, seals, eagles, ravens, gulls, thrushes, wrens, chickadees, squirrels, owls, loons, harlequins, goldeneyes, herons, grouse, otters, minks, seaOtters, seaLions, goats, humpbacks, orcas,
   self: () => { const p = controls.base; return { ...(rideHands?.self() ?? { x: p.x, y: p.y, z: p.z, yaw: controls.yaw, mode: controls.held ? (tentHands?.lying ? 'bed' : 'tent') : onFoot() }), light: flashlights?.aim() ?? null, rod: fishing?.tell() ?? null, glass: glass?.aim() ?? null }; },      // where your feet are
   world: worldNow,
   setWorld: (w) => { if (!away) { if (started) saves.write(); away = { world: worldNow(), me: whereYouAre() }; } setWorld(w); },      // the first of these is on the way in: your own island is put by
@@ -806,7 +812,7 @@ function letPass(hours) {
   turnClock(hours);
   for (const p of [loose, fires, cooking, felling]) p.update(s, state.dayMinutes, net.role !== 'client');
   if (cook) cook.fed = Math.max(cook.fed - s, 0);
-  deer.passed(); seals.passed(); seaLions.passed(); humpbacks.passed(); for (const b of birds) b.passed();
+  deer.passed(); seals.passed(); seaLions.passed(); humpbacks.passed(); orcas.passed(); for (const b of birds) b.passed();
 }
 
 /** Joined: build the host's island if it isn't this one, then stand a few steps from the host. */
@@ -1057,21 +1063,26 @@ function inSightOf(rocks, low = false, wider = 0.28) {
   return best;
 }
 
-/** From the panel: where the humpback whales are, if any are passing; or have some come past, and to a place on the shore to see them from. */
-function findWhales(go) {
-  const c = camera.position, live = humpbacks.where(net.role === 'client', net.renderTime()).map((d) => { const at = whaleAt(d); return { at, d: Math.hypot(at.x - c.x, at.z - c.z), up: showing(d) }; }).sort((a, b) => a.d - b.d)[0];
-  if (!go) { ui.toast(live ? `The nearest humpback: about ${live.d < 1000 ? `${Math.round(live.d / 10) * 10} m` : `${(live.d / 1000).toFixed(1)} km`} to the ${wayTo(live.at)}, ${live.up ? 'at the surface' : 'under water'}.` : 'No whales are passing. They come by on about one day in three.', { time: 6000 }); return; }
-  if (!live && net.role === 'client') { ui.toast('No whales are passing, and only the host can have them come.'); return; }
-  const at = live?.at ?? humpbacks.call(c.x, c.z);
+/** From the panel: where the humpback whales are (or the orcas), if any are passing; or have some come past, and to a place on the shore to see them from. */
+const WHALES = {
+  humpback: { herd: () => humpbacks, other: () => orcas, at: whaleAt, up: showing, none: 'No whales are passing. They come by on about one day in three.', they: 'whales', look: 'a spout comes first. They go down for two minutes at a time.' },
+  orca: { herd: () => orcas, other: () => humpbacks, at: orcaAt, up: orcaShowing, none: 'No orcas are passing. They come by on about one day in five.', they: 'orcas', look: 'five of them, blowing one after another. They go down for a minute or so at a time.' },
+};
+function findWhales(go, kind = 'humpback') {
+  const K = WHALES[kind], herd = K.herd(), c = camera.position, live = herd.where(net.role === 'client', net.renderTime()).map((d) => { const at = K.at(d); return { at, d: Math.hypot(at.x - c.x, at.z - c.z), up: K.up(d) }; }).sort((a, b) => a.d - b.d)[0];
+  if (!go) { ui.toast(live ? `The nearest ${kind}: about ${live.d < 1000 ? `${Math.round(live.d / 10) * 10} m` : `${(live.d / 1000).toFixed(1)} km`} to the ${wayTo(live.at)}, ${live.up ? 'at the surface' : 'under water'}.` : K.none, { time: 6000 }); return; }
+  if (!live && net.role === 'client') { ui.toast(`No ${K.they} are passing, and only the host can have them come.`); return; }
+  const at = live?.at ?? herd.call(c.x, c.z);
   if (!at) { ui.toast('There’s no water deep enough for them within 3 km of here.'); return; }
+  if (!live) K.other().passed();          // (never both at once)
   const best = inSightOf([{ at }], false, 0.6);
   if (!best || best.score < -14) { ui.toast('There’s nowhere to stand in sight of them: take the motorboat out.'); return; }
   controls.place(new THREE.Vector3(best.x, best.y + 1.7, best.z), new THREE.Vector3(at.x, 1, at.z), 'walk');
-  ui.toast(`Watch the water out there, ${Math.round(Math.hypot(best.x - at.x, best.z - at.z) / 10) * 10} m off: a spout comes first. They go down for two minutes at a time.`, { time: 9000 });
+  ui.toast(`Watch the water out there, ${Math.round(Math.hypot(best.x - at.x, best.z - at.z) / 10) * 10} m off: ${K.look}`, { time: 9000 });
 }
-function haveItBreach() {
+function haveItBreach(kind = 'humpback') {
   if (net.role === 'client') { ui.toast('Only the host can have one breach.'); return; }
-  ui.toast(humpbacks.leap() ? 'One will breach within a minute or so, if the water’s deep enough there.' : 'No whales are passing. Have some come first.', { time: 5000 });
+  ui.toast(WHALES[kind].herd().leap() ? 'One will breach within a minute or so, if the water’s deep enough there.' : `No ${WHALES[kind].they} are passing. Have some come first.`, { time: 5000 });
 }
 
 /** From the panel: where the nearest sea lions are, or to a place on the shore with a view of their rock. */
@@ -1206,7 +1217,11 @@ function buildPanel() {
   const whales = gui.addFolder('Humpback whales (to find them)');
   whales.add({ go: () => findWhales(false) }, 'go').name('Are any passing?');
   whales.add({ go: () => findWhales(true) }, 'go').name('Have them come, and take me there');
-  whales.add({ go: haveItBreach }, 'go').name('Have one breach');
+  whales.add({ go: () => haveItBreach() }, 'go').name('Have one breach');
+  const family = gui.addFolder('Orcas (to find them)');
+  family.add({ go: () => findWhales(false, 'orca') }, 'go').name('Are any passing?');
+  family.add({ go: () => findWhales(true, 'orca') }, 'go').name('Have them come, and take me there');
+  family.add({ go: () => haveItBreach('orca') }, 'go').name('Have one breach');
   for (const [name, kind] of [['Eagles', 'eagles'], ['Ravens', 'ravens'], ['Gulls', 'gulls'], ['Thrushes', 'thrushes'], ['Wrens', 'wrens'], ['Chickadees', 'chickadees'], ['Squirrels', 'squirrels'], ['Owls', 'owls'], ['Loons', 'loons'], ['Harlequin ducks', 'harlequins'], ['Goldeneyes', 'goldeneyes'], ['Herons', 'herons'], ['Grouse', 'grouse'], ['Otters', 'otters'], ['Minks', 'minks'], ['Sea otters', 'seaOtters']]) {
     const e = gui.addFolder(`${name} (to find them)`);
     e.add({ go: () => findBird(kind, false) }, 'go').name('Where is the nearest?');
@@ -1285,7 +1300,7 @@ let calm = 0, here = false;             // such frames in a row; and is everythi
 let waited = 0, looked = 0, got = '';   // ms it has got no further; when we last looked, and how far it was
 let built = 0;                          // the shaders of what isn't out yet: 0 not begun, 0.5 being made, 1 done
 const lost = new Set();                 // the animals that couldn't be loaded
-const creatures = () => [deerView, sealView, seaLionView, humpbackView, ...birdViews.map(([v]) => v), bigfootView, ufoView];
+const creatures = () => [deerView, sealView, seaLionView, humpbackView, orcaView, ...birdViews.map(([v]) => v), bigfootView, ufoView];
 /** What there is besides, and how much of it is done, 0..1. Each is looked at every frame, and sees to its own next step. */
 const rest = [
   ['Waking the animals…', () => { const all = creatures(); return all.filter((v) => v.ready || lost.has(v)).length / all.length; }],
@@ -1360,7 +1375,7 @@ function frame(dt) {
   if (rideHands) rideHands.update(dt);
   if (glass) { glass.update(dt); scenePass.field = glass.field; } else camera.updateMatrixWorld();
   avatars.update(net.players, net.renderTime(), dt);
-  if (started && net.role !== 'client') { bigfoot.step(dt); deer.step(dt); seals.step(dt); seaLions.step(dt); humpbacks.step(dt); for (const b of birds) b.step(dt); }
+  if (started && net.role !== 'client') { bigfoot.step(dt); deer.step(dt); seals.step(dt); seaLions.step(dt); humpbacks.step(dt); orcas.step(dt); for (const b of birds) b.step(dt); }
   if (started) ufo.step(dt, net.role !== 'client');
   swimView.update(dt, time, net.players);
   const him = bigfoot.where(net.role === 'client', net.renderTime());
@@ -1368,6 +1383,7 @@ function frame(dt) {
   deerView.update(camera, dt, deer.where(net.role === 'client', net.renderTime()));
   sealView.update(camera, dt, seals.where(net.role === 'client', net.renderTime()));
   seaLionView.update(camera, dt, seaLions.where(net.role === 'client', net.renderTime()));
+  orcaView.update(camera, dt, orcas.where(net.role === 'client', net.renderTime()));          // (before the humpbacks', whose water it stirs)
   humpbackView.update(camera, dt, humpbacks.where(net.role === 'client', net.renderTime()));
   for (const [view, kind] of birdViews) view.update(camera, dt, kind.where(net.role === 'client', net.renderTime()));
   eyeShine.update(sealView.sparks.length || seaLionView.sparks.length || owlView.sparks.length || otterView.sparks.length || minkView.sparks.length || seaOtterView.sparks.length || goatView.sparks.length ? [...deerView.sparks, ...sealView.sparks, ...seaLionView.sparks, ...owlView.sparks, ...otterView.sparks, ...minkView.sparks, ...seaOtterView.sparks, ...goatView.sparks] : deerView.sparks);
@@ -1492,4 +1508,4 @@ function bench(n = 40) {
 function play(s) { for (let i = 0; i < s * 30; i++) { tick(1 / 30); frame(1 / 30); } }
 
 // for checking from the console
-Object.assign(window, { app: { humpbacks, humpbackView, findWhales, waterViews: { loon: loonView, harlequin: harlequinView, goldeneye: goldeneyeView }, waterbirds, herons, heronView, grouse, grouseView, otters, otterView, minks, minkView, seaOtters, seaOtterView, goats, goatView, findBird, findGoats, bench, play, pace, shadowTurns, csm, lighting, renderer, scene, camera, composer, atmosPass, taa, controls, state, weather, rainfall, island, ground, caving, get caves() { return caves; }, get caveView() { return caveView; }, net, ui, saves, minimap, pack, loose, fires, cooking, get cook() { return cook; }, get cookView() { return cookView; }, felling, tents, sleep, tentView, get tentHands() { return tentHands; }, vehicles, atvView, boatView, canoeView, bigfoot, bigfootView, deer, deerView, seals, sealView, seaLions, seaLionView, findSeaLions, findRockSeals, eagles, eagleView, ravens, ravenView, gulls, gullView, thrushes, thrushView, wrens, wrenView, chickadees, chickadeeView, squirrels, squirrelView, owls, owlView, eyeShine, ufo, ufoView, ufoPass, get rideHands() { return rideHands; }, Net, looseView, get snagView() { return snagView; }, get axe() { return axe; }, get swimView() { return swimView; }, get fishing() { return fishing; }, get fishingView() { return fishingView; }, get flashlights() { return flashlights; }, get glass() { return glass; }, fireView, firePass, get fireShadows() { return fireShadows; }, get hands() { return hands; }, get avatars() { return avatars; }, get terrain() { return terrain; }, get flora() { return flora; }, get waterfalls() { return waterfalls; }, paint, sound, theme, soundscape, get doings() { return doings; }, setLook, goTo, bring, weatherClock, HALF } });
+Object.assign(window, { app: { humpbacks, humpbackView, orcas, orcaView, findWhales, waterViews: { loon: loonView, harlequin: harlequinView, goldeneye: goldeneyeView }, waterbirds, herons, heronView, grouse, grouseView, otters, otterView, minks, minkView, seaOtters, seaOtterView, goats, goatView, findBird, findGoats, bench, play, pace, shadowTurns, csm, lighting, renderer, scene, camera, composer, atmosPass, taa, controls, state, weather, rainfall, island, ground, caving, get caves() { return caves; }, get caveView() { return caveView; }, net, ui, saves, minimap, pack, loose, fires, cooking, get cook() { return cook; }, get cookView() { return cookView; }, felling, tents, sleep, tentView, get tentHands() { return tentHands; }, vehicles, atvView, boatView, canoeView, bigfoot, bigfootView, deer, deerView, seals, sealView, seaLions, seaLionView, findSeaLions, findRockSeals, eagles, eagleView, ravens, ravenView, gulls, gullView, thrushes, thrushView, wrens, wrenView, chickadees, chickadeeView, squirrels, squirrelView, owls, owlView, eyeShine, ufo, ufoView, ufoPass, get rideHands() { return rideHands; }, Net, looseView, get snagView() { return snagView; }, get axe() { return axe; }, get swimView() { return swimView; }, get fishing() { return fishing; }, get fishingView() { return fishingView; }, get flashlights() { return flashlights; }, get glass() { return glass; }, fireView, firePass, get fireShadows() { return fireShadows; }, get hands() { return hands; }, get avatars() { return avatars; }, get terrain() { return terrain; }, get flora() { return flora; }, get waterfalls() { return waterfalls; }, paint, sound, theme, soundscape, get doings() { return doings; }, setLook, goTo, bring, weatherClock, HALF } });

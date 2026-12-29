@@ -32,7 +32,7 @@ nesting puffins and no salmon runs.
 | [x] | Sea otter | On its back in calm bays | Some boat trips |
 | [x] | Steller sea lion | Offshore rocks, in noisy groups | Some boat trips |
 | [x] | Humpback whale | Offshore: a spout, a back, a tail, very rarely a breach | Every few days |
-| [ ] | Orca | Passing offshore, a few together | Rare |
+| [x] | Orca | Passing offshore, a few together | Rare |
 | | **Large birds** | | |
 | [x] | Bald eagle | Treetops along the shore, soaring, taking fish | Daily |
 | [x] | Raven | Everywhere; curious about camps | Daily |
@@ -759,7 +759,86 @@ These distances are the game's: in life people are asked to stay 100 yards off.
 - **Getting away:** they dive from what comes too near: 14 m for someone still or paddling gently, 16 m for a swimmer, 30 m for a canoe on hard strokes, 95 m for a running motorboat, and more if it's heading at them. They don't come up within 150 m of a running motor if they can help it, or 38 m of anyone else. After four scares they head out to sea. In the check a boat made them go at 107 m and none came up under it. They harm no one. (These distances are the game's: in life people are asked to stay 100 yards off.)
 - **Sounds** (AMB-27): the blow, heard to 1,500 m, and the slam of a tail or a breach, to 1,900 m. Made in code and not judged by ear. No song: that belongs to the winter grounds.
 - **To find them:** testing tools (`;`), "Humpback whales (to find them)": are any passing, have them come and take me there, have one breach.
-- **Painted look:** a mark of its own (10) for its own inks. A wave in front of an animal used to be painted in the animal's inks, a pale, tan-looking ghost of it on the water: where the sea hides what's behind it, it now clears the mark (`ocean.js`). That mends it for seals and all others at sea too.
+- **Painted look:** a mark of its own (10; since the orcas, 200) for its own inks. A wave in front of an animal used to be painted in the animal's inks, a pale, tan-looking ghost of it on the water: where the sea hides what's behind it, it now clears the mark (`ocean.js`). That mends it for seals and all others at sea too.
 - `node tools/checkHumpbacks.mjs` checks it all without the game: `made`, `ways`, `alone`, `near`, `days`, `friends`.
 - **Seen in the game** on seed 1701: a blow, footprint, flukes-up dive, tail slap and breach by day; the dive at dusk and under cloud, a blow by moonlight; from the beach, and through the binoculars at 220 and 300 m. Whales in view cost 0.5 to 2.5 ms a picture, at 43 pictures a second.
 - **Not done or not known:** nobody has watched them long at full speed, listened to them, or tried them with a second player (only in the check). Not looked at: fog, rain, a windstorm. They pay the seals and sea lions no heed. `lunge` is kept for the herring spawn.
+
+## Bigg's orcas (design approved by Ethan 28DEC2026; in the game the same day)
+
+**The animals.** `blender/orca.py` (shapes and markings) and `blender/orca_moves.py` (skeleton and movements) write `orca.glb` (4.7 MB) and `orca.json`; `design/orca.html` shows them, together, one by one, and beside a hiker, the motorboat and a humpback. They borrow from the humpback's, sea lion's, seal's and otter's scripts and change nothing in them. Facing and built as the other animals are; size 1 is a grown female of 6.4 m.
+
+- **A family of five**, one mesh each on one shared skeleton (`body_<name>`, `bodyFar_<name>`, 22 bones). A mother's grown sons and daughters stay with her in life, so:
+
+| | Length | Fin | To know it by |
+|---|---|---|---|
+| `mother`, the old mother | 6.5 m | 0.86 m, curved | a big notch in the back of the fin, the most scars |
+| `bull`, her grown son | 7.5 m | 1.65 m, upright | the tall fin, nicked near the tip and lower down; great round flippers |
+| `daughter`, her daughter | 6.1 m | 0.76 m, more of a triangle | a fin with one small nick |
+| `young`, half-grown | 4.6 m | 0.5 m | an unmarked fin |
+| `calf`, the daughter's | 2.7 m | 0.24 m | peach-colored where the others are white, and a faint saddle |
+
+- **Bigg's, not residents:** a pointed fin on a broad base, a large, evenly gray saddle with no black running into it, nicks and long parallel scars, a small group.
+- **Why a calf:** most births in the North Pacific fall between autumn and spring, so one born this winter fits March 28. Young calves' pale patches are orange.
+- Triangles: 16,300 to 17,800 near, about 2,400 far. No picture textures: the markings are cut into the shape itself, so their edges stay crisp.
+
+**Movements.** 12. Going along: `swim` (2 s loop, 2.0 m/s, under water), `breathe`, `pop` (the calf's breath, head out), `dive`, `rise`, and in a hurry `rush`, `porpoise` (2.7 s loop, 5.8 m/s) and `slow`. At the surface: `rest` (12 s loop), `spyhop`, `lobtail` (three slaps), `breach`.
+
+- Checked by measuring at 12 points on the body: loops and joins meet within 0.003 mm, speeds where two meet differ by at most 0.0023 m/s.
+- The breach and the leaps fall as gravity has it: the breach leaves the water at 7.9 m/s, all of it clear, its middle 2.6 m up; a leap lasts 0.8 s. The bull's fin bends about 1° in swimming, 3° in breathing, 21° in a breach.
+- Nothing of hunting, prey or blood is made.
+
+**What the movements ask for** (`orca.json`; read as the humpback's: `depth`, `afloat`, `once`, `from`, `to`, `start`, `end`, `blows`, `splashes`, `prints`, `needs`, `points`, `blowhole`). The surface is at height 0 in every clip but `swim`. New here:
+
+- `goes`: how to pace a clip for a whale's size. `speed`: play it at (speed wanted) / (2.0 × size), so all keep together. `fall`: at 1 / √size, so what falls does so as fast as it should.
+- `stir` (0.42): the humpback's water effects made small enough. Give `WhaleWash.update` size × `stir`.
+- `needs`, times the size: rest 2.6 m, tail slap 3.0, breath 4.0, leaps 4.1, spyhop 5.1, rise 6.5, dive 7.4, breach 14.9. For the bull a dive takes 8.7 m and a breach 17.5.
+- `family`: `places` (how far right of and behind the mother each swims, how much later it breathes and how much that varies), `line` (the same, resting side by side), `speed` 2.0 and `rush` 5.8 m/s, `breaths` (4 to 6 before a long dive), `between` (14 to 24 s), `under` (240 to 300 s, in life; the humpback's was shortened so that waiting pays), `room` (1.6 m between bodies). Nobody breathes in step with another.
+- `rushes` leaves the calf out: at 5.8 m/s so small a body would have to fall at over twice gravity. With it along, the family shouldn't leap; or it swims fast below.
+
+**Painted style.** Tried on seed 1701 off the southwest beach (bearing 140°), from the browser, nothing left in `src/`: sun, overcast and dusk; from a boat at about 25 m, and from a beach and a height of 60 m with the family 250 m out or more, mostly through a narrow view like the binoculars'.
+
+- With the humpback's inks the sheen on a wet back turned pinkish. With `inks` (14 colors) and `rough` 0.7, both in `orca.json`, black stays black, white stays white, the saddle gray and the calf peach. At the humpback's gloss (0.34) the sun left near-white streaks that passed for markings. `murk` 9, as the humpback's.
+- At dusk the white stays clean and the spouts stand out; the saddle looks paler than by day.
+- From 250 m the bull's fin is what one sees, and through binoculars it is plain in all three lights. To the naked eye the whole family is some 20 pixels wide.
+- **Tan edges, mended for both kinds of whale:** far out, pixels only partly covered by a whale turned tan. There were two causes. Animals are told apart by a number, and part of a whale's number was taken for a smaller animal's: whales now have numbers far above the rest (humpback 200, orca 4000). And the picture is evened out over many frames before it's painted, while the marks are the latest frame's alone, so a thin edge often had no mark and got the land's inks: pixels beside a whale now keep their own color (`paint.js`, `beside`; it runs only while a whale is drawn).
+
+**Room at sea (seed 1701, every 20 m):**
+
+| From shore | Middling depth | Bull's dive (8.7 m) | Bull's breach (17.5 m) |
+|---|---|---|---|
+| 60–100 m | 9 m | 51% | 31% |
+| 100–150 m | 16 m | 74% | 46% |
+| 150–200 m | 26 m | 89% | 67% |
+| 200–300 m | 40 m | 96% | 86% |
+| 300–400 m | 56 m | 99% | 96% |
+
+They could pass 100 to 250 m off, closer than the humpbacks, which suits them: Bigg's orcas follow the shore. That is also near enough to tell them apart from a beach.
+
+**Facts used:** the look of Bigg's against residents, males 27 ft or more, females 23 ([NOAA Fisheries 2024](https://www.fisheries.noaa.gov/s3//2024-03/KillerWhaleComparison-Infographic-SWFSC-MMTD-Milstein.pdf)); average grown lengths 6.4 and 7.3 m, by drone ([Kotik et al.](https://repository.library.noaa.gov/view/noaa/56934)); fins to 6 ft, females' seldom over 3, births, groups of 2 to 8 (Alaska Department of Fish and Game); newborns up to 2.5 m, groups of 4 to 6 ([UBC Marine Mammal Research Unit](https://mmru.ubc.ca/biology/killer-whale-biology/)); one breath to a surfacing, 69 breaths and 11 long dives an hour, long dives of 4 to 5 minutes, from tags in Southeast Alaska ([Miller, Shapiro and Deecke 2010](https://mmru.ubc.ca/wp-content/pdfs/Miller%20et%20al%202010.pdf)); there in every season, traveling at 7.2 km/h (Dahlheim and White 2010); tail beats, and speeds to 5.5 m/s (Spina et al. 2024, residents); seals and calls (Deecke et al. 2002); humpbacks and calls (Benti et al. 2021).
+
+**Not found, so judged by eye:** how high an orca's blow goes, how fast one leaves the water in a breach and how big the splash is, how many months a calf stays orange, a young calf's saddle, and the distances within a family.
+
+### How they live (src/game/orcas.js, drawn by src/render/orcaView.js; not reviewed by Ethan yet)
+
+- **When:** on about one day in five, once that day, always all five, by day. Never on a day with humpbacks: that is how those two keep apart. On the default island that is 72 of 300 days (5, 11, 19, 21, 27 and 30 are the first).
+- **The way they go:** along the coast, 95 to 380 m off, where it's at least 15 m deep, for about 12 minutes. `Orcas` extends `Humpbacks`: the way past the coast and the wariness are shared, with the orcas' own numbers.
+- **Together:** the old mother leads, and the others hold their places by swimming a little faster or slower. She breathes some 20 s apart, 3 to 5 times, the others 1 to 3 s after her and hardly ever at the same moment; then all go down for about a minute and a half. (In life 4 to 5 minutes: shortened, so that waiting pays.)
+- **Halfway,** on two passes in three, they draw into a line and lie side by side for one to two and a half minutes; now and then one looks about or slaps its tail. The half-grown one often stays on a little, then comes leaping after them. A breach comes at about one long dive in eleven.
+- **Getting away:** they dive from what comes too near: 9 m for someone still, 12 m for a swimmer, 24 m for a canoe on hard strokes, 75 m or more for a running motorboat, more if it's heading at them. In the check a boat made them go at 109 m, and none came up within 36 m of it. After four scares they head out to sea.
+- **Sounds** (AMB-28): the blow, a short hard breath, higher for the small ones, heard to about 900 m; tail slaps and breaches from the humpback's recordings, played higher. No calls: those are made under water, and Bigg's orcas are mostly silent. Not judged by ear.
+- **To find them:** testing tools (`;`), "Orcas (to find them)": are any passing, have them come and take me there, have one breach. Calling them sends any humpbacks away, and the other way about.
+
+**What the others make of them** (src/game/dread.js; agreed with Ethan 28DEC2026). It begins when one is within 280 m, lasts until they are 360 m off, and fades over about two minutes. The orcas take no notice, and nothing is ever hunted.
+
+| | Before | As they pass | A while after |
+|---|---|---|---|
+| Harbor seals swimming | 43% | 0 to 5%: they come ashore; over nine in ten lie heads up, facing the sea | 40% |
+| Sea lions swimming | 27% | 5 to 8%: they hurry back; over half move up the rock, all watch, and they roar more | 21% |
+| Sea otters feeding, washing or playing | 71% | 12%, then none: they lie still, within 3 to 7 m of each other instead of 40 | 64% |
+
+(From `node tools/checkOrcas.mjs dread`, over 17 companies of seals, 5 of sea lions and 8 of sea otters.) A person who comes much too close still drives seals into the water, orcas or not. No study was found of what sea lions or sea otters do.
+
+- `node tools/checkOrcas.mjs` checks it all without the game: `made`, `ways`, `alone`, `near`, `days`, `friends`, `dread`.
+- **Seen in the game** on seed 1701, by day in clear weather: breathing, resting in a line, a breach, a tail slap; from the shore by eye and through the binoculars, and close by; the sea lions, the harbor seals and the sea otters as they passed; a humpback at 150 m with its new number. A picture took about 26 ms to draw with the family in view and about 27 without, so they cost nothing that could be measured.
+- **Not done or not known:** nobody has watched them long at full speed (the pane was hidden), listened to them, or tried them with a second player (only in the check). Only the check has seen them leaping along or getting away from a boat. Not looked at in the game: dusk, night, fog, rain, a windstorm.
