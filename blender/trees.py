@@ -1,7 +1,10 @@
 """Trees: foliage cards rendered from modelled twigs, trees built from those cards, and an
 impostor (a picture of the whole tree) for distant views.
 
-    blender -b --factory-startup -P blender/trees.py [-- cards] [-- trees [fir_a fir_b alder]]
+    blender -b --factory-startup -P blender/trees.py [-- cards] [-- trees [fir_a fir_b alder]] [-- shapes alder ...]
+
+(shapes: the models alone, for a change too small to show in the pictures of them from afar.
+After either, run tools/findLimbs.mjs and then tools/findTrunks.mjs.)
 
 Writes
   assets/textures/<card>_card_albedo.png   RGBA, alpha = coverage       (fir, leaf)
@@ -368,6 +371,31 @@ def tube(mb, a, b, r0, r1, sides, v0, hfa, hfb, occ=0.85):
     return v0 + L / 1.4
 
 
+def pipe(mb, pts, radii, sides, us, vs, hfs, occ=0.85, start=None):
+    """A bent tube in one piece: the lengths on either side of a bend share its ring, which is turned halfway between
+    them. (Separate tubes, each cut square to its own length, leave a slit open at every bend.)
+    start: a ring to carry on from (as returned), instead of making the first one. Returns the last ring's places."""
+    ds = [(b - a).normalized() for a, b in zip(pts, pts[1:])]
+    s = perp(ds[0]) if start is None else start[0] - sum(start[1:], start[0]) / len(start)
+    rings, last = [], None
+    for i, p in enumerate(pts):
+        n = (ds[max(i - 1, 0)] + ds[min(i, len(ds) - 1)]).normalized()
+        s = (s - n * s.dot(n)).normalized()          # carried along, so the bark doesn't twist
+        t = n.cross(s)
+        ring, at = [], []
+        for k in range(sides + 1):
+            nn = s * math.cos(TAU * k / sides) + t * math.sin(TAU * k / sides)
+            q = start[k % sides] if i == 0 and start is not None else p + nn * radii[i]
+            at.append(q)
+            ring.append(mb.vert(q, uv=(us * k / sides, vs[i]), col=(0.06 * hfs[i], occ, 0, 1), n=nn))
+        rings.append(ring)
+        last = at[:sides]
+    for r0, r1 in zip(rings, rings[1:]):
+        for k in range(sides):
+            mb.face(r0[k], r0[k + 1], r1[k + 1], r1[k])
+    return last
+
+
 def fir(seed, H, Lmax, r0, crown0):
     rnd = random.Random(seed)
     bark, fol = MB(), MB()
@@ -414,11 +442,12 @@ def broadleaf(seed, H):
     ends = []
     crown_mid = H * 0.62
 
-    def limb(p, d, L, r, depth):
-        """A branch with leafy twigs along it; it forks into two smaller ones."""
+    def limb(p, d, L, r, depth, start=None):
+        """A branch with leafy twigs along it; it forks into two smaller ones, one from its side and one that carries on
+        from its end, from the ring `start`."""
         bend = Vector((rnd.uniform(-0.12, 0.12), rnd.uniform(-0.12, 0.12), -0.06))
         b = p + (d + bend).normalized() * L
-        tube(bark, p, b, r, r * 0.7, 6 if depth > 1 else 5, 0.0, p.z / H, b.z / H)
+        end = pipe(bark, [p, b], [r, r * 0.7], len(start) if start else 6 if depth > 1 else 5, 2, [0.0, (b - p).length / 1.4], [p.z / H, b.z / H], start=start)
         dd = (b - p).normalized()
         if depth <= 1:
             for u in (0.55, 0.85, 1.0):
@@ -429,7 +458,7 @@ def broadleaf(seed, H):
             q = p.lerp(b, u)
             side = perp(dd) * sg
             nd = (dd + side * rnd.uniform(0.45, 0.75) + Vector((0, 0, 0.35))).normalized()
-            limb(q, nd, L * rnd.uniform(0.55, 0.72), r * 0.6, depth - 1)
+            limb(q, nd, L * rnd.uniform(0.55, 0.72), r * 0.6, depth - 1, start=end if u == 1.0 else None)
 
     # a central stem nearly to the top, with limbs off it all the way up
     top = H * 0.92
@@ -437,11 +466,17 @@ def broadleaf(seed, H):
     pts = [Vector((0, 0, 0))]
     for i in range(1, 9):
         pts.append(Vector((lean.x * top * i / 8, lean.y * top * i / 8, top * i / 8)) + Vector((rnd.uniform(-0.12, 0.12), rnd.uniform(-0.12, 0.12), 0)))
-    v = 0.0
-    for i in range(8):
-        r_a, r_b = lerp(0.24, 0.03, i / 8), lerp(0.24, 0.03, (i + 1) / 8)
-        v = tube(bark, pts[i], pts[i + 1], r_a * (1.4 if i == 0 else 1), r_b, 8, v, i / 8, (i + 1) / 8)
+    vs = [0.0]
+    for a, b in zip(pts, pts[1:]):
+        vs.append(vs[-1] + (b - a).length / 1.4)
+    pipe(bark, pts, [lerp(0.24, 0.03, i / 8) * (1.4 if i == 0 else 1) for i in range(9)], 8, 2, vs, [i / 8 for i in range(9)])
     ends.append((pts[-1], Vector((0, 0, 1))))
+
+    def middle(z):
+        """The middle of the stem at this height: it leans, and the limbs grow from it, not from straight above its foot."""
+        i = next(i for i in range(8) if z <= pts[i + 1].z)
+        return pts[i].lerp(pts[i + 1], (z - pts[i].z) / (pts[i + 1].z - pts[i].z))
+
     z = H * 0.24
     a = rnd.random() * TAU
     while z < H * 0.86:
@@ -450,7 +485,7 @@ def broadleaf(seed, H):
         pitch = lerp(0.35, 0.95, t) + rnd.uniform(-0.15, 0.15)
         d = Vector((math.cos(a) * math.cos(pitch), math.sin(a) * math.cos(pitch), math.sin(pitch)))
         L = lerp(H * 0.3, H * 0.12, t) * rnd.uniform(0.8, 1.1)
-        limb(Vector((0, 0, z)), d, L, lerp(0.1, 0.035, t), 2 if t < 0.6 else 1)
+        limb(middle(z), d, L, lerp(0.1, 0.035, t), 2 if t < 0.6 else 1)
         z += rnd.uniform(0.45, 0.8)
     for (p, d) in ends:
         for k in range(rnd.randint(2, 4)):
@@ -488,7 +523,7 @@ def tree_materials():
     return bark_col
 
 
-def build_tree(name):
+def build_tree(name, pictures=True):
     C.reset()
     sc = C.cycles(32)
     sc.cycles.transparent_max_bounces = 96
@@ -501,6 +536,8 @@ def build_tree(name):
     H = max(v[2] for v in fol_mb.v + bark_mb.v)
     tris = sum(len(x) - 2 for x in bark_mb.f) + sum(len(x) - 2 for x in fol_mb.f)
     C.export_glb(os.path.join(C.MODEL_OUT, name + ".glb"), [b, f])
+    if not pictures:
+        return {"height": round(H, 2), "halfWidth": round(half_w, 2), "triangles": tris}
 
     # ---- impostor: the tree seen from the side, for distant views
     card_img = bpy.data.images.load(os.path.join(C.TEX_OUT, f"{kind}_card_albedo.png"))
@@ -547,6 +584,13 @@ if __name__ == "__main__":
     if not argv or "cards" in argv:
         render_card("fir", fir_spray())
         render_card("leaf", leaf_spray())
+    if "shapes" in argv:
+        path = os.path.join(C.MODEL_OUT, "trees.json")
+        info = json.load(open(path))
+        for name in [name for name in TREES if name in argv]:
+            info[name] |= build_tree(name, pictures=False)
+        with open(path, "w") as fh:
+            json.dump(info, fh, indent=2)
     if not argv or "trees" in argv:
         path = os.path.join(C.MODEL_OUT, "trees.json")
         only = [name for name in TREES if name in argv]

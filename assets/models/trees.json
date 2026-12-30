@@ -20,12 +20,12 @@
     "card": "fir"
   },
   "alder": {
-    "height": 14.06,
-    "halfWidth": 6.87,
-    "triangles": 4676,
+    "height": 14.02,
+    "halfWidth": 6.83,
+    "triangles": 4712,
     "impostor": {
-      "width": 14.479,
-      "height": 14.479
+      "width": 14.443,
+      "height": 14.443
     },
     "card": "leaf"
   }
