@@ -103,8 +103,14 @@ dialog#menu-options { margin-top: 6vh; }
 /* the map and compass: a dial in the corner the sliders leave free. --map: its width (src/ui/minimap.js) */
 #map { left: auto; right: var(--ui-edge); bottom: var(--ui-edge); width: auto; padding: 0; border-radius: 50%; outline: 0; }
 #map canvas { display: block; }
-body:has(#map:not([hidden])) .lil-gui.root { max-height: calc(100% - var(--map) - 2 * var(--ui-edge)); }
-@media (max-width: 1000px) { body:has(#map:not([hidden])) .lil-gui.root { max-height: calc(100% - var(--map) - 70px - 2 * var(--ui-edge)); } }     /* the map stands above the bar there (ui.css) */
+/* the time, on a plate above the dial; --map-time: how much height it adds, gap and all */
+:root { --map-time: 34px; }
+.map-time {
+  position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); box-sizing: border-box; width: 84px; height: 24px; text-align: center; white-space: nowrap;
+  background: var(--ui-ground); border-radius: 3px; box-shadow: 0 0 0 2px var(--ui-ink), 0 4px 12px rgb(0 0 0 / 0.3); font: 600 var(--ui-m)/24px var(--ui-display); font-variant-numeric: tabular-nums;
+}
+body:has(#map:not([hidden])) .lil-gui.root { max-height: calc(100% - var(--map) - var(--map-time) - 2 * var(--ui-edge)); }
+@media (max-width: 1000px) { body:has(#map:not([hidden])) .lil-gui.root { max-height: calc(100% - var(--map) - var(--map-time) - 70px - 2 * var(--ui-edge)); } }     /* the map stands above the bar there (ui.css) */
 
 /* the menu Esc opens (src/ui/pauseMenu.js) */
 .pause { width: min(260px, 80vw); }

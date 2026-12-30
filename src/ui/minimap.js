@@ -6,8 +6,10 @@
 // workers from the same island code as the land itself (tileWorker.js, `chart`), in square tiles kept
 // once made; the snow lying on it is laid over them as it comes and goes (chart.js). What's built is read afresh each time from marks(), so it can't fall behind the game.
 // Anything beyond the dial is pinned to its edge, pointing the way to it, with how far off it is beside it.
+// The time on the island stands on a small plate above it.
 //
 // To show a new kind of thing: give it a picture in MARKS, and have marks() (main.js) list it.
+import { clock } from '../game/logbook.js';
 import { snowFrom, snowed } from '../world/chart.js';
 import { h } from './ui.js';
 
@@ -146,9 +148,9 @@ export function labels(pins, taken) {
 
 export class Minimap {
   /** pool: the workers. me(): { x, z, yaw }. snow(): { line, cover } as it lies on the ground just now. marks(): what to show, [{ kind, x, z, … }] (see MARKS), the most
-   *  important last, as they're drawn in that order. */
-  constructor({ ui, pool, me, marks, snow }) {
-    Object.assign(this, { pool, me, marks, snow });
+   *  important last, as they're drawn in that order. hour(): the time of day, 0..24. */
+  constructor({ ui, pool, me, marks, snow, hour }) {
+    Object.assign(this, { pool, me, marks, snow, hour });
     this.zoom = 0;
     this.tiles = new Map();             // 'zoom:i:j' → { image, used, chart: { bare, high, lit }, top, from (the snow on it is as for this height) }
     this.asking = false;
@@ -156,7 +158,8 @@ export class Minimap {
     this.draws = 0; this.drawn = '';    // how often the ground was drawn, and what of it stands drawn now
     this.canvas = h('canvas', { role: 'img', 'aria-label': 'Compass and map of the island round you, showing other players, tents, ATVs and campfires' });
     this.land = h('canvas');            // the ground, north up, before it's turned
-    this.el = h('section', { id: 'map', class: 'low', 'aria-label': 'Map' }, this.canvas);
+    this.time = h('div', { class: 'map-time' });
+    this.el = h('section', { id: 'map', class: 'low', 'aria-label': 'Map' }, this.time, this.canvas);
     document.body.append(this.el);
     document.documentElement.style.setProperty('--map', `${SIZE}px`);       // for style.css to keep the sliders clear of it
     this.c = this.canvas.getContext('2d');
@@ -171,7 +174,12 @@ export class Minimap {
   setZoom(k) { this.zoom = Math.min(Math.max(k, 0), ZOOMS.length - 1); }
 
   /** Every frame, once the island is up. */
-  update() { if (!this.el.hidden) this.draw(); }
+  update() {
+    if (this.el.hidden) return;
+    const time = clock(this.hour());
+    if (time !== this.time.textContent) this.time.textContent = time;
+    this.draw();
+  }
 
   /** The land about (x, z), north up, on its own canvas; drawn again only when it has moved or a tile has come.
    *  Returns how far (px of that canvas) the spot lies from the canvas's corner: it's drawn to whole pixels. */

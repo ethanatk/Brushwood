@@ -755,7 +755,7 @@ function onTheMap() {
     ...[...net.players.values()].filter((p) => !p.me && p.track.length).map((p) => { const s = Net.sample(p.track, t); return { kind: 'player', x: s.x, z: s.z, color: p.color }; }),
   ];
 }
-const minimap = new Minimap({ ui, pool, me: () => ({ x: camera.position.x, z: camera.position.z, yaw: controls.yaw }), marks: onTheMap, snow: () => ({ line: weather.now.snowLine, cover: weather.now.snowCover }) });
+const minimap = new Minimap({ ui, pool, me: () => ({ x: camera.position.x, z: camera.position.z, yaw: controls.yaw }), marks: onTheMap, snow: () => ({ line: weather.now.snowLine, cover: weather.now.snowCover }), hour: () => state.hour });
 
 // ---------------------------------------------------------------- playing together
 let avatars;
