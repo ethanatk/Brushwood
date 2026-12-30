@@ -47,10 +47,12 @@ say('a tent and its fire, as far off: one distance between them', labels(camp, c
 // the snow on it: by the ground's own snow line, never on water, half showing among trees, and gone again when it melts
 const { NO_SNOW, WOODED, snowFrom, snowed } = await import('../src/world/chart.js');
 const chart = { bare: new Uint8ClampedArray([100, 100, 100, 255, 100, 100, 100, 255, 100, 100, 100, 255, 100, 100, 100, 255]), high: new Int16Array([420, 520, NO_SNOW, 520]), lit: new Uint8Array([100, 100, 100, 100 + WOODED]) };
-const reds = (weather) => [0, 4, 8, 12].map((k) => snowed(chart, snowFrom(weather))[k]).join();
-say('March: grass at 420 m, snow at 520 m', reds({ line: 470, cover: 0 }) === '100,240,100,170');
-say('snow down to 300 m', reds({ line: 300, cover: 0 }) === '240,240,100,170');
-say('snow to the shore', snowFrom({ line: 470, cover: 1 }) <= 2 && reds({ line: 470, cover: 1 }) === '240,240,100,170');
+const { snowLine } = await import('../src/world/weatherModel.js');
+const reds = (line) => [0, 4, 8, 12].map((k) => snowed(chart, snowFrom(line))[k]).join();
+say('March: grass at 420 m, snow at 520 m', reds(snowLine([0, 0, 0, 0])) === '100,240,100,170');
+say('snow down to 300 m', reds(300) === '240,240,100,170');
+say('snow to the shore', snowFrom(snowLine([1, 1, 1, 1])) <= 2 && reds(snowLine([1, 1, 1, 1])) === '240,240,100,170');
+say('a dusting is not on it yet; snow on the heights only is', snowLine([0.3, 0.3, 0.3, 0.3]) > 400 && Math.abs(snowLine([0, 0, 1, 1]) - 180) < 1);
 say('the bare chart is left as it was', chart.bare[4] === 100);
 console.log(bad ? `${bad} FAILED` : 'PASS');
 process.exit(bad ? 1 : 0);

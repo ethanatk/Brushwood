@@ -147,7 +147,7 @@ export function labels(pins, taken) {
 }
 
 export class Minimap {
-  /** pool: the workers. me(): { x, z, yaw }. snow(): { line, cover } as it lies on the ground just now. marks(): what to show, [{ kind, x, z, … }] (see MARKS), the most
+  /** pool: the workers. me(): { x, z, yaw }. snow(): how far down the ground is white just now (m). marks(): what to show, [{ kind, x, z, … }] (see MARKS), the most
    *  important last, as they're drawn in that order. hour(): the time of day, 0..24. */
   constructor({ ui, pool, me, marks, snow, hour }) {
     Object.assign(this, { pool, me, marks, snow, hour });

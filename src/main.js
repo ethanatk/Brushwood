@@ -755,7 +755,7 @@ function onTheMap() {
     ...[...net.players.values()].filter((p) => !p.me && p.track.length).map((p) => { const s = Net.sample(p.track, t); return { kind: 'player', x: s.x, z: s.z, color: p.color }; }),
   ];
 }
-const minimap = new Minimap({ ui, pool, me: () => ({ x: camera.position.x, z: camera.position.z, yaw: controls.yaw }), marks: onTheMap, snow: () => ({ line: weather.now.snowLine, cover: weather.now.snowCover }), hour: () => state.hour });
+const minimap = new Minimap({ ui, pool, me: () => ({ x: camera.position.x, z: camera.position.z, yaw: controls.yaw }), marks: onTheMap, snow: () => weather.now.snowLine, hour: () => state.hour });
 
 // ---------------------------------------------------------------- playing together
 let avatars;
@@ -1480,7 +1480,7 @@ function frame(dt) {
   const w = weather.now;
   terrainUniforms.uWet.value = w.wet;
   terrainUniforms.uSnowCover.value = w.snowCover;
-  terrainUniforms.uSnowLine.value = w.snowLine;
+  terrainUniforms.uSnow.value.set(w.snowCover, w.snow1, w.snow2, w.snow3);
   oceanUniforms.uWaveK.value = w.wave;
   oceanUniforms.uChop.value = w.chop;
   floraUniforms.uWindK.value = w.wind;

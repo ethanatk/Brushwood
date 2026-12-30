@@ -7,6 +7,7 @@ import { atmos } from './atmosphere.js';
 import { SHORE_GLSL, shoreUniforms } from './shore.js';
 import { FACE, NONE, OPEN_ABOVE, SILL } from '../world/caves.js';
 import { caveUniforms } from './caveDark.js';
+import { OLD_SNOW, SNOW_AT } from '../world/weatherModel.js';
 
 export const LAYERS = ['rock', 'grass', 'forest', 'sand', 'shingle', 'snow', 'cliff'];
 
@@ -48,7 +49,7 @@ export const FLOOR = new THREE.Vector2(0.72, 1.07);      // m, half: a little le
 export const terrainUniforms = {
   tAlb: { value: null },
   tDat: { value: null },
-  uSnowLine: { value: 470 },
+  uSnow: { value: new THREE.Vector4() },          // the fresh snow lying at each of SNOW_AT's heights (0..1)
   uWet: { value: 0 },
   uSnowCover: { value: 0 },
   uScorch: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) },   // campfires nearby (campfireView.js)
@@ -97,7 +98,9 @@ export const GROUND_GLSL = /* glsl */ `
 uniform highp sampler2DArray tAlb;
 uniform sampler2D tShore; uniform vec4 uMilt; uniform float uEggs;     // the herring's eggs (milt.js)
 uniform highp sampler2DArray tDat;
-uniform float uSnowLine, uWet, uSnowCover, uTime;
+uniform float uWet, uTime;
+uniform vec4 uSnow;
+const float SNOW_1 = ${SNOW_AT[1].toFixed(1)}, SNOW_2 = ${SNOW_AT[2].toFixed(1)}, SNOW_3 = ${SNOW_AT[3].toFixed(1)}, OLD_SNOW = ${OLD_SNOW.toFixed(1)};
 uniform vec2 uCanopy;
 uniform vec3 uToLight;          // the way to the sun, or the moon at night
 uniform vec4 uScorch[4];        // campfires: x, z, how sooty the ground is, how hot
@@ -300,10 +303,15 @@ Ground ground(vec3 p, vec3 N, vec4 surf, vec4 wetHint, float turf, float dist, f
   }
   rock = max(rock, smoothstep(0.25, 0.7, skerry));
   rock = max(rock, smoothstep(360.0, 540.0, h + (macro - 0.5) * 120.0) * 0.85);
-  float snowLine = mix(uSnowLine, -50.0, uSnowCover);
-  float snow = smoothstep(snowLine - 30.0, snowLine + 30.0, h + (macro - 0.5) * 90.0) * (1.0 - smoothstep(0.45, 0.68, slope));
-  snow = max(snow, uSnowCover * (1.0 - smoothstep(0.3, 0.5, slope)) * smoothstep(0.0, 4.0, h));
-  snow *= 1.0 - cliff;
+  // snow: what fresh snow lies at this height, thinner here and thicker there while it's thin (hb() shows it in the
+  // hollows first), and the old snow on the tops
+  float hs = h + (macro - 0.5) * 90.0;
+  float snow = mix(uSnow.x, uSnow.y, clamp(hs / SNOW_1, 0.0, 1.0));
+  snow = mix(snow, uSnow.z, clamp((hs - SNOW_1) / (SNOW_2 - SNOW_1), 0.0, 1.0));
+  snow = mix(snow, uSnow.w, clamp((hs - SNOW_2) / (SNOW_3 - SNOW_2), 0.0, 1.0));
+  snow = clamp(snow + (macro2 - 0.5) * 1.6 * snow * (1.0 - snow), 0.0, 1.0) * smoothstep(0.0, 4.0, h);
+  snow = max(snow, smoothstep(OLD_SNOW - 30.0, OLD_SNOW + 30.0, hs));
+  snow *= (1.0 - smoothstep(0.45, 0.68, slope)) * (1.0 - cliff);
 
   vec3 alb = vec3(0.0), nrm = vec3(0.0); float hgt = 0.0, rgh = 0.0;
   float wF = forest * (1.0 - beach);
@@ -447,9 +455,10 @@ Ground ground(vec3 p, vec3 N, vec4 surf, vec4 wetHint, float turf, float dist, f
     snow *= 1.0 - bare; rgh = mix(rgh, 0.97, bare);
   }
 
-  // rain: everything darker and glossier, more so the more porous
+  // rain: everything darker, and glossier; turf and forest floor hardly that, or they'd mirror a pale sky all over and
+  // look snowed on
   alb *= 1.0 - uWet * 0.32 * (1.0 - snow);
-  rgh = mix(rgh, rgh * 0.45, uWet * (1.0 - snow));
+  rgh = mix(rgh, rgh * mix(0.45, 0.85, clamp(wG + wF, 0.0, 1.0) * (1.0 - r)), uWet * (1.0 - snow));
 
   vec3 n = normalize(N + nrm * (1.0 - far * 0.6) * (1.0 - canopy));
   // rock's bumps lean toward the light only as far as the land under them can see it: on a face turned from the sun they'd catch

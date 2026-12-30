@@ -20,7 +20,7 @@
 //   new WeatherModel(seed)
 //   sample(x, z, t, hod)   the weather over a spot at hour t: hod is the hour of the day there (the sky's clock)
 //   carry(t)               how far the air has carried the clouds by then (m), for the shapes of the clouds
-//   ground(t, hod0)        what the weather has left on the ground: wet, lowland snow, the snow line, the sea
+//   ground(t, shift)       what the weather has left on the ground: wet, the snow lying at each height, the sea
 //   find(what, t, hod)     the soonest hour from t when the island gets that weather (for the dev panel)
 
 const clamp = (x, a = 0, b = 1) => Math.min(Math.max(x, a), b);
@@ -50,10 +50,22 @@ export const CLOUD_BASE = 1100;      // m: the low cloud deck the sky looks for
 export const HIGH_BASE = 7500;       // m: high cloud
 const T_CLIM = 3.5;                  // °C: late March at sea level here, between systems (the sea is 5 to 6 °C)
 const LAPSE = 0.0065;                // °C a meter
+export const SNOW_AT = [0, 120, 240, 400];   // m: the heights fresh snow is reckoned at (terrainMaterial.js goes between them)
+export const OLD_SNOW = 470;         // m: March's old snow lies from here up, whatever the weather
+const LIES = 0.35;                   // how much an hour of steady snow adds to what lies
 const FIRST = 30;                    // h: the first system's warm front reaches the island at 6:00 on the second day
 const FLOW = (65 * Math.PI) / 180;   // the mean flow aloft goes toward the east-northeast
 const FLOW_DIR = [Math.sin(FLOW), -Math.cos(FLOW)];
 
+/** How far down the ground is white (m), from how much snow lies at each of SNOW_AT's heights: -50 is to the beach. */
+export function snowLine(snow) {
+  let y = OLD_SNOW, k = 1;
+  for (let i = SNOW_AT.length - 1; i >= 0; i--) {
+    if (snow[i] < 0.5) return y + (SNOW_AT[i] - y) * ((k - 0.5) / (k - snow[i]));
+    y = SNOW_AT[i]; k = snow[i];
+  }
+  return -50;
+}
 /** The way a wind blowing from compass bearing `deg` goes, in the scene (x east, z south). */
 const fromBearing = (deg) => { const b = (deg * Math.PI) / 180; return [-Math.sin(b), Math.cos(b)]; };
 /** The hour of the day at weather hour t, the sky's clock being `shift` hours behind the weather's. */
@@ -245,20 +257,22 @@ export class WeatherModel {
 
   // ------------------------------------------------------------ what it leaves on the ground
   /**
-   * The ground at weather hour t (the island's middle): { wet, cover, line, sea }. wet: how wet everything is;
-   * cover: snow lying on the lowlands (0..1); line: how far down snow lies on the heights (m; 470 is March's
-   * old snow); sea: the wind the sea has been raised by. Worked out over the last 60 hours, in quarter hours
-   * on a fixed grid, so it comes out the same for everyone. shift: the sky's clock behind the weather's.
+   * The ground at weather hour t (the island's middle): { wet, snow, sea }. wet: how wet everything is; snow: how
+   * much fresh snow lies at each of SNOW_AT's heights (0..1: none, patches, all white); sea: the wind the sea has
+   * been raised by. Worked out over the last 60 hours, in quarter hours on a fixed grid, so it comes out the same
+   * for everyone; between two of them it goes smoothly from one to the next. shift: the sky's clock behind the weather's.
    */
   ground(t, shift = 0) {
     const STEP = 0.25, end = Math.floor(t / STEP);
     let m = this.memo;
     if (!m || m.shift !== shift || m.k > end || end - m.k > 240) {
-      m = { k: end - 240, shift, wet: 0, cover: 0, line: 470, sea: 0.8 };
+      m = { k: end - 240, shift, wet: 0, snow: SNOW_AT.map(() => 0), sea: 0.8 };
+      m.was = { wet: m.wet, snow: [...m.snow], sea: m.sea };
     }
     const s = this._g || (this._g = {});
     while (m.k < end) {
       m.k++;
+      m.was.wet = m.wet; m.was.sea = m.sea; for (let i = 0; i < m.snow.length; i++) m.was.snow[i] = m.snow[i];
       const tt = m.k * STEP, hod = dayHour(tt, shift);
       this.sample(0, 0, tt, hod, s);
       const sun = smooth(7, 10, hod) * (1 - smooth(16, 18.3, hod)) * (1 - smooth(0.4, 0.9, s.low)), dh = STEP;
@@ -266,19 +280,20 @@ export class WeatherModel {
       const p = s.precip, snowLow = p * snowAt(5), rainLow = p - snowLow;
       // wet: soaked by rain, dried by sun and wind
       m.wet = clamp(m.wet + dh * (rainLow * 2.2 + snowLow * 0.3) - dh * (p < 0.05 ? 0.1 + 0.3 * sun + 0.05 * s.wind : 0));
-      // snow on the lowlands: lies while it's cold, melts in sun, warmth and rain. Mild air melts it far
-      // faster when it blows: a warm, damp gale strips fresh snow in an hour or two (as on this coast)
-      const T = s.temp, gust = 1 + 1.4 * Math.max(s.wind - 0.8, 0);
-      m.cover = clamp(m.cover + dh * snowLow * 0.45 - dh * (Math.max(T - 0.5, 0) * 0.035 * gust + sun * 0.1 * (T > -1.5 ? 1 : 0.3) + rainLow * 0.35), 0, 1.2);
-      // fresh snow on the heights: down to where it snows, then melting back up
-      if (p > 0.08 && s.snowLevel < m.line) m.line = Math.max(lerp(m.line, Math.max(s.snowLevel, -60), Math.min(1, dh * 3 * p)), -60);
-      const Tline = T - LAPSE * Math.max(m.line, 0);
-      if (!(p > 0.08 && s.snowLevel < m.line + 40)) m.line = Math.min(470, m.line + dh * (Math.max(Tline, 0) * 22 * gust + sun * 35 * (Tline > -2 ? 1 : 0.2)));
+      // snow, at each height by its own temperature: steady snow lies in patches after an hour or so and has
+      // whitened the ground in two or three, light snow in many. It lies while it's cold, melts in sun, warmth and rain. Mild air melts
+      // it far faster when it blows: a warm, damp gale strips fresh snow in an hour or two (as on this coast)
+      const gust = 1 + 1.4 * Math.max(s.wind - 0.8, 0);
+      for (let i = 0; i < m.snow.length; i++) {
+        const y = SNOW_AT[i], T = s.temp - LAPSE * y, falls = p * snowAt(Math.max(y, 5));
+        m.snow[i] = clamp(m.snow[i] + dh * falls * LIES - dh * (Math.max(T - 0.5, 0) * 0.035 * gust + sun * 0.1 * (T > -1.5 ? 1 : 0.3) + (p - falls) * 0.35), 0, 1.2);
+      }
       // the sea: raised by the wind over hours
       m.sea += (s.wind - m.sea) * (1 - Math.exp(-dh / 3));
     }
     this.memo = m;
-    return { wet: m.wet, cover: Math.min(m.cover, 1), line: m.line, sea: m.sea };
+    const f = clamp(t / STEP - end), w = m.was;
+    return { wet: lerp(w.wet, m.wet, f), snow: m.snow.map((v, i) => Math.min(lerp(w.snow[i], v, f), 1)), sea: lerp(w.sea, m.sea, f) };
   }
 
   // ------------------------------------------------------------ for the dev panel

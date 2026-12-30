@@ -41,7 +41,7 @@ const calm = { wet: 0, snowCover: 0, snowLine: 470 }, tally = {};
 for (let k = 0; k < 40000; k++) { const x = (isl.hash(k, 1, 5) - 0.5) * 2 * HALF, z = (isl.hash(k, 2, 5) - 0.5) * 2 * HALF; if (isl.height(x, z) < -0.5) continue; const u = underfoot(isl, x, z, calm); tally[u.on] = (tally[u.on] ?? 0) + 1; }
 console.log('underfoot:', Object.entries(tally).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join('  '));
 for (const k of ['grass', 'forest', 'sand', 'wetSand', 'rock', 'water']) assert(tally[k] > 0, `no ${k} anywhere`);
-{ let snowy = 0, dry = 0; for (let k = 0; k < 3000; k++) { const x = (isl.hash(k, 3, 5) - 0.5) * HALF, z = (isl.hash(k, 4, 5) - 0.5) * HALF, h = isl.height(x, z); if (h < 6 || underfoot(isl, x, z, calm).on === 'water') continue; dry++; if (['snow', 'rock'].includes(underfoot(isl, x, z, { wet: 0, snowCover: 1, snowLine: 470 }).on)) snowy++; } assert(snowy > dry * 0.97, 'snow that isn’t underfoot'); }
+{ let snowy = 0, dry = 0; for (let k = 0; k < 3000; k++) { const x = (isl.hash(k, 3, 5) - 0.5) * HALF, z = (isl.hash(k, 4, 5) - 0.5) * HALF, h = isl.height(x, z); if (h < 6 || underfoot(isl, x, z, calm).on === 'water') continue; dry++; if (['snow', 'rock'].includes(underfoot(isl, x, z, { wet: 0, snowCover: 1, snowLine: -50 }).on)) snowy++; } assert(snowy > dry * 0.97, 'snow that isn’t underfoot'); }
 for (let v = 0.2; v < 7; v += 0.1) assert(v / stride(v) < 3.4 && stride(v + 0.1) >= stride(v), 'an odd stride');
 
 // lightning: the same moments for two players whose clocks run a little apart, however their frames fall, and not too often

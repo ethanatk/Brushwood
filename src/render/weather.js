@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { atmos } from './atmosphere.js';
 import { updateTendrils } from './fogTendrils.js';
-import { WeatherModel, CLOUD_BASE, dayHour } from '../world/weatherModel.js';
+import { WeatherModel, CLOUD_BASE, dayHour, snowLine } from '../world/weatherModel.js';
 
 export const NATURAL = 'Natural';
 
@@ -31,8 +31,10 @@ export const PRESETS = {
   'Snow':           { cloud: 0.88, sunK: 1.0, dark: 0.92, fog: 0.0014,  fogFalloff: 0.005, haze: 0.00035, wet: 0, wave: 1.0, chop: 0.3, wind: 0.8, rain: 0, snow: 1, snowCover: 1, storm: 0, map: [0, 0, 0.88, 0.6] },
 };
 /** What natural weather adds to a preset's numbers (presets leave these as they are). */
-const EXTRA = { sunCloud: -1, snowLine: 470, spray: 0, fogLid: 120, ceil: CLOUD_BASE, hill: 0, veilSnow: 0, conv: 0, bank: 0 };
-const forcedNow = (name) => { const p = PRESETS[name]; const o = { ...EXTRA }; for (const k of Object.keys(p)) if (k !== 'map' && k !== 'lid') o[k] = p[k]; if (p.lid) o.fogLid = p.lid; o.spray = smooth(2.4, 3.6, p.wind); return o; };
+const EXTRA = { sunCloud: -1, spray: 0, fogLid: 120, ceil: CLOUD_BASE, hill: 0, veilSnow: 0, conv: 0, bank: 0 };
+/** The fresh snow lying at each of the model's heights (SNOW_AT; snowCover is the shore's), and how far down the ground is white. */
+const lying = (snow) => ({ snowCover: snow[0], snow1: snow[1], snow2: snow[2], snow3: snow[3], snowLine: snowLine(snow) });
+const forcedNow = (name) => { const p = PRESETS[name]; const o = { ...EXTRA }; for (const k of Object.keys(p)) if (k !== 'map' && k !== 'lid') o[k] = p[k]; if (p.lid) o.fogLid = p.lid; Object.assign(o, lying(Array(4).fill(p.snowCover))); o.spray = smooth(2.4, 3.6, p.wind); return o; };
 
 const HAUNTED = 0.34;                                // how many nights the fog, if there is any, grasps
 const NEAR = [65, 110];                              // m: with Bigfoot this near it does at any hour; nothing of it past this
@@ -55,7 +57,7 @@ export class Weather {
     this.seed = seed;
     this.grasp = 0; this.bigfoot = Infinity;               // how far the fog grasps by itself; how far off Bigfoot is (main.js)
     this.target = { ...this.now };
-    this.local = {}; this.sun = {}; this.ground = { wet: 0, cover: 0, line: 470, sea: 0.8 };
+    this.local = {}; this.sun = {}; this.ground = { wet: 0, snow: [0, 0, 0, 0], sea: 0.8 };
     this.clock = { t: 0, shift: 0 };
     this.t = 0;                      // the weather's hour as drawn: the clock's, evened out (see update)
     this.flash = 0; this.nextFlash = 5;
@@ -217,9 +219,8 @@ export class Weather {
       wind,
       rain: p * (1 - snowAt(y)),
       snow: p * snowAt(y),
-      snowCover: g.cover,
+      ...lying(g.snow),
       storm: s.storm,
-      snowLine: g.line,
       spray: smooth(2.4, 3.6, s.wind),
       fogLid: s.lid,
       ceil: s.ceil,
