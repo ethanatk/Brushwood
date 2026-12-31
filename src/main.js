@@ -226,15 +226,46 @@ function resize() {
 addEventListener('resize', resize);
 resize();
 
-// ---------------------------------------------------------------- shadows: three cascades from the sun
+// ---------------------------------------------------------------- shadows: four cascades from the sun
 // the sky's own light at dusk and by night, on the land but not in the water's reflections
 const skylight = new THREE.HemisphereLight(0xffffff, 0x000000, 0);
 scene.add(skylight);
+// How far each map reaches, m. The first is kept short, so that an animal or a hiker near you gets a shadow of its own
+// shape (about 4 cm a texel; CSM's own way of sharing it out ran it to 236 m, at 23 cm, and a bear cast a smudge).
+const SHADE_TO = [25, 110, 400, 1400];
+const BLEND = 0.12;                 // each map fades into the next over this much of the distance where they meet
 const csm = new CSM({
-  maxFar: 1400, cascades: 3, mode: 'practical', parent: scene, shadowMapSize: 2048,
+  maxFar: SHADE_TO.at(-1), cascades: SHADE_TO.length, mode: 'custom', parent: scene, shadowMapSize: 2048,
+  customSplitsCallback: (n, near, far, breaks) => { for (const to of SHADE_TO) breaks.push(to / far); },
   lightDirection: new THREE.Vector3(-1, -1, -1).normalize(), camera, lightNear: 1, lightFar: 6000, lightMargin: 500,
 });
 csm.fade = true;
+{
+  // CSM's own fade is a quarter of the depth squared: next to nothing close by, and the join would show as a line
+  const own = 'margin = 0.25 * pow( closestEdge, 2.0 );', chunk = THREE.ShaderChunk.lights_fragment_begin;
+  if (!chunk.includes(own)) console.warn('CSM: its fade has changed; the joins between shadow maps may show');
+  THREE.ShaderChunk.lights_fragment_begin = chunk.replace(own, `margin = ${BLEND.toFixed(3)} * closestEdge;`);
+}
+/** Each map as wide as its stretch of the view can ever look from the sun, the fade and a little turning included. */
+csm.updateShadowBounds = function () {
+  this.frustums.forEach((f, i) => {
+    const { near, far } = f.vertices, sc = this.lights[i].shadow.camera;
+    const w = Math.max(far[0].distanceTo(far[2]), far[0].distanceTo(near[2])) / 2 + far[0].length() * (BLEND / 2 + 0.03);
+    sc.left = sc.bottom = -w; sc.right = sc.top = w;
+    sc.updateProjectionMatrix();
+  });
+};
+/** The maps are cut to the shape of the view: cut them again when that changes (the window, field of view, binoculars). */
+const viewShape = { wide: 0, aspect: 0 };
+function fitShadows() {
+  const wide = Math.tan((camera.fov * Math.PI) / 360), was = viewShape;
+  if (camera.aspect === was.aspect && wide <= was.wide && wide > was.wide * 0.85) return;
+  was.wide = wide * 1.02; was.aspect = camera.aspect;
+  const fov = camera.fov;
+  camera.fov = (Math.atan(was.wide) * 360) / Math.PI; csm.updateFrustums();       // (with a little over, so a view slowly widening isn't refitted every frame)
+  camera.fov = fov; camera.updateProjectionMatrix();
+  shadowSeen.forEach((s) => s.at.set(1e9, 0, 0));
+}
 
 // CSM lines each shadow map's texels up on a grid fixed to the sun's direction, and that grid turns about the
 // world's origin. As the sun moves (about 15° an hour of play), 3 km out the grid swept ~0.5 m past
@@ -253,6 +284,10 @@ csm.fade = true;
     Ri.copy(R).invert();
     cam.setFromMatrixPosition(this.camera.matrixWorld).applyMatrix4(Ri);
     toLight.multiplyMatrices(Ri, this.camera.matrixWorld);
+    // all look from as far back toward the sun as the widest does: the same mountain shades every one of them
+    this.frustums.at(-1).toSpace(toLight, lightFrustum);
+    let back = -Infinity;
+    for (let j = 0; j < 4; j++) back = Math.max(back, lightFrustum.vertices.near[j].z, lightFrustum.vertices.far[j].z);
     this.frustums.forEach((frustum, i) => {
       const light = this.lights[i], sc = light.shadow.camera;
       const tw = (sc.right - sc.left) / this.shadowMapSize, th = (sc.top - sc.bottom) / this.shadowMapSize;
@@ -266,7 +301,7 @@ csm.fade = true;
       box.makeEmpty();
       for (let j = 0; j < 4; j++) { box.expandByPoint(lightFrustum.vertices.near[j]); box.expandByPoint(lightFrustum.vertices.far[j]); }
       box.getCenter(c);
-      c.set(snap(c.x, a.x, tw), snap(c.y, a.y, th), box.max.z + this.lightMargin).applyMatrix4(R);
+      c.set(snap(c.x, a.x, tw), snap(c.y, a.y, th), back + this.lightMargin).applyMatrix4(R);
       light.position.copy(c);
       light.target.position.copy(c).add(this.lightDirection);
     });
@@ -281,12 +316,13 @@ function setShadows(on) {
 if (!quality.shadows) setShadows(false);
 
 // The far shadow maps hold most of the scenery yet barely change from frame to frame, so they are
-// redrawn in turns: the near one every frame, the middle every 2nd, the far every 4th (never both
-// at once). A map not redrawn keeps the matrix it was drawn with, so its shadows stay put. Turning or
+// redrawn in turns: the nearest every frame, the next every 3rd, the two far ones every 6th (never two
+// of these at once). A map not redrawn keeps the matrix it was drawn with, so its shadows stay put. Turning or
 // moving far enough to see past a map's edge redraws it at once.
-const shadowTurns = { on: true, every: [1, 2, 4], phase: [0, 0, 1], slack: [0, 4, 25], frame: 0 };
+const shadowTurns = { on: true, every: [1, 3, 6, 6], phase: [0, 0, 1, 4], slack: [0, 2, 8, 25], frame: 0 };
 const shadowSeen = csm.lights.map((l) => { l.shadow.autoUpdate = false; return { at: new THREE.Vector3(1e9, 0, 0), q: new THREE.Quaternion(), sun: new THREE.Vector3() }; });
 function updateShadows() {
+  fitShadows();
   csm.update();
   if (caveView.sealed) { shadowSeen.forEach((s) => s.at.set(1e9, 0, 0)); return; }       // no sun; all of them again on the way out
   const T = shadowTurns, f = T.frame++;

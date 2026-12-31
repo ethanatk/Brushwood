@@ -68,7 +68,7 @@ export class BirdView {
         if (!m.isMesh) return;
         const name = m.material.name, mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: B.ROUGH[name] ?? 0.8, side: m.material.side });
         carried(mat, m, { coat: B.coat(name, kind), sea: r.sea, murk: r.murk }); this.shadowed(mat);
-        m.material = mat; m.receiveShadow = true; m.castShadow = name !== 'eyes'; m.userData.casts = m.castShadow;
+        m.material = mat; m.receiveShadow = true; m.castShadow = name !== 'eyes';
         m.boundingSphere = new THREE.Sphere(new THREE.Vector3(), B.REACH);
         (n.endsWith('Far') ? r.afar : r.near).push(m);
       });
@@ -143,7 +143,7 @@ export class BirdView {
     for (const m of r.near) m.visible = far < this.B.NEAR;
     for (const m of r.afar) m.visible = far >= this.B.NEAR;
     const shade = !d.extra || far < 22 * (r.shade ? 1.1 : 1);                   // (a guest at the herring, one of many: its shadow matters only close by)
-    if (shade !== r.shade) { r.shade = shade; for (const m of r.meshes) m.castShadow = shade && m.userData.casts; }
+    if (shade !== r.shade) { r.shade = shade; for (const m of r.meshes) { m.userData.casts ??= m.castShadow; m.castShadow = shade && m.userData.casts; } }     // (casts: as it was built, by whichever kind)
     this.move(r, dt, fresh);
     this.place(r, d, dt, fresh);
     if (fresh || (seen && (far < (d.extra ? 22 : 70) || (this.frame + r.odd) % (far < 180 ? 2 : 4) === 0))) {                   // (far off, nobody sees that the wings move at half the rate)
